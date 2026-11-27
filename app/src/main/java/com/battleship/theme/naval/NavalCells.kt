@@ -1,0 +1,142 @@
+package com.battleship.theme.naval
+
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
+import com.battleship.theme.BoardCell
+import com.battleship.theme.CellContent
+import com.battleship.theme.Placement
+import com.battleship.theme.ShipOrientation
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+import com.battleship.theme.naval.NavalPalette as P
+
+internal fun DrawScope.drawNavalCell(cell: BoardCell) {
+    val u = size.minDimension
+    when (val content = cell.content) {
+        CellContent.Water -> water(u, P.Water)
+        is CellContent.Ship -> {
+            water(u, P.Water)
+            val frame = HullFrame(Offset.Zero, u, content.orientation == ShipOrientation.Horizontal)
+            drawShipSegment(content.part, frame)
+        }
+        CellContent.Miss -> miss(u)
+        CellContent.Hit -> hit(u)
+        CellContent.Sunk -> sunk(u)
+    }
+    when (cell.placement) {
+        Placement.Normal -> Unit
+        Placement.Selected -> selected(u)
+        Placement.Invalid -> invalid(u)
+    }
+}
+
+private fun DrawScope.water(u: Float, fill: Color) {
+    drawRect(Brush.linearGradient(listOf(P.WaterLight, fill), Offset.Zero, Offset(size.width, size.height)))
+    drawRect(P.Grid, style = Stroke(1f), alpha = .55f)
+    drawCircle(P.Grid, u * .035f, center, alpha = .7f)
+}
+
+/** Agua fallada: anillos fríos, finos y claros. Hueca: nunca se confunde con un impacto. */
+private fun DrawScope.miss(u: Float) {
+    water(u, P.Water)
+    drawCircle(P.Ice, u * .36f, center, alpha = .45f, style = Stroke(u * .035f))
+    drawCircle(P.Ice, u * .22f, center, style = Stroke(u * .055f))
+    drawCircle(P.Foam, u * .075f, center)
+}
+
+/** Impacto: estrella sólida y brillante con núcleo blanco sobre resplandor cálido. */
+private fun DrawScope.hit(u: Float) {
+    drawRect(Color(0xFF2A1410))
+    drawRect(Brush.radialGradient(
+        listOf(P.Blaze.copy(alpha = .75f), Color.Transparent), center, u * .62f,
+    ))
+    drawRect(P.Grid, style = Stroke(1f), alpha = .4f)
+    drawPath(star(center, u * .44f, u * .2f, 8, rotation = PI.toFloat() / 8), P.Flare)
+    drawPath(star(center, u * .3f, u * .15f, 8), P.Ember)
+    drawCircle(P.Foam, u * .1f, center)
+}
+
+/** Hundido: la celda más oscura, rayada y con una cruz roja gruesa. */
+private fun DrawScope.sunk(u: Float) {
+    drawRect(P.Char)
+    clipRect {
+        val step = u * .2f
+        var x = -size.height
+        while (x < size.width) {
+            drawLine(P.Rust, Offset(x, size.height), Offset(x + size.height, 0f), u * .035f, alpha = .3f)
+            x += step
+        }
+    }
+    val inset = u * .24f
+    drawLine(P.Rust, Offset(inset, inset), Offset(size.width - inset, size.height - inset), u * .13f, StrokeCap.Round)
+    drawLine(P.Rust, Offset(size.width - inset, inset), Offset(inset, size.height - inset), u * .13f, StrokeCap.Round)
+    drawRect(P.Rust, Offset(u * .03f, u * .03f), Size(size.width - u * .06f, size.height - u * .06f),
+        alpha = .75f, style = Stroke(u * .05f))
+}
+
+/** Seleccionada: esquinas de mira y retícula en verde sonar claro. */
+private fun DrawScope.selected(u: Float) {
+    drawRect(P.Sonar, alpha = .16f)
+    val color = Color(0xFFDFFFF2)
+    val stroke = u * .085f
+    val inset = u * .09f
+    val arm = u * .27f
+    val w = size.width
+    val h = size.height
+    listOf(
+        Offset(inset, inset) to Offset(1f, 1f),
+        Offset(w - inset, inset) to Offset(-1f, 1f),
+        Offset(inset, h - inset) to Offset(1f, -1f),
+        Offset(w - inset, h - inset) to Offset(-1f, -1f),
+    ).forEach { (corner, dir) ->
+        drawLine(color, corner, corner + Offset(arm * dir.x, 0f), stroke, StrokeCap.Square)
+        drawLine(color, corner, corner + Offset(0f, arm * dir.y), stroke, StrokeCap.Square)
+    }
+    val gap = u * .07f
+    val tick = u * .17f
+    val thin = u * .045f
+    drawLine(color, center - Offset(gap + tick, 0f), center - Offset(gap, 0f), thin)
+    drawLine(color, center + Offset(gap, 0f), center + Offset(gap + tick, 0f), thin)
+    drawLine(color, center - Offset(0f, gap + tick), center - Offset(0f, gap), thin)
+    drawLine(color, center + Offset(0f, gap), center + Offset(0f, gap + tick), thin)
+}
+
+/** Inválida: rayas de precaución ámbar y círculo tachado. */
+private fun DrawScope.invalid(u: Float) {
+    drawRect(P.Char, alpha = .45f)
+    clipRect {
+        val step = u * .26f
+        var x = -size.height
+        while (x < size.width) {
+            drawLine(P.Caution, Offset(x, 0f), Offset(x + size.height, size.height), u * .075f, alpha = .5f)
+            x += step
+        }
+    }
+    drawRect(P.Caution, Offset(u * .04f, u * .04f), Size(size.width - u * .08f, size.height - u * .08f),
+        style = Stroke(u * .08f))
+    val r = u * .24f
+    drawCircle(P.Char, r + u * .06f, center, alpha = .85f)
+    drawCircle(P.Caution, r, center, style = Stroke(u * .075f))
+    val d = r * .7071f
+    drawLine(P.Caution, center + Offset(-d, -d), center + Offset(d, d), u * .075f)
+}
+
+internal fun star(center: Offset, outer: Float, inner: Float, points: Int, rotation: Float = 0f): Path {
+    val path = Path()
+    for (i in 0 until points * 2) {
+        val angle = rotation + i * PI.toFloat() / points - PI.toFloat() / 2
+        val r = if (i % 2 == 0) outer else inner
+        val p = center + Offset(cos(angle) * r, sin(angle) * r)
+        if (i == 0) path.moveTo(p.x, p.y) else path.lineTo(p.x, p.y)
+    }
+    path.close()
+    return path
+}
