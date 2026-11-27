@@ -1,0 +1,79 @@
+package com.battleship
+
+import android.content.Context
+import android.media.AudioAttributes
+import android.media.SoundPool
+import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
+import androidx.compose.runtime.staticCompositionLocalOf
+import com.battleship.theme.FeedbackEvent
+import com.battleship.theme.ThemeId
+
+class Feedback(context: Context, private val settings: Settings) : AutoCloseable {
+    private val pool = SoundPool.Builder()
+        .setMaxStreams(1)
+        .setAudioAttributes(
+            AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_GAME)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build()
+        )
+        .build()
+
+    @Suppress("DEPRECATION")
+    private val vibrator = if (Build.VERSION.SDK_INT >= 31) {
+        context.getSystemService(VibratorManager::class.java)?.defaultVibrator
+    } else {
+        context.getSystemService(Vibrator::class.java)
+    }
+
+    private val loaded = mutableSetOf<Int>()
+    private val samples: Map<Int, Int>
+    private var streamId = 0
+
+    init {
+        pool.setOnLoadCompleteListener { _, sampleId, status ->
+            if (status == 0) loaded.add(sampleId)
+        }
+        samples = ThemeId.entries
+            .flatMap { id -> FeedbackEvent.entries.map(id.theme::sound) }
+            .filter { it != 0 }
+            .distinct()
+            .associateWith { pool.load(context, it, 1) }
+    }
+
+    fun play(event: FeedbackEvent) {
+        val options = settings.current
+        if (options.sound) {
+            val sample = samples[options.theme.theme.sound(event)]
+            if (sample != null && sample in loaded) {
+                streamId = pool.play(sample, 1f, 1f, 1, 0, 1f)
+            }
+        }
+        if (options.vibration) {
+            val pattern = options.theme.theme.vibration(event)
+            if (pattern.any { it > 0 }) {
+                vibrator?.vibrate(VibrationEffect.createWaveform(pattern, -1))
+            }
+        }
+    }
+
+    fun applySettings() {
+        if (!settings.current.sound && streamId != 0) pool.stop(streamId)
+        if (!settings.current.vibration) vibrator?.cancel()
+    }
+
+    fun stop() {
+        if (streamId != 0) pool.stop(streamId)
+        vibrator?.cancel()
+    }
+
+    override fun close() {
+        stop()
+        pool.release()
+    }
+}
+
+val LocalFeedback = staticCompositionLocalOf<Feedback> { error("Feedback is missing") }

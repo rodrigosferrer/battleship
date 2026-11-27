@@ -1,0 +1,133 @@
+package com.battleship
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.unit.dp
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import com.battleship.theme.FeedbackEvent
+import com.battleship.theme.LocalBattleshipTheme
+import com.battleship.ui.Brand
+import com.battleship.ui.ComingSoon
+import com.battleship.ui.Gallery
+import com.battleship.ui.MainMenu
+import com.battleship.ui.Rules
+import com.battleship.ui.SettingsScreen
+import kotlinx.coroutines.delay
+
+class MainActivity : ComponentActivity() {
+    private lateinit var feedback: Feedback
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val settings = Settings(applicationContext)
+        feedback = Feedback(applicationContext, settings)
+        setContent {
+            val theme = settings.current.theme.theme
+            SideEffect {
+                val dark = theme.colors.background.luminance() < .5f
+                val style = if (dark) SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                else SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.BLACK)
+                enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+            }
+            MaterialTheme(colorScheme = theme.colors, typography = theme.typography) {
+                CompositionLocalProvider(
+                    LocalBattleshipTheme provides theme,
+                    LocalFeedback provides feedback,
+                    LocalContentColor provides theme.colors.onBackground,
+                ) {
+                    Box(Modifier.fillMaxSize()) {
+                        theme.Background(Modifier.matchParentSize())
+                        Navigation(settings, Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing))
+                    }
+                }
+            }
+        }
+    }
+
+    override fun onStop() {
+        feedback.stop()
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        feedback.close()
+        super.onDestroy()
+    }
+}
+
+private object Route {
+    const val Splash = "splash"
+    const val Menu = "menu"
+    const val Settings = "settings"
+    const val Gallery = "gallery"
+    const val Rules = "rules"
+    const val LocalGame = "local_game"
+    const val NearbyGame = "nearby_game"
+}
+
+@Composable
+private fun Navigation(settings: Settings, modifier: Modifier) {
+    val nav = rememberNavController()
+    val feedback = LocalFeedback.current
+    fun go(route: String) {
+        feedback.play(FeedbackEvent.Button)
+        nav.navigate(route) { launchSingleTop = true }
+    }
+    val back: () -> Unit = {
+        feedback.play(FeedbackEvent.Button)
+        nav.popBackStack()
+    }
+    NavHost(nav, startDestination = Route.Splash, modifier = modifier) {
+        composable(Route.Splash) {
+            Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { Brand() }
+            }
+            LaunchedEffect(Unit) {
+                delay(650)
+                nav.navigate(Route.Menu) { popUpTo(Route.Splash) { inclusive = true } }
+            }
+        }
+        composable(Route.Menu) {
+            MainMenu(
+                onLocal = { go(Route.LocalGame) },
+                onNearby = { go(Route.NearbyGame) },
+                onSettings = { go(Route.Settings) },
+                onRules = { go(Route.Rules) },
+            )
+        }
+        composable(Route.Settings) {
+            val current = settings.current
+            SettingsScreen(current, update = { next ->
+                settings.update(next)
+                feedback.applySettings()
+                if (next.playerName == current.playerName) feedback.play(FeedbackEvent.Button)
+            }, onBack = back, onGallery = { go(Route.Gallery) })
+        }
+        composable(Route.Gallery) { Gallery(back) }
+        composable(Route.Rules) { Rules(back) }
+        composable(Route.LocalGame) { ComingSoon(R.string.play_local, back) }
+        composable(Route.NearbyGame) { ComingSoon(R.string.play_nearby, back) }
+    }
+}

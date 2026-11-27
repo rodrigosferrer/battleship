@@ -1,0 +1,48 @@
+<resources>
+    <string name="app_name">Batalla Naval</string>
+    <string name="play_local">Jugar en este celular</string>
+    <string name="play_nearby">Jugar en dos celulares</string>
+    <string name="settings">Ajustes</string>
+    <string name="gallery">Galería de temas</string>
+    <string name="how_to_play">Cómo se juega</string>
+    <string name="coming_soon">Próximamente</string>
+    <string name="back">Volver</string>
+    <string name="player_name">Nombre del jugador</string>
+    <string name="sound">Sonido</string>
+    <string name="vibration">Vibración</string>
+    <string name="appearance">Tema de la app</string>
+    <string name="theme_naval">Naval moderna</string>
+    <string name="theme_naval_description">Azul profundo, trazos de sonar y acentos turquesa.</string>
+    <string name="theme_minimal">Minimal plano</string>
+    <string name="theme_minimal_description">Azul intenso sobre superficies claras y formas limpias.</string>
+    <string name="theme_paper">Retro papel</string>
+    <string name="theme_paper_description">Tinta cálida, letra con serifa y textura de cuaderno.</string>
+    <string name="rules_deploy_title">Prepará tu flota</string>
+    <string name="rules_deploy">Ubicá tus cinco barcos en el tablero de 10 × 10. Podés ponerlos en horizontal o en vertical, sin superponerlos.</string>
+    <string name="rules_fire_title">Elegí una coordenada</string>
+    <string name="rules_fire">Por turnos, elegí una casilla del tablero rival. Si hay un barco, es un impacto. Cuando acertás todos sus segmentos, lo hundís.</string>
+    <string name="rules_win_title">Hundí la flota rival</string>
+    <string name="rules_win">Gana quien hunda primero los cinco barcos del otro jugador.</string>
+    <string name="board">Tablero</string>
+    <string name="fleet">Flota</string>
+    <string name="horizontal">Horizontal</string>
+    <string name="vertical">Vertical</string>
+    <string name="ship_length">Barco de %1$d casillas</string>
+    <string name="effects">Efectos</string>
+    <string name="miss">Agua</string>
+    <string name="hit">Impacto</string>
+    <string name="sunk">Hundido</string>
+    <string name="victory">Victoria</string>
+    <string name="defeat">Derrota</string>
+    <string name="cell_water">Agua sin disparar</string>
+    <string name="cell_ship">Segmento de barco</string>
+    <string name="cell_miss">Disparo al agua</string>
+    <string name="cell_selected">%1$s, seleccionada</string>
+    <string name="cell_invalid">%1$s, posición inválida</string>
+    <string name="cell_description">%1$s%2$s, %3$s</string>
+    <string name="row_number">%1$d</string>
+    <string-array name="board_columns">
+        <item>A</item><item>B</item><item>C</item><item>D</item><item>E</item>
+        <item>F</item><item>G</item><item>H</item><item>I</item><item>J</item>
+    </string-array>
+</resources>
