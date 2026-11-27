@@ -77,4 +77,5 @@ dependencies {
     implementation(libs.compose.fonts)
     implementation(libs.activity.compose)
     implementation(libs.navigation.compose)
+    testImplementation(libs.junit)
 }
