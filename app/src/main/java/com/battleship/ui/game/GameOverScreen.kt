@@ -104,14 +104,26 @@ fun GameOverScreen(
     val fleets: @Composable (Modifier, Modifier) -> Unit = { rowModifier, boardModifier ->
         Row(rowModifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             players.forEach { player ->
-                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                // En horizontal, rótulo y tablero van juntos y centrados en el alto disponible.
+                Column(
+                    Modifier.weight(1f).then(if (landscape) Modifier.fillMaxHeight() else Modifier),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = if (landscape) {
+                        Arrangement.spacedBy(2.dp, Alignment.CenterVertically)
+                    } else Arrangement.Top,
+                ) {
                     Text(
                         stringResource(R.string.fleet_of, player.name),
                         style = MaterialTheme.typography.labelLarge,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    BattleBoard(cellAt = player.board::cellAt, modifier = boardModifier)
+                    BattleBoard(
+                        cellAt = player.board::cellAt,
+                        modifier = if (landscape) {
+                            Modifier.weight(1f, fill = false).fillMaxWidth().aspectRatio(1f)
+                        } else boardModifier,
+                    )
                 }
             }
         }
@@ -142,11 +154,11 @@ fun GameOverScreen(
                 Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                banner(Modifier.fillMaxWidth().heightIn(min = 96.dp))
+                banner(Modifier.fillMaxWidth().heightIn(min = 72.dp))
                 statistics()
                 buttons()
             }
-            fleets(Modifier.weight(1.2f).fillMaxHeight(), Modifier.fillMaxSize())
+            fleets(Modifier.weight(1.2f).fillMaxHeight(), Modifier)
         }
         return
     }
