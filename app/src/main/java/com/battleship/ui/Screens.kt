@@ -102,39 +102,58 @@ internal fun MainMenu(
     onRules: () -> Unit,
 ) {
     var discarding by remember { mutableStateOf(false) }
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Column(
-            Modifier.widthIn(max = 420.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Brand()
-            if (saved != null) {
-                Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(stringResource(R.string.saved_game), style = MaterialTheme.typography.titleLarge)
-                        Text(stringResource(R.string.saved_game_players, saved.first, saved.second))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = onContinue, modifier = Modifier.weight(1f)) {
-                                Text(stringResource(R.string.continue_game))
-                            }
-                            OutlinedButton(onClick = { discarding = true }, modifier = Modifier.weight(1f)) {
-                                Text(stringResource(R.string.discard_game))
-                            }
+    val options: @Composable () -> Unit = {
+        if (saved != null) {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.saved_game), style = MaterialTheme.typography.titleLarge)
+                    Text(stringResource(R.string.saved_game_players, saved.first, saved.second))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = onContinue, modifier = Modifier.weight(1f)) {
+                            Text(stringResource(R.string.continue_game))
+                        }
+                        OutlinedButton(onClick = { discarding = true }, modifier = Modifier.weight(1f)) {
+                            Text(stringResource(R.string.discard_game))
                         }
                     }
                 }
             }
-            Button(onClick = onLocal, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.play_local))
-            }
-            OutlinedButton(onClick = onNearby, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.play_nearby))
-            }
-            TextButton(onClick = onSettings, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.settings))
-            }
-            TextButton(onClick = onRules, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.how_to_play))
+        }
+        Button(onClick = onLocal, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.play_local))
+        }
+        OutlinedButton(onClick = onNearby, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.play_nearby))
+        }
+        TextButton(onClick = onSettings, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.settings))
+        }
+        TextButton(onClick = onRules, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.how_to_play))
+        }
+    }
+    if (isLandscape()) {
+        // Horizontal: la marca a la izquierda y las opciones a la derecha, con desplazamiento si no entran.
+        Row(
+            Modifier.fillMaxSize().padding(horizontal = 24.dp),
+            horizontalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(12.dp)) { Brand() }
+            Column(
+                Modifier.widthIn(max = 420.dp).weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState()).padding(vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) { options() }
+        }
+    } else {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Column(
+                Modifier.widthIn(max = 420.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Brand()
+                options()
             }
         }
     }

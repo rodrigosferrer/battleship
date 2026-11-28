@@ -5,6 +5,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -17,6 +18,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -90,7 +92,9 @@ fun Gallery(onBack: () -> Unit) {
                     cell.copy(placement = Placement.Normal)
                 } else cell
             },
-            modifier = Modifier.fillMaxWidth(),
+            // En horizontal, el tablero no pasa del alto de la pantalla: entra entero con sus efectos.
+            modifier = Modifier.fillMaxWidth()
+                .then(if (isLandscape()) Modifier.heightIn(max = LocalConfiguration.current.screenHeightDp.dp * .8f) else Modifier),
             onCellClick = {
                 selected = it
                 feedback.play(FeedbackEvent.Button)
