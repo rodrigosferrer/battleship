@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
@@ -23,6 +24,10 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.unit.dp
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.sin
 
 private val Standard = CubicBezierEasing(.2f, 0f, 0f, 1f)
 private val Overshoot = CubicBezierEasing(.34f, 1.56f, .64f, 1f)
@@ -50,78 +55,227 @@ private fun window(t: Float, from: Float, to: Float) = ((t - from) / (to - from)
 private fun DrawScope.veil(alpha: Float) =
     drawRect(MinimalPalette.paper.copy(alpha = alpha.coerceIn(0f, 1f)))
 
-/** Water: three thin rings spread from the centre and fade, leaving the miss dot. */
+// Shot effects live in the 3×3-cell area the board gives them: the target cell's centre is the
+// canvas centre and one cell is a third of the canvas. Everything stays within 1.4 cells of the
+// centre, so nothing is cut by the area's edge. The strong shapes sit inside the target cell and
+// whatever travels outward is thin and fading, so contiguous shots in a salvo stay apart.
+// Each effect ends on the same mark the cell shows underneath, so the hand-off is seamless.
+
+internal const val MISS_MILLIS = 600
+internal const val HIT_MILLIS = 600
+internal const val SUNK_MILLIS = 860
+
+/** Size of one board cell inside a shot-effect canvas. */
+private val DrawScope.cell get() = size.minDimension / 3f
+
+/** A proportional stroke that never gets thinner than [floor] on small boards. */
+private fun DrawScope.stroke(fraction: Float, floor: Float = 1f) =
+    max(cell * fraction, floor.dp.toPx())
+
+private fun polar(radius: Float, degrees: Float) = (degrees * PI.toFloat() / 180f).let {
+    Offset(cos(it) * radius, sin(it) * radius)
+}
+
+/** Water: a splash puff, two rings and a crown of drops open from the cell and fade. */
 @Composable
-internal fun MissRipple(modifier: Modifier, onFinished: () -> Unit) =
-    Timeline(680, modifier, onFinished) { t ->
-        val unit = size.minDimension
-        repeat(3) { ring ->
-            val phase = Standard.transform(window(t, ring * .14f, ring * .14f + .72f))
-            if (phase > 0f) {
-                drawCircle(
-                    MinimalPalette.muted.copy(alpha = (1f - phase) * .9f),
-                    radius = unit * (.03f + phase * .26f),
-                    style = Stroke((2.5f - phase * 1.5f).dp.toPx()),
+internal fun MissSplash(modifier: Modifier, onFinished: () -> Unit) =
+    Timeline(MISS_MILLIS, modifier, onFinished) { drawMissSplash(it) }
+
+internal fun DrawScope.drawMissSplash(t: Float) {
+    val p = MinimalPalette
+    val u = cell
+    val puff = Standard.transform(window(t, 0f, .25f))
+    val puffAlpha = 1f - window(t, .15f, .55f)
+    if (puffAlpha > 0f) {
+        drawCircle(p.line.copy(alpha = puffAlpha), u * .55f * puff, center)
+        drawCircle(p.white.copy(alpha = puffAlpha), u * .3f * puff, center)
+    }
+    // Outer ring leads, inner ring follows.
+    val outer = Standard.transform(window(t, 0f, .8f))
+    if (outer in 0.001f..0.999f) {
+        drawCircle(
+            p.muted.copy(alpha = (1f - outer) * .85f),
+            radius = u * (.2f + outer * 1.12f),
+            center = center,
+            style = Stroke(stroke(.02f + .06f * (1f - outer))),
+        )
+    }
+    val inner = Standard.transform(window(t, .18f, 1f))
+    if (inner in 0.001f..0.999f) {
+        drawCircle(
+            p.dot.copy(alpha = (1f - inner) * .7f),
+            radius = u * (.15f + inner * .8f),
+            center = center,
+            style = Stroke(stroke(.05f * (1f - inner) + .015f)),
+        )
+    }
+    // Six drops on two radii, offset so they never line up with a neighbour's.
+    val fly = Standard.transform(window(t, .04f, .75f))
+    val dropAlpha = 1f - window(t, .5f, .85f)
+    if (fly > 0f && dropAlpha > 0f) {
+        repeat(6) { i ->
+            val far = i % 2 == 0
+            val reach = if (far) 1.12f else .82f
+            val distance = u * (.25f + fly * (reach - .25f))
+            val radius = max(u * (if (far) .085f else .065f) * (1f - fly * .6f), .9.dp.toPx())
+            drawCircle(p.muted.copy(alpha = dropAlpha), radius, center + polar(distance, 30f + i * 60f))
+        }
+    }
+}
+
+/** Hit: a flash, coral shards burst outward with a ring, and the hit mark pops in. */
+@Composable
+internal fun HitBurst(modifier: Modifier, onFinished: () -> Unit) =
+    Timeline(HIT_MILLIS, modifier, onFinished) { drawHitBurst(it) }
+
+internal fun DrawScope.drawHitBurst(t: Float) {
+    val p = MinimalPalette
+    val u = cell
+    flash(t, u * .55f, .18f, .45f)
+    val ring = Standard.transform(window(t, .08f, .7f))
+    if (ring in 0.001f..0.999f) {
+        drawCircle(
+            p.accent.copy(alpha = (1f - ring) * .9f),
+            radius = u * (.42f + ring * .9f),
+            center = center,
+            style = Stroke(stroke(.09f * (1f - ring) + .01f)),
+        )
+    }
+    val burst = Standard.transform(window(t, .04f, .66f))
+    val shardAlpha = 1f - window(t, .5f, .82f)
+    if (burst > 0f && shardAlpha > 0f) {
+        repeat(8) { i ->
+            val long = i % 2 == 0
+            val angle = i * 45f
+            val base = u * (.36f + burst * (if (long) .74f else .5f))
+            val length = u * (if (long) .34f else .22f) * (1f - burst * .5f)
+            val width = max(u * (if (long) .17f else .12f) * (1f - burst * .3f), 2.dp.toPx())
+            shard(if (long) p.accent else p.slate, angle, base, length, width, shardAlpha)
+        }
+    }
+    hitMark(Overshoot.transform(window(t, .1f, .38f)), window(t, .3f, .5f))
+}
+
+/** Sunk: a larger blast with a shockwave and debris; brackets lock on and the sunk mark lands. */
+@Composable
+internal fun SunkBlast(modifier: Modifier, onFinished: () -> Unit) =
+    Timeline(SUNK_MILLIS, modifier, onFinished) { drawSunkBlast(it) }
+
+internal fun DrawScope.drawSunkBlast(t: Float) {
+    val p = MinimalPalette
+    val u = cell
+    flash(t, u * .8f, .16f, .42f)
+    val wave = Standard.transform(window(t, .05f, .62f))
+    if (wave in 0.001f..0.999f) {
+        drawCircle(
+            p.accent.copy(alpha = (1f - wave) * .95f),
+            radius = u * (.5f + wave * .86f),
+            center = center,
+            style = Stroke(stroke(.13f * (1f - wave) + .015f, 1.2f)),
+        )
+    }
+    val echo = Standard.transform(window(t, .2f, .88f))
+    if (echo in 0.001f..0.999f) {
+        drawCircle(
+            p.ink.copy(alpha = (1f - echo) * .6f),
+            radius = u * (.45f + echo * .8f),
+            center = center,
+            style = Stroke(stroke(.035f)),
+        )
+    }
+    // Spinning debris: alternating ink and coral squares.
+    val fly = Standard.transform(window(t, .06f, .74f))
+    val debrisAlpha = 1f - window(t, .52f, .88f)
+    if (fly > 0f && debrisAlpha > 0f) {
+        repeat(8) { i ->
+            val far = i % 2 == 0
+            val at = center + polar(u * (.4f + fly * (if (far) .84f else .6f)), 22.5f + i * 45f)
+            val side = max(u * (if (far) .16f else .12f) * (1f - fly * .55f), 1.5.dp.toPx())
+            rotate(i * 25f + fly * 200f, at) {
+                drawRect(
+                    (if (far) p.ink else p.accent).copy(alpha = debrisAlpha),
+                    topLeft = at - Offset(side / 2, side / 2),
+                    size = Size(side, side),
                 )
             }
         }
-        val dot = Overshoot.transform(window(t, 0f, .35f)) * (1f - window(t, .8f, 1f))
-        drawCircle(MinimalPalette.dot, unit * .022f * dot)
     }
-
-/** Impact: a coral disc pops in with a slight overshoot while a ring pulses out. */
-@Composable
-internal fun HitPulse(modifier: Modifier, onFinished: () -> Unit) =
-    Timeline(620, modifier, onFinished) { t ->
-        val unit = size.minDimension
-        val fade = 1f - window(t, .7f, 1f)
-        val pop = Overshoot.transform(window(t, 0f, .38f))
-        drawCircle(MinimalPalette.accent.copy(alpha = fade), unit * .07f * pop)
-        val ring = Standard.transform(window(t, .08f, .9f))
-        drawCircle(
-            MinimalPalette.accent.copy(alpha = (1f - ring) * .85f),
-            radius = unit * (.07f + ring * .2f),
-            style = Stroke(3.dp.toPx() * (1f - ring * .6f)),
-        )
-        val c = center
-        val half = unit * .026f * pop
-        val stroke = 2.5.dp.toPx()
-        val white = MinimalPalette.white.copy(alpha = fade)
-        drawLine(white, c + Offset(-half, -half), c + Offset(half, half), stroke, StrokeCap.Round)
-        drawLine(white, c + Offset(half, -half), c + Offset(-half, half), stroke, StrokeCap.Round)
+    // Four corner brackets close in from the edge of the area onto the cell.
+    val lock = Standard.transform(window(t, .38f, .72f))
+    val lockAlpha = window(t, .38f, .5f) * (1f - window(t, .82f, 1f))
+    if (lockAlpha > 0f) {
+        val reach = u * (1.3f - lock * .68f)
+        val arm = u * .28f
+        val width = stroke(.07f, 1.2f)
+        val color = p.ink.copy(alpha = lockAlpha)
+        for (sx in listOf(-1f, 1f)) for (sy in listOf(-1f, 1f)) {
+            val corner = center + Offset(sx * reach, sy * reach)
+            drawLine(color, corner, corner - Offset(sx * arm, 0f), width, StrokeCap.Round)
+            drawLine(color, corner, corner - Offset(0f, sy * arm), width, StrokeCap.Round)
+        }
     }
+    sunkMark(Overshoot.transform(window(t, .1f, .42f)), window(t, .34f, .54f))
+}
 
-/** Sunk: a hull collapses into a point and fades; a coral ring marks the spot. */
-@Composable
-internal fun SunkCollapse(modifier: Modifier, onFinished: () -> Unit) =
-    Timeline(900, modifier, onFinished) { t ->
-        val unit = size.minDimension
-        val collapse = Standard.transform(window(t, .18f, .7f))
-        val height = unit * .085f
-        val width = unit * .42f * (1f - collapse) + height * collapse
-        val alpha = 1f - window(t, .55f, .9f)
-        val drop = unit * .05f * collapse
+/** A soft coral flash with a white core that grows over [grow] and is gone by [gone]. */
+private fun DrawScope.flash(t: Float, radius: Float, grow: Float, gone: Float) {
+    val alpha = 1f - window(t, grow * .7f, gone)
+    if (alpha <= 0f) return
+    val r = radius * Standard.transform(window(t, 0f, grow))
+    drawCircle(MinimalPalette.accentSoft.copy(alpha = alpha), r, center)
+    drawCircle(MinimalPalette.white.copy(alpha = alpha), r * .58f, center)
+}
+
+/** A flat triangle pointing outward at [angle], its base [base] away from the centre. */
+private fun DrawScope.shard(color: Color, angle: Float, base: Float, length: Float, width: Float, alpha: Float) {
+    val dir = polar(1f, angle)
+    val side = Offset(-dir.y, dir.x) * (width / 2)
+    val b = center + dir * base
+    val path = Path().apply {
+        moveTo(b.x + side.x, b.y + side.y)
+        lineTo(b.x - side.x, b.y - side.y)
+        val tip = b + dir * length
+        lineTo(tip.x, tip.y)
+        close()
+    }
+    drawPath(path, color.copy(alpha = alpha))
+}
+
+/** The cell's hit mark (coral disc, white cross) at [scale], its cross drawn up to [cross]. */
+private fun DrawScope.hitMark(scale: Float, cross: Float) {
+    val u = cell
+    if (scale <= 0f) return
+    drawCircle(MinimalPalette.accent, u * .37f * scale, center)
+    markCross(MinimalPalette.white, u * .15f * scale, u * .085f, cross)
+}
+
+/** The cell's sunk mark (ink tile, coral cross) spinning in to rest at [scale]. */
+private fun DrawScope.sunkMark(scale: Float, cross: Float) {
+    val u = cell
+    if (scale <= 0f) return
+    val side = u * (1f - 2 * TILE_GAP) * scale
+    rotate(45f * (1f - window(scale, 0f, 1f)), center) {
         drawRoundRect(
-            MinimalPalette.slate.copy(alpha = alpha),
-            topLeft = Offset(center.x - width / 2, center.y - height / 2 + drop),
-            size = Size(width, height),
-            cornerRadius = CornerRadius(height / 2),
+            MinimalPalette.ink,
+            topLeft = center - Offset(side / 2, side / 2),
+            size = Size(side, side),
+            cornerRadius = CornerRadius(u * TILE_CORNER * scale),
         )
-        val spots = 4
-        repeat(spots) { i ->
-            val x = center.x + (i - (spots - 1) / 2f) * (width / spots)
-            drawCircle(MinimalPalette.white.copy(alpha = alpha), height * .22f * (1f - collapse), Offset(x, center.y + drop))
-        }
-        val ring = Standard.transform(window(t, .5f, 1f))
-        if (ring > 0f) {
-            drawCircle(
-                MinimalPalette.accent.copy(alpha = 1f - ring),
-                radius = unit * (.02f + ring * .16f),
-                center = center + Offset(0f, drop),
-                style = Stroke(2.dp.toPx()),
-            )
-        }
     }
+    markCross(MinimalPalette.accent, u * .26f * scale, u * .085f, cross)
+}
+
+private fun DrawScope.markCross(color: Color, half: Float, width: Float, progress: Float) {
+    if (progress <= 0f) return
+    val first = window(progress, 0f, .5f)
+    val second = window(progress, .5f, 1f)
+    val a = center + Offset(-half, -half)
+    drawLine(color, a, a + Offset(2 * half, 2 * half) * first, width, StrokeCap.Round)
+    if (second > 0f) {
+        val b = center + Offset(half, -half)
+        drawLine(color, b, b + Offset(-2 * half, 2 * half) * second, width, StrokeCap.Round)
+    }
+}
 
 /** Victory: staggered rounded squares open outward, then a check mark is drawn. */
 @Composable
@@ -197,7 +351,7 @@ internal fun DefeatSequence(modifier: Modifier, onFinished: () -> Unit) =
         }
     }
 
-private fun DrawScope.trace(path: Path, progress: Float, color: androidx.compose.ui.graphics.Color, width: Float) {
+private fun DrawScope.trace(path: Path, progress: Float, color: Color, width: Float) {
     if (progress <= 0f) return
     val measure = PathMeasure().apply { setPath(path, false) }
     val partial = Path()
