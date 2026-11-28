@@ -47,6 +47,33 @@ internal fun zigzag(box: Rect, teeth: Int): List<Offset> = (0..teeth * 2).map {
     Offset(box.left + box.width * it / (teeth * 2f), if (it % 2 == 0) box.bottom else box.top)
 }
 
+/** The X of a hit, shared by the cell mark and the end of the hit and sunk effects so they land on each other. */
+internal fun hitCross(center: Offset, cell: Float): List<Path> =
+    crossStrokes(Rect(center, cell * .27f)).mapIndexed { i, s -> handPath(s, 11 + i, cell * .035f) }
+
+/** The inked dot of a miss, shared by the cell mark and the end of the splash. */
+internal fun DrawScope.missMark(center: Offset, cell: Float, alpha: Float = 1f) {
+    val ink = PaperInk.ink.copy(alpha = alpha)
+    drawPath(Path().closedPolygon(ellipse(center, cell * .15f, cell * .145f, 0f, 6.3f, 5, 20)), ink)
+    pencil(handPath(dotSpiral(center, cell * .16f, 3), 4, cell * .01f, pinEnds = false), ink, pencilWidth(cell) * .9f)
+}
+
+/**
+ * Hatching for the forbidden zone: wobbly graphite lines at the opposite diagonal from the hulls' shading,
+ * full bleed and pinned at the cell edges, so they run on across neighbouring forbidden cells.
+ */
+private fun DrawScope.forbiddenHatch(cell: Float, width: Float) {
+    val spacing = cell / 4f
+    val color = PaperInk.graphite.copy(alpha = .5f)
+    for (k in -3..3) {
+        val d = k * spacing // line x - y = d
+        val start = Offset(d.coerceAtLeast(0f), (-d).coerceAtLeast(0f))
+        val end = Offset((cell + d).coerceAtMost(cell), (cell - d).coerceAtMost(cell))
+        if ((end - start).getDistance() < spacing * .5f) continue
+        pencil(handPath(line(start, end), 51 + k, cell * .025f), color, width)
+    }
+}
+
 private fun Path.closedPolygon(points: List<Offset>) = apply {
     moveTo(points[0].x, points[0].y)
     points.drop(1).forEach { lineTo(it.x, it.y) }
@@ -60,27 +87,19 @@ internal fun DrawScope.drawPaperCell(cell: BoardCell) {
     drawRect(PaperInk.paper.copy(alpha = .93f))
     drawRect(PaperInk.rule.copy(alpha = .7f), style = Stroke(1f))
     val center = Offset(size.width / 2, size.height / 2)
-    val inner = Rect(center, unit * .27f)
     when (val content = cell.content) {
         CellContent.Water -> Unit
         is CellContent.Ship -> drawShipPart(content.orientation, content.part)
-        CellContent.Miss -> {
-            val blob = dotSpiral(center, unit * .13f, 3)
-            drawPath(Path().closedPolygon(ellipse(center, unit * .12f, unit * .115f, 0f, 6.3f, 5, 20)), PaperInk.ink)
-            pencil(handPath(blob, 4, unit * .01f, pinEnds = false), PaperInk.ink, w * .9f)
-        }
-        CellContent.Hit -> crossStrokes(inner).forEachIndexed { i, s ->
-            pencil(handPath(s, 11 + i, unit * .035f), PaperInk.ink, w * 1.7f)
-        }
+        CellContent.Miss -> missMark(center, unit)
+        CellContent.Hit -> hitCross(center, unit).forEach { pencil(it, PaperInk.ink, w * 1.7f) }
         CellContent.Sunk -> {
             val block = Rect(Offset(unit * .08f, unit * .08f), Offset(size.width - unit * .08f, size.height - unit * .08f))
             val clip = Path().apply { addRect(block) }
             hatch(clip, PaperInk.graphite.copy(alpha = .6f), unit / 7f, w * .55f, crossed = true)
             pencil(handPath(listOf(block.topLeft, block.topRight, block.bottomRight, block.bottomLeft, block.topLeft),
                 23, unit * .015f, pinEnds = false), PaperInk.graphite, w * .8f)
-            crossStrokes(inner).forEachIndexed { i, s ->
-                pencil(handPath(s, 13 + i, unit * .025f), PaperInk.ink, w * 1.8f)
-            }
+            // Red pencil: a sunk ship must not read as one more hit, even on the 12 dp fleet board.
+            hitCross(center, unit).forEach { pencil(it, PaperInk.redPencil, w * 1.7f) }
         }
     }
     when (cell.placement) {
@@ -100,11 +119,7 @@ internal fun DrawScope.drawPaperCell(cell: BoardCell) {
             )
             pencil(handPath(frame, 42, unit * .02f, pinEnds = false), PaperInk.redPencil, w * .8f)
         }
-        // Provisorio: sombreado suave a lápiz de grafito; Inválida es zigzag en lápiz rojo.
-        Placement.Forbidden -> {
-            val inset = unit * .1f
-            val clip = Path().apply { addRect(Rect(Offset(inset, inset), Offset(size.width - inset, size.height - inset))) }
-            hatch(clip, PaperInk.graphite.copy(alpha = .35f), unit / 5f, w * .5f, crossed = false)
-        }
+        // Graphite back-slash hatching with no fill: the water shows through. Invalid is red; Selected is a loop.
+        Placement.Forbidden -> forbiddenHatch(unit, (w * .55f).coerceAtLeast(1f))
     }
 }
