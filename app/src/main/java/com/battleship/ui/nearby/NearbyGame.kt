@@ -77,14 +77,17 @@ import com.battleship.ui.game.PlayerSummary
 import com.battleship.ui.game.Variant
 import kotlinx.coroutines.delay
 
-/** Tiempo para ver el último tiro antes de la pantalla final. */
-private const val FINISH_DELAY_MS = 2200L
+/**
+ * Tiempo para ver el último tiro antes de la pantalla final: la espera previa al efecto (280 ms)
+ * más el efecto de tiro más largo de los temas (hundido en Naval, 1,8 s), para que no se corte.
+ */
+private const val FINISH_DELAY_MS = 2600L
 private const val DRAW_NOTICE_MS = 3500L
 private const val RECONNECT_WINDOW_S = 60
 
 /**
- * Modo dos celulares: comprueba Play Services y permisos, arma la sala y juega la partida. Cada
- * celular muestra su tema; el tema no viaja entre celulares.
+ * Modo dos dispositivos: comprueba Play Services y permisos, arma la sala y juega la partida. Cada
+ * dispositivo muestra su tema; el tema no viaja entre dispositivos.
  */
 @Composable
 fun NearbyGame(playerName: String, onExit: () -> Unit) {

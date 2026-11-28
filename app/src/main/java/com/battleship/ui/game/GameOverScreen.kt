@@ -47,8 +47,8 @@ import kotlin.math.roundToInt
 data class PlayerSummary(val name: String, val stats: PlayerStats, val board: BoardView)
 
 /**
- * Fin de partida. [outcome] es el efecto para quien mira esta pantalla: en un celular siempre
- * se celebra al ganador; en dos celulares, el que perdió ve la derrota.
+ * Fin de partida. [outcome] es el efecto para quien mira esta pantalla: en un dispositivo siempre
+ * se celebra al ganador; en dos dispositivos, el que perdió ve la derrota.
  *
  * @param rematchLabel reemplaza «Revancha» (por ejemplo, mientras se espera al rival).
  * @param notice aviso sobre los botones (el rival pidió revancha, se fue, etc.).

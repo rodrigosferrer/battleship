@@ -13,13 +13,13 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
 
 /**
- * Versión del protocolo entre celulares. Cambiala cuando un mensaje cambie de forma o de
- * significado: dos celulares con versiones distintas no juegan y piden actualizar la app.
+ * Versión del protocolo entre dispositivos. Cambiala cuando un mensaje cambie de forma o de
+ * significado: dos dispositivos con versiones distintas no juegan y piden actualizar la app.
  */
 const val PROTOCOL_VERSION = 1
 
 /**
- * Mensajes del modo dos celulares. Ninguno lleva la flota propia salvo [GameOver], que se envía
+ * Mensajes del modo dos dispositivos. Ninguno lleva la flota propia salvo [GameOver], que se envía
  * recién cuando la partida terminó. [game] numera las partidas de una misma conexión (las
  * revanchas) y [turn] es el largo del historial al disparar: con ellos se descartan mensajes
  * viejos o repetidos.

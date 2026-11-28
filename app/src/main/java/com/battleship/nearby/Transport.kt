@@ -1,7 +1,7 @@
 package com.battleship.nearby
 
 /**
- * Lo que un celular anuncia o envía al pedir conexión: el nombre del jugador y la ficha de la
+ * Lo que un dispositivo anuncia o envía al pedir conexión: el nombre del jugador y la ficha de la
  * sala. La ficha identifica la partida para reconectar sin volver a verificar el código, porque
  * Nearby asigna un `endpointId` nuevo en cada conexión.
  */
@@ -43,7 +43,7 @@ sealed interface TransportEvent {
 }
 
 /**
- * Conexión entre dos celulares. La implementación real es [NearbyConnectionsTransport]; los
+ * Conexión entre dos dispositivos. La implementación real es [NearbyConnectionsTransport]; los
  * tests usan una falsa en memoria que conecta dos sesiones dentro del mismo proceso.
  */
 interface Transport {

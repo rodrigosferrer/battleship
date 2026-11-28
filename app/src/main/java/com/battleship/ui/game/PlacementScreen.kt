@@ -95,7 +95,7 @@ private class Geometry {
 
 /**
  * Colocación de la flota de un jugador. No sabe nada del otro jugador ni del modo de juego: lo
- * reutiliza la partida en dos celulares.
+ * reutiliza la partida en dos dispositivos.
  */
 @Composable
 fun PlacementScreen(

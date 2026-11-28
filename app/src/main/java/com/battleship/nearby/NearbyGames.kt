@@ -15,7 +15,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 
 /**
- * Sesión del modo dos celulares. Vive a nivel de proceso para que la conexión sobreviva a la
+ * Sesión del modo dos dispositivos. Vive a nivel de proceso para que la conexión sobreviva a la
  * recreación de la actividad; se cierra al salir del modo.
  */
 object NearbyGames {

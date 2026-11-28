@@ -37,7 +37,7 @@ import kotlinx.coroutines.delay
 private const val ARM_DELAY_MS = 700L
 
 /**
- * Pantalla para pasar el celular. Reemplaza a los tableros (no los tapa), así un lector de
+ * Pantalla para pasar el dispositivo. Reemplaza a los tableros (no los tapa), así un lector de
  * pantalla tampoco puede leerlos. Solo avanza cuando se la toca.
  */
 @Composable

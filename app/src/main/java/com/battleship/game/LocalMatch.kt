@@ -12,22 +12,22 @@ import com.battleship.engine.SalvoReport
 import com.battleship.engine.flatMap
 
 /**
- * Partida en un solo celular. Lo que se ve en pantalla sale siempre de [viewer] y de [curtain],
+ * Partida en un solo dispositivo. Lo que se ve en pantalla sale siempre de [viewer] y de [curtain],
  * nunca de `GameState.currentPlayer`: tras un agua el turno ya pasó al rival, pero la pantalla
  * sigue mostrando los tableros del que tiró hasta que el rival toque la pantalla para pasar el
- * celular.
+ * dispositivo.
  */
 data class LocalMatch(
     val config: GameConfig,
     val names: List<String>,
     val firstPlayer: Player,
     val phase: MatchPhase,
-    /** Pantalla para pasar el celular levantada: no se muestra ningún tablero. */
+    /** Pantalla para pasar el dispositivo levantada: no se muestra ningún tablero. */
     val curtain: Boolean,
 ) {
     fun name(player: Player): String = names[player.ordinal]
 
-    /** Jugador cuyos tableros se muestran (o se mostrarán al tocar la pantalla para pasar el celular). */
+    /** Jugador cuyos tableros se muestran (o se mostrarán al tocar la pantalla para pasar el dispositivo). */
     val viewer: Player?
         get() = when (phase) {
             is MatchPhase.Placing -> phase.player
@@ -35,11 +35,11 @@ data class LocalMatch(
             is MatchPhase.Finished -> null
         }
 
-    /** Tras mostrar los resultados de un tiro, el celular tiene que pasar al otro jugador. */
+    /** Tras mostrar los resultados de un tiro, el dispositivo tiene que pasar al otro jugador. */
     val needsHandoff: Boolean
         get() = phase is MatchPhase.Battle && !phase.state.isOver && phase.state.currentPlayer != phase.viewer
 
-    /** Baja la pantalla para pasar el celular: el jugador correcto la tocó. */
+    /** Baja la pantalla para pasar el dispositivo: el jugador correcto la tocó. */
     fun reveal(): LocalMatch = when {
         !curtain -> this
         phase is MatchPhase.Battle -> copy(curtain = false, phase = phase.handedOver())
@@ -114,7 +114,7 @@ sealed interface MatchPhase {
 
 /**
  * Guarda una partida en curso como pares clave-valor de texto. Al restaurarla la pantalla para
- * pasar el celular queda levantada para el jugador que tiene que actuar. Las partidas terminadas
+ * pasar el dispositivo queda levantada para el jugador que tiene que actuar. Las partidas terminadas
  * no se guardan.
  */
 object LocalMatchCodec {

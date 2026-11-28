@@ -182,14 +182,10 @@ fun BattleScreen(
                 .semantics { liveRegion = LiveRegionMode.Polite },
         ) {
             if (incoming != null) {
-                incomingLines(incoming).forEach {
-                    Text(it, style = MaterialTheme.typography.bodyMedium)
-                }
+                Text(compactLines(incomingLines(incoming)), style = MaterialTheme.typography.bodyMedium)
             }
             if (lastReport != null) {
-                reportLines(lastReport).forEach {
-                    Text(it, style = MaterialTheme.typography.bodyMedium)
-                }
+                Text(compactLines(reportLines(lastReport)), style = MaterialTheme.typography.bodyMedium)
                 if (keepsTurn) {
                     Text(
                         stringResource(R.string.keep_firing),
@@ -318,6 +314,14 @@ private fun LandscapeBattle(
         }
     }
 }
+
+/**
+ * Los resultados de una salva en un solo texto que se ajusta al ancho («A1: agua · B7: impacto…»),
+ * para que entren junto al tablero propio sin quedar tapados por el botón. Ningún resultado se
+ * separa de su celda.
+ */
+private fun compactLines(lines: List<String>): String =
+    lines.joinToString("\u00A0· ") { it.replaceFirst(' ', '\u00A0') }
 
 /**
  * Un efecto por tiro de [report], todos a la vez, cada uno anclado a su celda y con su propio

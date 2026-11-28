@@ -22,7 +22,7 @@ class LocalMatchTest {
     private fun fleet(config: GameConfig, seed: Int): Fleet =
         FleetLayout.random(config, Random(seed)).toFleet().getOrNull()!!
 
-    /** Partida ya en batalla, con la pantalla para pasar el celular bajada para el primer jugador. */
+    /** Partida ya en batalla, con la pantalla para pasar el dispositivo bajada para el primer jugador. */
     private fun battle(config: GameConfig = GameConfig.CLASSIC): LocalMatch {
         var match = LocalMatch.start(config, names)
         assertTrue(match.curtain)
