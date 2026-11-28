@@ -35,7 +35,10 @@ La hoja cuadriculada, los barcos, las marcas de celda y los efectos se dibujan c
   agua, impacto y hundido en celda media y grande, las esquinas A1 y J10, salvas de 3 tiros contiguos (agua,
   impacto y mixta), el tablero de 12 dp, la flota, la zona prohibida en la colocación (también en grises) y la
   batalla vertical. El recuadro punteado marca el área de 3×3 celdas del contrato. Se generaron con un banco de
-  pruebas que congela el progreso de cada efecto; no forma parte del repositorio.
-- `app_*`: la app real en el emulador. La galería con la salva A1-E5-J10 y el hundido en J10, la colocación con
-  la zona prohibida y una batalla local con salvas (cinco aguas, y después tres impactos contiguos y un hundido).
-  Las animaciones se capturaron a velocidad 1/8.
+  pruebas que congela el progreso de cada efecto y dibuja el área entera: no aplica el recorte del tablero, así
+  que en las esquinas muestran el efecto completo. No forma parte del repositorio.
+- `app_*`: la app real en el emulador, con el recorte a las celdas del tablero. La galería con la salva
+  A1-E5-J10, el hundido en A1 y en J10 y el impacto en A1; la colocación con la zona prohibida; y batallas
+  locales con salvas: tiros en las cuatro esquinas, y tres impactos contiguos con un hundido (esta última se
+  tomó antes del recorte, así que el hundido en A1-B1 todavía se sale del tablero). Las animaciones se
+  capturaron a velocidad 1/8.
