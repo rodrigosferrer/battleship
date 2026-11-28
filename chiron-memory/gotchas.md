@@ -1,3 +1,10 @@
 # gotcha
 
 A non-obvious pitfall or trap, learned the hard way.
+
+## FLAG_SECURE blanks screenshots on API < 33
+
+What: During a local match the app hides its Recents snapshot. API 33+ uses setRecentsScreenshotEnabled(false); older APIs fall back to FLAG_SECURE, and there `adb screencap` returns an empty file · Why: FLAG_SECURE blocks every capture, not only the Recents thumbnail. The project's emulators run API 26 · Where: app/src/main/java/com/battleship/ui/game/LocalGame.kt (HideFromRecents) · Learned: for visual checks on old-API emulators, disable HideFromRecents in a throwaway copy, never in the repo
+## Nearby endpoint IDs change on every reconnection
+
+What: Nearby Connections assigns a new endpointId each time two phones connect, so a dropped game is re-identified by a session token carried in the endpoint info ("token|name"), and only the guest re-initiates (host re-advertises, guest rediscovers and requests) · Why: matching by endpointId never finds the old rival after a drop, and both sides requesting at once makes the connections collide · Where: app/src/main/java/com/battleship/nearby/NearbySession.kt (onLinkDown, onFound, onInitiated), Transport.kt (EndpointInfo) · Learned: identify peers by an app-level token, never by transport-assigned IDs

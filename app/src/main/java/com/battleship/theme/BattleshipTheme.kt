@@ -11,7 +11,16 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 
 enum class ShipOrientation { Horizontal, Vertical }
 enum class ShipPart { Bow, Middle, Stern }
-enum class Placement { Normal, Selected, Invalid }
+/**
+ * Estado de colocación o selección de una celda, dibujado sobre su contenido.
+ * - [Selected]: celda elegida (objetivo de un tiro o barco que se está colocando).
+ * - [Invalid]: celda de un barco en una posición que el motor rechaza. Tiene prioridad sobre
+ *   [Forbidden].
+ * - [Forbidden]: zona prohibida. Agua vecina (diagonales incluidas) a un barco ya colocado
+ *   cuando la variante no permite barcos pegados: ahí no puede ir ningún barco. Debe verse
+ *   distinta de [Selected] y de [Invalid], y no taparles el agua de fondo.
+ */
+enum class Placement { Normal, Selected, Invalid, Forbidden }
 
 sealed interface CellContent {
     data object Water : CellContent
@@ -47,9 +56,16 @@ interface BattleshipTheme {
     // The bow is at the left or top, respectively.
     fun DrawScope.drawShip(length: Int, orientation: ShipOrientation)
 
+    /**
+     * Efecto de un tiro. [modifier] da un área cuadrada de 3×3 celdas cuyo centro es el centro
+     * de la celda impactada: el efecto debe nacer en el centro de esa área y medirse con su
+     * tamaño (una celda mide un tercio del lado). El área puede salirse del borde del tablero y
+     * nadie la recorta. En una salva se lanza un efecto por tiro, todos a la vez.
+     */
     @Composable
     fun ShotEffect(outcome: ShotOutcome, modifier: Modifier, onFinished: () -> Unit)
 
+    /** Efecto de fin de partida; [modifier] cubre el tablero entero. */
     @Composable
     fun BattleEffect(outcome: BattleOutcome, modifier: Modifier, onFinished: () -> Unit)
 

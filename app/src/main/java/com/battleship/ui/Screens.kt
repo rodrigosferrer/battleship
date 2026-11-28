@@ -17,6 +17,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
@@ -28,6 +29,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -87,13 +92,38 @@ internal fun Brand() {
 }
 
 @Composable
-internal fun MainMenu(onLocal: () -> Unit, onNearby: () -> Unit, onSettings: () -> Unit, onRules: () -> Unit) {
+internal fun MainMenu(
+    saved: Pair<String, String>?,
+    onContinue: () -> Unit,
+    onDiscard: () -> Unit,
+    onLocal: () -> Unit,
+    onNearby: () -> Unit,
+    onSettings: () -> Unit,
+    onRules: () -> Unit,
+) {
+    var discarding by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(
             Modifier.widthIn(max = 420.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Brand()
+            if (saved != null) {
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(stringResource(R.string.saved_game), style = MaterialTheme.typography.titleLarge)
+                        Text(stringResource(R.string.saved_game_players, saved.first, saved.second))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = onContinue, modifier = Modifier.weight(1f)) {
+                                Text(stringResource(R.string.continue_game))
+                            }
+                            OutlinedButton(onClick = { discarding = true }, modifier = Modifier.weight(1f)) {
+                                Text(stringResource(R.string.discard_game))
+                            }
+                        }
+                    }
+                }
+            }
             Button(onClick = onLocal, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.play_local))
             }
@@ -107,6 +137,22 @@ internal fun MainMenu(onLocal: () -> Unit, onNearby: () -> Unit, onSettings: () 
                 Text(stringResource(R.string.how_to_play))
             }
         }
+    }
+    if (discarding && saved != null) {
+        AlertDialog(
+            onDismissRequest = { discarding = false },
+            title = { Text(stringResource(R.string.discard_game_title)) },
+            text = { Text(stringResource(R.string.discard_game_text, saved.first, saved.second)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    discarding = false
+                    onDiscard()
+                }) { Text(stringResource(R.string.discard_game)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { discarding = false }) { Text(stringResource(R.string.cancel)) }
+            },
+        )
     }
 }
 
@@ -178,12 +224,5 @@ internal fun Rules(onBack: () -> Unit) {
             Text(stringResource(title), style = MaterialTheme.typography.titleLarge)
             Text(stringResource(detail))
         }
-    }
-}
-
-@Composable
-internal fun ComingSoon(@StringRes mode: Int, onBack: () -> Unit) {
-    Screen(mode, onBack) {
-        Text(stringResource(R.string.coming_soon), style = MaterialTheme.typography.titleLarge)
     }
 }

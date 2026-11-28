@@ -1,0 +1,673 @@
+package com.battleship.nearby
+
+import com.battleship.engine.BoardView
+import com.battleship.engine.Coordinate
+import com.battleship.engine.EngineResult
+import com.battleship.engine.Fleet
+import com.battleship.engine.FleetLayout
+import com.battleship.engine.GameConfig
+import com.battleship.engine.GameState
+import com.battleship.engine.Player
+import com.battleship.engine.Salvo
+import com.battleship.engine.SalvoReport
+import com.battleship.engine.flatMap
+import kotlin.random.Random
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
+/** El anfitrión es el jugador 1 del motor; el invitado, el 2. */
+enum class Role(val player: Player) { HOST(Player.ONE), GUEST(Player.TWO) }
+
+data class FoundGame(val endpointId: String, val hostName: String, val token: String)
+
+enum class Link { OFFLINE, CONNECTED, RECONNECTING }
+
+enum class EndReason {
+    /** No se pudo reconectar en el plazo: la partida termina sin ganador. */
+    CONNECTION_LOST,
+    VERSION_MISMATCH,
+
+    /** No se pudo anunciar o buscar partidas. */
+    TRANSPORT_FAILED,
+
+    /** El rival se fue antes de que empezara la partida. */
+    RIVAL_LEFT,
+}
+
+sealed interface Stage {
+    data object Idle : Stage
+
+    /** Anfitrión visible, esperando que alguien se una. */
+    data object Hosting : Stage
+
+    /** Invitado buscando partidas. [rejected]: el último anfitrión rechazó o falló la conexión. */
+    data class Browsing(val games: List<FoundGame>, val rejected: Boolean = false) : Stage
+
+    /** Invitado esperando que el anfitrión responda el pedido. */
+    data class Requesting(val hostName: String) : Stage
+
+    /** Ambos ven el mismo código; la conexión sigue cuando los dos aceptan. */
+    data class Verifying(val code: String, val rivalName: String, val accepted: Boolean) : Stage
+
+    /** Invitado conectado esperando las reglas del anfitrión. */
+    data object AwaitingRules : Stage
+
+    /** Invitado viendo las reglas antes de colocar su flota. */
+    data object Rules : Stage
+
+    data class Placing(val layout: FleetLayout) : Stage
+
+    /** Flota confirmada, esperando al rival. */
+    data object Ready : Stage
+
+    /**
+     * Batalla. [pending] es la salva propia enviada y todavía sin resultado; [lastReport] son los
+     * resultados de la última salva propia y [incoming] los de la última salva recibida.
+     */
+    data class Battle(
+        val state: GameState,
+        val pending: Salvo? = null,
+        val lastReport: SalvoReport? = null,
+        val incoming: SalvoReport? = null,
+    ) : Stage
+
+    /**
+     * La partida terminó. [rivalBoard] es null hasta recibir la flota rival; después muestra el
+     * tablero rival completo.
+     */
+    data class Over(
+        val state: GameState,
+        val lastReport: SalvoReport?,
+        val incoming: SalvoReport?,
+        val rivalBoard: BoardView? = null,
+        val rematchRequested: Boolean = false,
+        val rivalWantsRematch: Boolean = false,
+        val rivalLeft: Boolean = false,
+    ) : Stage
+
+    /** El rival abandonó la partida en curso: ganamos por abandono. */
+    data object RivalAbandoned : Stage
+
+    data class Ended(val reason: EndReason) : Stage
+}
+
+data class NearbyState(
+    val myName: String,
+    val role: Role? = null,
+    val rivalName: String? = null,
+    val config: GameConfig? = null,
+    /** Número de partida dentro de esta conexión; aumenta con cada revancha. */
+    val game: Int = 0,
+    val stage: Stage = Stage.Idle,
+    val link: Link = Link.OFFLINE,
+    val rivalReady: Boolean = false,
+) {
+    val me: Player? get() = role?.player
+    val names: List<String>
+        get() = if (role == Role.GUEST) listOf(rivalName.orEmpty(), myName) else listOf(myName, rivalName.orEmpty())
+
+    fun name(player: Player): String = names[player.ordinal]
+}
+
+/** Tiempos de la sesión; los tests usan tiempo virtual. */
+data class Timing(
+    val reconnectWindowMs: Long = 60_000,
+    val heartbeatMs: Long = 3_000,
+    /** Sin recibir nada durante este tiempo, la conexión se da por perdida. */
+    val silenceMs: Long = 12_000,
+    val retryMs: Long = 2_000,
+    /** Margen para que salga el último mensaje antes de cortar. */
+    val farewellMs: Long = 800,
+)
+
+/**
+ * Partida en dos celulares sobre un [Transport]. Cada celular conoce solo su flota: los tiros
+ * viajan como mensajes, el que los recibe los resuelve con el motor y devuelve el resultado.
+ *
+ * Debajo de la partida hay un enlace confiable: cada mensaje numerado se guarda hasta que el otro
+ * lado confirma haberlo recibido, se reenvía al reconectar y se descarta si llega repetido. Así
+ * un corte a mitad de partida no pierde ni duplica jugadas.
+ *
+ * Todos los métodos públicos y los eventos del transporte se procesan en el hilo de [scope]
+ * (el principal en la app, el del test en los tests).
+ */
+class NearbySession(
+    private val transport: Transport,
+    private val scope: CoroutineScope,
+    myName: String,
+    private val random: Random = Random.Default,
+    private val timing: Timing = Timing(),
+    private val protocolVersion: Int = PROTOCOL_VERSION,
+) {
+    private val _state = MutableStateFlow(NearbyState(myName = myName))
+    val state: StateFlow<NearbyState> = _state.asStateFlow()
+    private var s: NearbyState
+        get() = _state.value
+        set(value) { _state.value = value }
+
+    private val events = Channel<TransportEvent>(Channel.UNLIMITED)
+    private var token: String = ""
+    private var peerId: String? = null
+    private var pendingId: String? = null
+    private var established = false
+    private var closed = false
+    private var leaving = false
+    private var paused = false
+
+    private var fleet: Fleet? = null
+    private var rivalFleet: Fleet? = null
+
+    // Enlace confiable.
+    private var sentSeq = 0L
+    private var received = 0L
+    private val outbox = ArrayDeque<Pair<Long, Wire>>()
+    private val early = sortedMapOf<Long, Wire>()
+
+    private var heartbeat: Job? = null
+    private var watchdog: Job? = null
+    private var deadline: Job? = null
+
+    private val consumer: Job = scope.launch {
+        for (event in events) handle(event)
+    }
+
+    init {
+        transport.setListener { events.trySend(it) }
+    }
+
+    private val myInfo: EndpointInfo get() = EndpointInfo(s.myName, token)
+
+    // ---------------------------------------------------------------- Sala
+
+    /** Crea la partida con [config] y queda visible para los celulares cercanos. */
+    fun host(config: GameConfig) {
+        if (closed || s.stage != Stage.Idle) return
+        token = newToken()
+        s = s.copy(role = Role.HOST, config = config, stage = Stage.Hosting)
+        transport.startAdvertising(myInfo)
+    }
+
+    /** Empieza a buscar partidas cercanas. */
+    fun browse() {
+        if (closed) return
+        if (s.stage != Stage.Idle && s.stage !is Stage.Browsing) return
+        s = s.copy(role = Role.GUEST, stage = Stage.Browsing(emptyList()))
+        transport.startDiscovery()
+    }
+
+    fun join(game: FoundGame) {
+        val browsing = s.stage as? Stage.Browsing ?: return
+        if (browsing.games.none { it.endpointId == game.endpointId }) return
+        token = game.token
+        pendingId = game.endpointId
+        s = s.copy(stage = Stage.Requesting(game.hostName))
+        transport.requestConnection(game.endpointId, myInfo)
+    }
+
+    /** Acepta la conexión tras ver el código. Se conecta cuando el otro también acepta. */
+    fun acceptConnection() {
+        val verifying = s.stage as? Stage.Verifying ?: return
+        val id = pendingId ?: return
+        if (verifying.accepted) return
+        s = s.copy(stage = verifying.copy(accepted = true))
+        transport.acceptConnection(id)
+    }
+
+    fun rejectConnection() {
+        if (s.stage !is Stage.Verifying) return
+        pendingId?.let(transport::rejectConnection)
+        pendingId = null
+        backToLobby(rejected = false)
+    }
+
+    /**
+     * Al pasar a segundo plano en la sala se deja de anunciar y de buscar; [resumeLobby] lo
+     * retoma al volver.
+     */
+    fun pauseLobby() {
+        if (paused) return
+        when (s.stage) {
+            Stage.Hosting -> transport.stopAdvertising()
+            is Stage.Browsing -> transport.stopDiscovery()
+            else -> return
+        }
+        paused = true
+    }
+
+    fun resumeLobby() {
+        if (!paused) return
+        paused = false
+        when (val stage = s.stage) {
+            Stage.Hosting -> transport.startAdvertising(myInfo)
+            is Stage.Browsing -> {
+                s = s.copy(stage = stage.copy(games = emptyList()))
+                transport.startDiscovery()
+            }
+            else -> Unit
+        }
+    }
+
+    // ---------------------------------------------------------------- Partida
+
+    /** El invitado ya vio las reglas y pasa a colocar su flota. */
+    fun startPlacing() {
+        val config = s.config ?: return
+        if (s.stage == Stage.Rules) s = s.copy(stage = Stage.Placing(FleetLayout.empty(config)))
+    }
+
+    fun updateLayout(layout: FleetLayout) {
+        val placing = s.stage as? Stage.Placing ?: return
+        if (layout.config == s.config) s = s.copy(stage = placing.copy(layout = layout))
+    }
+
+    /** Confirma la flota («Listo»). */
+    fun ready(ships: Fleet) {
+        val config = s.config ?: return
+        if (s.stage !is Stage.Placing) return
+        val valid = Fleet.create(config, ships.ships).getOrNull() ?: return
+        fleet = valid
+        s = s.copy(stage = Stage.Ready)
+        send(Wire.Ready(s.game))
+        maybeStart()
+    }
+
+    /** Dispara en el turno propio. Se ignora fuera de turno, sin conexión o con un tiro pendiente. */
+    fun fire(shots: List<Coordinate>) {
+        val battle = s.stage as? Stage.Battle ?: return
+        val me = s.me ?: return
+        if (s.link != Link.CONNECTED || battle.pending != null) return
+        val salvo = battle.state.validateSalvo(me, shots).getOrNull() ?: return
+        val turn = battle.state.history.size
+        s = s.copy(stage = battle.copy(pending = salvo, lastReport = null))
+        send(
+            if (battle.state.config.salvo) Wire.Salvo(s.game, turn, salvo.shots)
+            else Wire.Shot(s.game, turn, salvo.shots.single())
+        )
+    }
+
+    fun requestRematch() {
+        val over = s.stage as? Stage.Over ?: return
+        if (over.rematchRequested || over.rivalLeft || over.rivalBoard == null) return
+        s = s.copy(stage = over.copy(rematchRequested = true))
+        send(Wire.Rematch(s.game))
+        maybeRematch()
+    }
+
+    /**
+     * Sale del modo: si hay un rival conectado le avisa (abandono durante la partida, o que no
+     * habrá revancha al final) y cierra la conexión. Se puede llamar varias veces.
+     */
+    fun leave() {
+        if (closed || leaving) return
+        val inGame = when (val stage = s.stage) {
+            Stage.AwaitingRules, Stage.Rules, is Stage.Placing, Stage.Ready, is Stage.Battle -> true
+            is Stage.Over -> !stage.rivalLeft
+            else -> false
+        }
+        if (established && inGame) {
+            leaving = true
+            send(Wire.Abandon(s.game))
+            scope.launch {
+                delay(timing.farewellMs)
+                shutdown()
+            }
+        } else shutdown()
+    }
+
+    // ---------------------------------------------------------------- Eventos
+
+    private fun handle(event: TransportEvent) {
+        if (closed) return
+        when (event) {
+            is TransportEvent.EndpointFound -> onFound(event)
+            is TransportEvent.EndpointLost -> {
+                val browsing = s.stage as? Stage.Browsing ?: return
+                s = s.copy(stage = browsing.copy(games = browsing.games.filter { it.endpointId != event.endpointId }))
+            }
+            is TransportEvent.ConnectionInitiated -> onInitiated(event)
+            is TransportEvent.Connected -> onConnected(event.endpointId)
+            is TransportEvent.ConnectionFailed -> onConnectionFailed(event.endpointId)
+            is TransportEvent.Disconnected -> if (event.endpointId == peerId) onLinkDown()
+            is TransportEvent.Received -> if (event.endpointId == peerId) onText(event.text)
+            is TransportEvent.Failure -> if (!established) end(EndReason.TRANSPORT_FAILED)
+        }
+    }
+
+    private fun onFound(event: TransportEvent.EndpointFound) {
+        if (s.link == Link.RECONNECTING) {
+            if (s.role == Role.GUEST && event.info.token == token && pendingId == null) {
+                pendingId = event.endpointId
+                transport.requestConnection(event.endpointId, myInfo)
+            }
+            return
+        }
+        val browsing = s.stage as? Stage.Browsing ?: return
+        val found = FoundGame(event.endpointId, event.info.name, event.info.token)
+        s = s.copy(stage = browsing.copy(games = browsing.games.filter { it.endpointId != event.endpointId } + found))
+    }
+
+    private fun onInitiated(event: TransportEvent.ConnectionInitiated) {
+        if (s.link == Link.RECONNECTING) {
+            // La misma partida volviendo: se acepta sin mostrar el código otra vez.
+            if (event.info.token == token) {
+                pendingId = event.endpointId
+                transport.acceptConnection(event.endpointId)
+            } else transport.rejectConnection(event.endpointId)
+            return
+        }
+        val waiting = s.stage == Stage.Hosting || s.stage is Stage.Requesting && event.endpointId == pendingId
+        if (!waiting || established || event.info.token != token) {
+            transport.rejectConnection(event.endpointId)
+            return
+        }
+        pendingId = event.endpointId
+        s = s.copy(rivalName = event.info.name, stage = Stage.Verifying(event.code, event.info.name, accepted = false))
+    }
+
+    private fun onConnected(endpointId: String) {
+        if (endpointId != pendingId) return
+        pendingId = null
+        peerId = endpointId
+        transport.stopAdvertising()
+        transport.stopDiscovery()
+        val first = !established
+        established = true
+        deadline?.cancel()
+        s = s.copy(link = Link.CONNECTED)
+        sendRaw(Wire.Hello(s.myName, token, received), seq = 0)
+        startHeartbeat()
+        if (first) {
+            if (s.role == Role.HOST) {
+                val config = s.config ?: return
+                s = s.copy(stage = Stage.Placing(FleetLayout.empty(config)))
+                send(Wire.Config(config))
+            } else s = s.copy(stage = Stage.AwaitingRules)
+        }
+    }
+
+    private fun onConnectionFailed(endpointId: String) {
+        if (endpointId != pendingId) return
+        pendingId = null
+        if (s.link == Link.RECONNECTING) {
+            if (s.role == Role.GUEST) scope.launch {
+                delay(timing.retryMs)
+                if (s.link == Link.RECONNECTING && pendingId == null) {
+                    transport.stopDiscovery()
+                    transport.startDiscovery()
+                }
+            }
+            return
+        }
+        if (!established) backToLobby(rejected = true)
+    }
+
+    /** Se perdió la conexión: se pausa la partida y se intenta reconectar durante un minuto. */
+    private fun onLinkDown() {
+        peerId?.let(transport::disconnect)
+        peerId = null
+        stopTimers()
+        if (!established) {
+            backToLobby(rejected = true)
+            return
+        }
+        val finished = leaving || when (val stage = s.stage) {
+            Stage.RivalAbandoned, is Stage.Ended -> true
+            is Stage.Over -> stage.rivalLeft
+            else -> false
+        }
+        if (finished) {
+            s = s.copy(link = Link.OFFLINE)
+            return
+        }
+        s = s.copy(link = Link.RECONNECTING)
+        pendingId = null
+        if (s.role == Role.HOST) transport.startAdvertising(myInfo) else transport.startDiscovery()
+        deadline = scope.launch {
+            delay(timing.reconnectWindowMs)
+            if (s.link == Link.RECONNECTING) end(EndReason.CONNECTION_LOST)
+        }
+    }
+
+    private fun onText(text: String) {
+        when (val decoded = WireCodec.decode(text, protocolVersion)) {
+            Decoded.Malformed -> return
+            is Decoded.VersionMismatch -> {
+                end(EndReason.VERSION_MISMATCH, farewell = true)
+                return
+            }
+            is Decoded.Ok -> {
+                restartWatchdog()
+                val envelope = decoded.envelope
+                while (outbox.isNotEmpty() && outbox.first().first <= envelope.ack) outbox.removeFirst()
+                if (envelope.seq == 0L) {
+                    onControl(envelope.body)
+                    return
+                }
+                if (envelope.seq <= received) return // repetido
+                early[envelope.seq] = envelope.body
+                while (true) {
+                    val next = early.remove(received + 1) ?: break
+                    received++
+                    onMessage(next)
+                    if (closed) return
+                }
+            }
+        }
+    }
+
+    private fun onControl(body: Wire) {
+        if (body !is Wire.Hello) return
+        if (s.rivalName == null) s = s.copy(rivalName = body.name)
+        // Reenvía lo que el otro lado no llegó a recibir antes del corte.
+        for ((seq, wire) in outbox) if (seq > body.received) sendRaw(wire, seq)
+    }
+
+    private fun onMessage(message: Wire) {
+        when (message) {
+            is Wire.Hello, Wire.Heartbeat -> Unit
+            is Wire.Config -> if (s.role == Role.GUEST && s.stage == Stage.AwaitingRules) {
+                s = s.copy(config = message.config, stage = Stage.Rules)
+            }
+            is Wire.Ready -> if (message.game == s.game) {
+                s = s.copy(rivalReady = true)
+                maybeStart()
+            }
+            is Wire.Start -> if (s.role == Role.GUEST && message.game == s.game && s.stage == Stage.Ready) {
+                startBattle(message.firstPlayer)
+            }
+            is Wire.Shot -> onShots(message.game, message.turn, listOf(message.target))
+            is Wire.Salvo -> onShots(message.game, message.turn, message.targets)
+            is Wire.Result -> onResult(message)
+            is Wire.GameOver -> onRivalFleet(message)
+            is Wire.Rematch -> {
+                val over = s.stage as? Stage.Over ?: return
+                if (message.game != s.game) return
+                s = s.copy(stage = over.copy(rivalWantsRematch = true))
+                maybeRematch()
+            }
+            is Wire.Abandon -> onRivalLeft(message.game)
+        }
+    }
+
+    // ---------------------------------------------------------------- Juego
+
+    private fun maybeStart() {
+        if (s.role != Role.HOST || s.stage != Stage.Ready || !s.rivalReady) return
+        val first = if (random.nextBoolean()) Player.ONE else Player.TWO
+        send(Wire.Start(s.game, first))
+        startBattle(first)
+    }
+
+    private fun startBattle(first: Player) {
+        val config = s.config ?: return
+        val own = fleet ?: return
+        val start = if (s.role == Role.HOST) GameState.start(config, own, null, first)
+        else GameState.start(config, null, own, first)
+        val state = start.getOrNull() ?: return
+        s = s.copy(stage = Stage.Battle(state))
+    }
+
+    /** Tiros del rival: se resuelven sobre la flota propia y se devuelve el resultado. */
+    private fun onShots(game: Int, turn: Int, targets: List<Coordinate>) {
+        val battle = s.stage as? Stage.Battle ?: return
+        val rival = s.me?.opponent ?: return
+        if (game != s.game || turn != battle.state.history.size) return
+        val move = battle.state.resolve(Salvo(rival, targets)).getOrNull() ?: return
+        send(Wire.Result(s.game, turn, move.report))
+        if (move.state.isOver) finish(move.state, battle.lastReport, move.report)
+        else s = s.copy(stage = battle.copy(state = move.state, incoming = move.report))
+    }
+
+    private fun onResult(message: Wire.Result) {
+        val battle = s.stage as? Stage.Battle ?: return
+        val pending = battle.pending ?: return
+        if (message.game != s.game || message.turn != battle.state.history.size) return
+        if (message.report.salvo != pending) return
+        val next = battle.state.applyReport(message.report).getOrNull() ?: return
+        if (next.isOver) finish(next, message.report, battle.incoming)
+        else s = s.copy(stage = battle.copy(state = next, pending = null, lastReport = message.report))
+    }
+
+    private fun finish(state: GameState, lastReport: SalvoReport?, incoming: SalvoReport?) {
+        val own = fleet ?: return
+        send(Wire.GameOver(s.game, own.ships))
+        s = s.copy(stage = Stage.Over(state, lastReport, incoming, rivalBoard = rivalFleet?.let { reveal(state, it) }))
+    }
+
+    private fun onRivalFleet(message: Wire.GameOver) {
+        if (message.game != s.game) return
+        val config = s.config ?: return
+        val received = Fleet.create(config, message.fleet).getOrNull() ?: return
+        rivalFleet = received
+        val over = s.stage as? Stage.Over ?: return
+        s = s.copy(stage = over.copy(rivalBoard = reveal(over.state, received)))
+    }
+
+    /**
+     * Tablero rival completo. Se repite el historial con las dos flotas para comprobar que los
+     * resultados informados coinciden con la flota revelada; si no coinciden, se muestra solo lo
+     * descubierto durante la partida.
+     */
+    private fun reveal(state: GameState, rival: Fleet): BoardView {
+        val me = s.me ?: return state.targetBoard(Player.ONE)
+        val own = fleet ?: return state.targetBoard(me)
+        val (one, two) = if (me == Player.ONE) own to rival else rival to own
+        val replayed = state.history.fold(GameState.start(state.config, one, two, state.firstPlayer)) { acc, report ->
+            acc.flatMap { it.applyReport(report) }
+        }
+        return when (replayed) {
+            is EngineResult.Ok -> replayed.value.ownBoard(me.opponent).getOrNull() ?: state.targetBoard(me)
+            is EngineResult.Err -> state.targetBoard(me)
+        }
+    }
+
+    private fun maybeRematch() {
+        val over = s.stage as? Stage.Over ?: return
+        val config = s.config ?: return
+        if (!over.rematchRequested || !over.rivalWantsRematch) return
+        fleet = null
+        rivalFleet = null
+        s = s.copy(game = s.game + 1, rivalReady = false, stage = Stage.Placing(FleetLayout.empty(config)))
+    }
+
+    private fun onRivalLeft(game: Int) {
+        if (game != s.game) return
+        when (val stage = s.stage) {
+            is Stage.Over -> s = s.copy(stage = stage.copy(rivalLeft = true))
+            Stage.AwaitingRules, Stage.Rules -> s = s.copy(stage = Stage.Ended(EndReason.RIVAL_LEFT))
+            is Stage.Placing, Stage.Ready, is Stage.Battle -> s = s.copy(stage = Stage.RivalAbandoned)
+            else -> return
+        }
+        scope.launch {
+            delay(timing.farewellMs)
+            shutdown()
+        }
+    }
+
+    // ---------------------------------------------------------------- Enlace
+
+    private fun send(message: Wire) {
+        val seq = ++sentSeq
+        outbox.addLast(seq to message)
+        sendRaw(message, seq)
+    }
+
+    private fun sendRaw(message: Wire, seq: Long) {
+        val id = peerId ?: return
+        if (s.link != Link.CONNECTED) return
+        transport.send(id, WireCodec.encode(Envelope(protocolVersion, seq, received, message)))
+    }
+
+    private fun startHeartbeat() {
+        heartbeat?.cancel()
+        heartbeat = scope.launch {
+            while (isActive) {
+                delay(timing.heartbeatMs)
+                sendRaw(Wire.Heartbeat, seq = 0)
+            }
+        }
+        restartWatchdog()
+    }
+
+    private fun restartWatchdog() {
+        watchdog?.cancel()
+        if (s.link != Link.CONNECTED) return
+        watchdog = scope.launch {
+            delay(timing.silenceMs)
+            if (s.link == Link.CONNECTED) onLinkDown()
+        }
+    }
+
+    private fun stopTimers() {
+        heartbeat?.cancel()
+        watchdog?.cancel()
+        heartbeat = null
+        watchdog = null
+    }
+
+    private fun backToLobby(rejected: Boolean) {
+        pendingId = null
+        when (s.role) {
+            Role.HOST -> s = s.copy(rivalName = null, stage = Stage.Hosting)
+            Role.GUEST -> {
+                s = s.copy(rivalName = null, stage = Stage.Browsing(emptyList(), rejected))
+                transport.stopDiscovery()
+                transport.startDiscovery()
+            }
+            null -> s = s.copy(stage = Stage.Idle)
+        }
+    }
+
+    private fun end(reason: EndReason, farewell: Boolean = false) {
+        s = s.copy(stage = Stage.Ended(reason), link = Link.OFFLINE)
+        if (farewell) {
+            // Deja salir el saludo propio para que el otro lado también vea el aviso.
+            leaving = true
+            scope.launch {
+                delay(timing.farewellMs)
+                shutdown()
+            }
+        } else shutdown()
+    }
+
+    private fun shutdown() {
+        if (closed) return
+        closed = true
+        stopTimers()
+        deadline?.cancel()
+        transport.stopAll()
+        transport.setListener(null)
+        if (s.link != Link.OFFLINE) s = s.copy(link = Link.OFFLINE)
+        events.close()
+        consumer.cancel()
+    }
+
+    private fun newToken(): String = (1..8).map { "0123456789abcdefghijklmnopqrstuvwxyz"[random.nextInt(36)] }.joinToString("")
+}

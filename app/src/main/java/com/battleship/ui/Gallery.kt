@@ -4,7 +4,6 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
@@ -42,7 +41,15 @@ private enum class DemoEffect(@get:StringRes val label: Int, val event: Feedback
     Sunk(R.string.sunk, FeedbackEvent.Sunk),
     Victory(R.string.victory, FeedbackEvent.Victory),
     Defeat(R.string.defeat, FeedbackEvent.Defeat),
+    Salvo(R.string.salvo_demo, FeedbackEvent.Hit),
 }
+
+/** Salva de demostración: agua en una esquina, impacto en el centro y agua en la otra esquina. */
+private val salvoDemo = listOf(
+    BoardPosition(0, 0) to ShotOutcome.Miss,
+    BoardPosition(4, 4) to ShotOutcome.Hit,
+    BoardPosition(9, 9) to ShotOutcome.Miss,
+)
 
 private val fleet = listOf(5, 4, 3, 3, 2)
 
@@ -56,6 +63,11 @@ private val sampleCells = buildMap {
     put(BoardPosition(6, 7), BoardCell(CellContent.Sunk))
     put(BoardPosition(7, 3), BoardCell(placement = Placement.Selected))
     put(BoardPosition(7, 5), BoardCell(placement = Placement.Invalid))
+    // Zona prohibida alrededor del barco horizontal de la fila 2 (B2–D2).
+    for (row in 0..2) for (column in 0..4) {
+        if (row == 1 && column in 1..3) continue
+        put(BoardPosition(row, column), BoardCell(placement = Placement.Forbidden))
+    }
 }
 
 @Composable
@@ -86,19 +98,31 @@ fun Gallery(onBack: () -> Unit) {
             overlay = {
                 key(effectRun) {
                     val finish = { effect = null }
-                    val size = Modifier.fillMaxSize()
+                    val area = Modifier.shotEffectArea(selected)
                     when (effect) {
-                        DemoEffect.Miss -> theme.ShotEffect(ShotOutcome.Miss, size, finish)
-                        DemoEffect.Hit -> theme.ShotEffect(ShotOutcome.Hit, size, finish)
-                        DemoEffect.Sunk -> theme.ShotEffect(ShotOutcome.Sunk, size, finish)
-                        DemoEffect.Victory -> theme.BattleEffect(BattleOutcome.Victory, size, finish)
-                        DemoEffect.Defeat -> theme.BattleEffect(BattleOutcome.Defeat, size, finish)
+                        DemoEffect.Miss -> theme.ShotEffect(ShotOutcome.Miss, area, finish)
+                        DemoEffect.Hit -> theme.ShotEffect(ShotOutcome.Hit, area, finish)
+                        DemoEffect.Sunk -> theme.ShotEffect(ShotOutcome.Sunk, area, finish)
+                        DemoEffect.Victory -> theme.BattleEffect(BattleOutcome.Victory, Modifier.wholeBoard(), finish)
+                        DemoEffect.Defeat -> theme.BattleEffect(BattleOutcome.Defeat, Modifier.wholeBoard(), finish)
+                        DemoEffect.Salvo -> {
+                            val pending = remember { salvoDemo.map { it.first }.toMutableSet() }
+                            salvoDemo.forEach { (position, outcome) ->
+                                key(position) {
+                                    theme.ShotEffect(outcome, Modifier.shotEffectArea(position)) {
+                                        pending -= position
+                                        if (pending.isEmpty()) finish()
+                                    }
+                                }
+                            }
+                        }
                         null -> Unit
                     }
                 }
             },
         )
         Text(stringResource(R.string.effects), style = MaterialTheme.typography.titleLarge)
+        Text(stringResource(R.string.effects_hint), style = MaterialTheme.typography.bodyMedium)
         // Keep the board and controls close together. Bring the board back into view on playback.
         val boardScroll = LocalScreenScroll.current
         val scope = androidx.compose.runtime.rememberCoroutineScope()

@@ -1,0 +1,214 @@
+package com.battleship.engine
+
+import kotlinx.serialization.Serializable
+
+/** Estado nuevo tras una salva y los resultados que hay que mostrar o enviar al rival. */
+data class Move(val state: GameState, val report: SalvoReport)
+
+/**
+ * Estado completo de una partida, inmutable y serializable.
+ *
+ * Solo se guarda la configuración, las flotas conocidas por este dispositivo, quién empieza y
+ * el historial de salvas. El turno, el ganador, las vistas y las estadísticas se derivan del
+ * historial, por lo que dos dispositivos con el mismo historial coinciden aunque cada uno
+ * conozca solo su propia flota.
+ *
+ * - Un celular: se conocen las dos flotas y cada jugada se hace con [fire].
+ * - Dos celulares: cada dispositivo conoce solo su flota (la otra es null). El que dispara
+ *   valida con [validateSalvo] y envía la [Salvo]; el que la recibe la resuelve sobre su flota
+ *   con [resolve] y devuelve el [SalvoReport]; el que disparó lo aplica con [applyReport].
+ *
+ * Toda jugada inválida devuelve [EngineResult.Err] y deja el estado sin cambios.
+ */
+@Serializable
+@ConsistentCopyVisibility
+data class GameState internal constructor(
+    val config: GameConfig,
+    val fleetOne: Fleet?,
+    val fleetTwo: Fleet?,
+    val firstPlayer: Player,
+    val history: List<SalvoReport>,
+) {
+    private val derived: Derived by lazy { replay() }
+
+    fun fleet(player: Player): Fleet? = if (player == Player.ONE) fleetOne else fleetTwo
+
+    /** Jugador que debe disparar, o null si la partida terminó. */
+    val currentPlayer: Player? get() = derived.current
+    val winner: Player? get() = derived.winner
+    val isOver: Boolean get() = winner != null
+
+    /** Tiros recibidos sobre el tablero de [player], en orden. */
+    fun shotsReceived(player: Player): List<ShotRecord> = derived.received.getValue(player)
+
+    /** Barcos de [player] ya hundidos, en el orden en que se hundieron. */
+    fun sunkShips(player: Player): List<ShipPlacement> = derived.sunk.getValue(player)
+
+    fun shipsAfloat(player: Player): Int = ShipType.entries.size - sunkShips(player).size
+
+    /**
+     * Tiros que debe disparar el jugador de turno: 1 en reglas clásicas; con «salvas», uno por
+     * barco propio a flote, limitado a las celdas rivales que quedan sin disparar. 0 si terminó.
+     */
+    val shotsAllowed: Int
+        get() {
+            val shooter = currentPlayer ?: return 0
+            val wanted = if (config.salvo) shipsAfloat(shooter) else 1
+            return minOf(wanted, BOARD_SIZE * BOARD_SIZE - shotsReceived(shooter.opponent).size)
+        }
+
+    /** Comprueba que [shooter] puede disparar [shots] ahora, sin cambiar el estado. */
+    fun validateSalvo(shooter: Player, shots: List<Coordinate>): EngineResult<Salvo> {
+        val current = currentPlayer ?: return EngineResult.Err(GameError.GameAlreadyOver)
+        if (shooter != current) return EngineResult.Err(GameError.NotYourTurn(shooter, current))
+        shots.firstOrNull { !it.isOnBoard }?.let { return EngineResult.Err(GameError.ShotOutOfBounds(it)) }
+        val seen = mutableSetOf<Coordinate>()
+        shots.firstOrNull { !seen.add(it) }?.let { return EngineResult.Err(GameError.RepeatedShotInSalvo(it)) }
+        val shot = shotsReceived(shooter.opponent).map { it.target }.toSet()
+        shots.firstOrNull { it in shot }?.let { return EngineResult.Err(GameError.CellAlreadyShot(it)) }
+        if (shots.size != shotsAllowed) return EngineResult.Err(GameError.WrongShotCount(shotsAllowed, shots.size))
+        return EngineResult.Ok(Salvo(shooter, shots))
+    }
+
+    /** Dispara una salva y la resuelve sobre la flota rival, que este dispositivo debe conocer. */
+    fun fire(shooter: Player, shots: List<Coordinate>): EngineResult<Move> = resolve(Salvo(shooter, shots))
+
+    /** Dispara un solo tiro (reglas sin salvas). */
+    fun fire(shooter: Player, shot: Coordinate): EngineResult<Move> = fire(shooter, listOf(shot))
+
+    /**
+     * Valida [salvo] y calcula sus resultados sobre la flota del defensor. En el modo dos
+     * celulares lo llama el dispositivo que recibe los tiros, sobre su propia flota.
+     */
+    fun resolve(salvo: Salvo): EngineResult<Move> = validateSalvo(salvo.shooter, salvo.shots).flatMap { valid ->
+        val defender = valid.shooter.opponent
+        val fleet = fleet(defender) ?: return EngineResult.Err(GameError.FleetUnknown(defender))
+        val hits = shotsReceived(defender).filter { it.isHit }.map { it.target }.toMutableSet()
+        val records = valid.shots.map { target ->
+            val ship = fleet.shipAt(target)
+            val result = when {
+                ship == null -> ShotResult.Miss
+                else -> {
+                    hits += target
+                    if (ship.cells.all { it in hits }) ShotResult.Sunk(ship) else ShotResult.Hit
+                }
+            }
+            ShotRecord(target, result)
+        }
+        val report = SalvoReport(valid.shooter, records)
+        EngineResult.Ok(Move(copy(history = history + report), report))
+    }
+
+    /**
+     * Aplica los resultados que calculó el otro dispositivo para una salva propia. Rechaza
+     * reportes que no corresponden a una salva válida ahora o que son incoherentes.
+     */
+    fun applyReport(report: SalvoReport): EngineResult<GameState> =
+        validateSalvo(report.shooter, report.shots.map { it.target }).flatMap { salvo ->
+            val defender = salvo.shooter.opponent
+            if (fleet(defender) != null) {
+                return@flatMap resolve(salvo).flatMap { move ->
+                    if (move.report == report) EngineResult.Ok(move.state)
+                    else EngineResult.Err(GameError.InvalidReport("los resultados no coinciden con la flota"))
+                }
+            }
+            val hits = shotsReceived(defender).filter { it.isHit }.map { it.target }.toMutableSet()
+            val sunkTypes = sunkShips(defender).map { it.type }.toMutableSet()
+            val sunkCells = sunkShips(defender).flatMap { it.cells }.toMutableSet()
+            for (record in report.shots) {
+                val result = record.result
+                if (result == ShotResult.Miss) continue
+                hits += record.target
+                if (result !is ShotResult.Sunk) continue
+                val ship = result.ship
+                val cells = ship.cells
+                val problem = when {
+                    !sunkTypes.add(ship.type) -> "el ${ship.type} ya estaba hundido"
+                    cells.any { !it.isOnBoard } -> "el ${ship.type} se sale del tablero"
+                    record.target !in cells -> "el tiro en ${record.target} no toca al ${ship.type}"
+                    !cells.all { it in hits } -> "el ${ship.type} tiene celdas sin impacto"
+                    cells.any { it in sunkCells } -> "el ${ship.type} se superpone con un barco hundido"
+                    else -> null
+                }
+                if (problem != null) return@flatMap EngineResult.Err(GameError.InvalidReport(problem))
+                sunkCells += cells
+            }
+            EngineResult.Ok(copy(history = history + report))
+        }
+
+    /** Tablero propio de [player]: su flota y los tiros recibidos. Requiere conocer su flota. */
+    fun ownBoard(player: Player): EngineResult<BoardView> {
+        val fleet = fleet(player) ?: return EngineResult.Err(GameError.FleetUnknown(player))
+        return EngineResult.Ok(BoardView.build(fleet.ships, shotsReceived(player), sunkShips(player)))
+    }
+
+    /**
+     * Lo que [viewer] descubrió del tablero rival: agua, impactos y barcos hundidos. Se arma solo
+     * con los resultados de los tiros, nunca con la flota rival.
+     */
+    fun targetBoard(viewer: Player): BoardView =
+        BoardView.build(emptyList(), shotsReceived(viewer.opponent), sunkShips(viewer.opponent))
+
+    fun stats(): GameStats {
+        val turns = mutableMapOf(Player.ONE to 0, Player.TWO to 0)
+        history.forEachIndexed { i, report ->
+            if (i == 0 || history[i - 1].shooter != report.shooter) turns[report.shooter] = turns.getValue(report.shooter) + 1
+        }
+        val players = Player.entries.associateWith { p ->
+            val mine = history.filter { it.shooter == p }
+            PlayerStats(shots = mine.sumOf { it.shots.size }, hits = mine.sumOf { it.hits }, turns = turns.getValue(p))
+        }
+        return GameStats(winner, turns.values.sum(), players)
+    }
+
+    private class Derived(
+        val current: Player?,
+        val winner: Player?,
+        val received: Map<Player, List<ShotRecord>>,
+        val sunk: Map<Player, List<ShipPlacement>>,
+    )
+
+    private fun replay(): Derived {
+        val received = Player.entries.associateWith { mutableListOf<ShotRecord>() }
+        val sunk = Player.entries.associateWith { mutableListOf<ShipPlacement>() }
+        var current: Player? = firstPlayer
+        var winner: Player? = null
+        for (report in history) {
+            val defender = report.shooter.opponent
+            received.getValue(defender) += report.shots
+            sunk.getValue(defender) += report.sunk
+            if (sunk.getValue(defender).size == ShipType.entries.size) {
+                winner = report.shooter
+                current = null
+                break
+            }
+            current = if (config.repeatTurnOnHit && report.hits > 0) report.shooter else defender
+        }
+        return Derived(current, winner, received, sunk)
+    }
+
+    companion object {
+        /**
+         * Empieza una partida. En un celular se pasan las dos flotas; en dos celulares, solo la
+         * propia y null para la rival. Cada flota conocida se valida contra [config].
+         */
+        fun start(
+            config: GameConfig,
+            fleetOne: Fleet?,
+            fleetTwo: Fleet?,
+            firstPlayer: Player = Player.ONE,
+        ): EngineResult<GameState> {
+            if (fleetOne == null && fleetTwo == null) return EngineResult.Err(GameError.NoFleetKnown)
+            for (fleet in listOfNotNull(fleetOne, fleetTwo)) {
+                Fleet.validate(config, fleet.ships).errorOrNull()?.let { return EngineResult.Err(it) }
+            }
+            return EngineResult.Ok(GameState(config, fleetOne, fleetTwo, firstPlayer, emptyList()))
+        }
+
+        /** Revalida un estado deserializado repitiendo su historial jugada por jugada. */
+        internal fun restore(decoded: GameState): EngineResult<GameState> =
+            decoded.history.fold(start(decoded.config, decoded.fleetOne, decoded.fleetTwo, decoded.firstPlayer)) { acc, report ->
+                acc.flatMap { it.applyReport(report) }
+            }
+    }
+}

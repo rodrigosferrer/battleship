@@ -1,6 +1,9 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
-plugins { alias(libs.plugins.kotlin.jvm) }
+plugins {
+    alias(libs.plugins.kotlin.jvm)
+    alias(libs.plugins.serialization)
+}
 
 java {
     sourceCompatibility = JavaVersion.VERSION_17
@@ -8,4 +11,7 @@ java {
 }
 kotlin { compilerOptions { jvmTarget = JvmTarget.JVM_17 } }
 
-dependencies { testImplementation(libs.junit) }
+dependencies {
+    implementation(libs.serialization.json)
+    testImplementation(libs.junit)
+}
