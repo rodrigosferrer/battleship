@@ -18,6 +18,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -59,10 +61,20 @@ class BoardGrid(private val coordinates: LayoutCoordinates, val cellPx: Float) {
 class BoardOverlayScope internal constructor(private val unit: Dp) {
     /**
      * Área de un efecto de tiro según el contrato de temas: un cuadrado de 3×3 celdas cuyo centro
-     * es el centro de la celda [position]. Puede salirse del tablero; no se recorta.
+     * es el centro de la celda [position]. En los bordes se recorta a las celdas del tablero, para
+     * que el efecto no pise los rótulos de filas y columnas.
      */
     fun Modifier.shotEffectArea(position: BoardPosition): Modifier =
         offset(unit * position.column, unit * position.row).requiredSize(unit * 3)
+            .drawWithContent {
+                val cell = unit.toPx()
+                clipRect(
+                    left = cell * (1 - position.column),
+                    top = cell * (1 - position.row),
+                    right = cell * (BOARD_SIZE + 1 - position.column),
+                    bottom = cell * (BOARD_SIZE + 1 - position.row),
+                ) { this@drawWithContent.drawContent() }
+            }
 
     /** El tablero entero, rótulos incluidos. */
     fun Modifier.wholeBoard(): Modifier = fillMaxSize()
