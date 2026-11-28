@@ -47,6 +47,9 @@ data class PlayerSummary(val name: String, val stats: PlayerStats, val board: Bo
 /**
  * Fin de partida. [outcome] es el efecto para quien mira esta pantalla: en un celular siempre
  * se celebra al ganador; en dos celulares, el que perdió ve la derrota.
+ *
+ * @param rematchLabel reemplaza «Revancha» (por ejemplo, mientras se espera al rival).
+ * @param notice aviso sobre los botones (el rival pidió revancha, se fue, etc.).
  */
 @Composable
 fun GameOverScreen(
@@ -55,6 +58,9 @@ fun GameOverScreen(
     onRematch: () -> Unit,
     onMenu: () -> Unit,
     outcome: BattleOutcome = BattleOutcome.Victory,
+    rematchEnabled: Boolean = true,
+    rematchLabel: String? = null,
+    notice: String? = null,
 ) {
     val theme = LocalBattleshipTheme.current
     val feedback = LocalFeedback.current
@@ -105,8 +111,15 @@ fun GameOverScreen(
                     }
                 }
             }
-            Button(onClick = onRematch, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
-                Text(stringResource(R.string.rematch))
+            if (notice != null) {
+                Text(notice, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.primary)
+            }
+            Button(
+                onClick = onRematch,
+                enabled = rematchEnabled,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+            ) {
+                Text(rematchLabel ?: stringResource(R.string.rematch))
             }
             OutlinedButton(onClick = onMenu, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                 Text(stringResource(R.string.menu))

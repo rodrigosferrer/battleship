@@ -1,6 +1,6 @@
 # Batalla Naval
 
-Base del juego para Android, en español y en vertical. Incluye ajustes, tres temas provisorios y una galería para probarlos. Las dos modalidades de juego tienen pantallas de «Próximamente».
+Base del juego para Android, en español y en vertical. Incluye ajustes, tres temas provisorios y una galería para probarlos. Se juega en un solo celular por turnos o en dos celulares cercanos con Nearby Connections.
 
 ## Compilar y correr los tests
 
@@ -46,6 +46,22 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 ```
 
 También podés transferir el APK, abrirlo desde Archivos y permitir que esa app instale APKs si Android lo solicita. Si ya existe una instalación firmada con otra clave, desinstalala primero. Al desinstalarla se borran sus ajustes locales.
+
+## Jugar en dos celulares
+
+Usa Nearby Connections, así que los dos celulares necesitan los servicios de Google Play. Sin ellos, el modo muestra que no está disponible. Al entrar, la app explica para qué pide los permisos y después los solicita.
+
+- En Android 13 o superior pide Bluetooth (buscar, anunciar y conectar) y dispositivos Wi‑Fi cercanos.
+- En Android 12 pide los permisos de Bluetooth y la ubicación.
+- En versiones anteriores pide solo la ubicación.
+
+No hace falta internet.
+
+Uno toca «Crear partida», elige las variantes y queda visible. El otro toca «Unirse» y elige la partida por el nombre del jugador. Los dos ven el mismo código y aceptan. Cada celular guarda solo su flota. Los tiros viajan como mensajes y el que los recibe los resuelve. Las flotas se intercambian recién al terminar.
+
+El protocolo está en `app/src/main/java/com/battleship/nearby/Protocol.kt`. Si cambia la forma o el significado de un mensaje, subí `PROTOCOL_VERSION`: dos versiones distintas no juegan entre sí y piden actualizar la app. Si la conexión se corta, la partida queda en pausa y los celulares intentan reconectarse durante un minuto.
+
+Los tests de `app/src/test/java/com/battleship/nearby/` juegan partidas completas entre dos sesiones con un transporte falso en memoria.
 
 ## Puntos de integración
 

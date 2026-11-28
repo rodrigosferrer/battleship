@@ -226,10 +226,3 @@ internal fun Rules(onBack: () -> Unit) {
         }
     }
 }
-
-@Composable
-internal fun ComingSoon(@StringRes mode: Int, onBack: () -> Unit) {
-    Screen(mode, onBack) {
-        Text(stringResource(R.string.coming_soon), style = MaterialTheme.typography.titleLarge)
-    }
-}

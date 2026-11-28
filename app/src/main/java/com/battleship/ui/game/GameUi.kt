@@ -85,6 +85,17 @@ internal fun reportLines(report: SalvoReport): List<String> = report.shots.map {
     }
 }
 
+/** Lo mismo desde el lado de quien recibió los tiros: «B7: agua», «C3: te dieron». */
+@Composable
+internal fun incomingLines(report: SalvoReport): List<String> = report.shots.map { shot ->
+    val cell = shot.target.label
+    when (val result = shot.result) {
+        ShotResult.Miss -> stringResource(R.string.incoming_miss, cell)
+        ShotResult.Hit -> stringResource(R.string.incoming_hit, cell)
+        is ShotResult.Sunk -> stringResource(R.string.incoming_sunk, cell, stringResource(result.ship.type.label))
+    }
+}
+
 @Composable
 internal fun ConfirmDialog(
     title: String,

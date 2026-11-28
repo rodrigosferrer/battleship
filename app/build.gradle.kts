@@ -3,6 +3,7 @@ import java.util.Properties
 plugins {
     alias(libs.plugins.android.app)
     alias(libs.plugins.compose)
+    alias(libs.plugins.serialization)
 }
 
 val localSigning = Properties().apply {
@@ -77,5 +78,8 @@ dependencies {
     implementation(libs.compose.fonts)
     implementation(libs.activity.compose)
     implementation(libs.navigation.compose)
+    implementation(libs.serialization.json)
+    implementation(libs.play.services.nearby)
     testImplementation(libs.junit)
+    testImplementation(libs.coroutines.test)
 }
