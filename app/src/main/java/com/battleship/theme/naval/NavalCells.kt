@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.unit.dp
 import com.battleship.theme.BoardCell
 import com.battleship.theme.CellContent
 import com.battleship.theme.Placement
@@ -35,7 +36,7 @@ internal fun DrawScope.drawNavalCell(cell: BoardCell) {
         Placement.Normal -> Unit
         Placement.Selected -> selected(u)
         Placement.Invalid -> invalid(u)
-        Placement.Forbidden -> forbidden(u)
+        Placement.Forbidden -> drawNavalForbidden()
     }
 }
 
@@ -48,7 +49,7 @@ private fun DrawScope.water(u: Float, fill: Color) {
 /** Agua fallada: anillos fríos, finos y claros. Hueca: nunca se confunde con un impacto. */
 private fun DrawScope.miss(u: Float) {
     water(u, P.Water)
-    drawCircle(P.Ice, u * .36f, center, alpha = .45f, style = Stroke(u * .035f))
+    drawCircle(P.Ice, u * .36f, center, alpha = .45f, style = Stroke(maxOf(u * .035f, 1.dp.toPx())))
     drawCircle(P.Ice, u * .22f, center, style = Stroke(u * .055f))
     drawCircle(P.Foam, u * .075f, center)
 }
@@ -111,22 +112,6 @@ private fun DrawScope.selected(u: Float) {
 }
 
 /** Inválida: rayas de precaución ámbar y círculo tachado. */
-/**
- * Zona prohibida (provisorio): agua apagada con un rayado fino y frío en la diagonal opuesta a
- * Inválida, sin marco ni anillo.
- */
-private fun DrawScope.forbidden(u: Float) {
-    drawRect(P.Char, alpha = .22f)
-    clipRect {
-        val step = u * .2f
-        var x = 0f
-        while (x < size.width + size.height) {
-            drawLine(P.Ice, Offset(x, 0f), Offset(x - size.height, size.height), u * .03f, alpha = .35f)
-            x += step
-        }
-    }
-}
-
 private fun DrawScope.invalid(u: Float) {
     drawRect(P.Char, alpha = .45f)
     clipRect {
@@ -144,6 +129,26 @@ private fun DrawScope.invalid(u: Float) {
     drawCircle(P.Caution, r, center, style = Stroke(u * .075f))
     val d = r * .7071f
     drawLine(P.Caution, center + Offset(-d, -d), center + Offset(d, d), u * .075f)
+}
+
+/**
+ * Zona prohibida ([Placement.Forbidden]): agua vecina a un barco ya colocado. Se dibuja encima
+ * del contenido de la celda. Velo oscuro tenue y trama cruzada fina, sin borde ni ícono: el agua se sigue viendo, y en
+ * grises se distingue de Inválida (rayas gruesas en una sola dirección, marco y señal).
+ */
+internal fun DrawScope.drawNavalForbidden() {
+    val u = size.minDimension
+    drawRect(P.Abyss, alpha = .42f)
+    val w = maxOf(u * .03f, 1f)
+    clipRect {
+        val step = u * .2f
+        var x = -size.height
+        while (x < size.width + size.height) {
+            drawLine(P.TextDim, Offset(x, 0f), Offset(x + size.height, size.height), w, alpha = .45f)
+            drawLine(P.TextDim, Offset(x, size.height), Offset(x + size.height, 0f), w, alpha = .45f)
+            x += step
+        }
+    }
 }
 
 internal fun star(center: Offset, outer: Float, inner: Float, points: Int, rotation: Float = 0f): Path {
