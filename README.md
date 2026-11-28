@@ -1,6 +1,6 @@
 # Batalla Naval
 
-Base del juego para Android, en español y en vertical. Incluye ajustes, tres temas provisorios y una galería para probarlos. Se juega en un solo celular por turnos o en dos celulares cercanos con Nearby Connections.
+Base del juego para Android, en español, en vertical u horizontal (gira con el dispositivo). Incluye ajustes, tres temas provisorios y una galería para probarlos. Se juega en un solo celular por turnos o en dos celulares cercanos con Nearby Connections.
 
 ## Compilar y correr los tests
 
