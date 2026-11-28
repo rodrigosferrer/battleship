@@ -128,7 +128,7 @@ data class Timing(
 )
 
 /**
- * Partida en dos celulares sobre un [Transport]. Cada celular conoce solo su flota: los tiros
+ * Partida en dos dispositivos sobre un [Transport]. Cada dispositivo conoce solo su flota: los tiros
  * viajan como mensajes, el que los recibe los resuelve con el motor y devuelve el resultado.
  *
  * Debajo de la partida hay un enlace confiable: cada mensaje numerado se guarda hasta que el otro
@@ -186,7 +186,7 @@ class NearbySession(
 
     // ---------------------------------------------------------------- Sala
 
-    /** Crea la partida con [config] y queda visible para los celulares cercanos. */
+    /** Crea la partida con [config] y queda visible para los dispositivos cercanos. */
     fun host(config: GameConfig) {
         if (closed || s.stage != Stage.Idle) return
         token = newToken()

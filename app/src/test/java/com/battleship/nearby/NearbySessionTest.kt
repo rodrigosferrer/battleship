@@ -26,7 +26,7 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class NearbySessionTest {
 
-    /** Dos celulares conectados por la red falsa, cada uno con su sesión. */
+    /** Dos dispositivos conectados por la red falsa, cada uno con su sesión. */
     private class Duo(
         val test: TestScope,
         guestVersion: Int = PROTOCOL_VERSION,
@@ -43,7 +43,7 @@ class NearbySessionTest {
 
         fun stageOf(session: NearbySession) = session.state.value.stage
 
-        /** Crea, se une, verifica el código y acepta en ambos celulares. */
+        /** Crea, se une, verifica el código y acepta en ambos dispositivos. */
         fun connect(config: GameConfig) {
             host.host(config)
             guest.browse()
@@ -73,7 +73,7 @@ class NearbySessionTest {
 
         fun battle(session: NearbySession) = stageOf(session) as Stage.Battle
 
-        /** El celular que tiene el turno y puede disparar ahora. */
+        /** El dispositivo que tiene el turno y puede disparar ahora. */
         fun shooter(): NearbySession? = listOf(host, guest).firstOrNull { session ->
             val battle = stageOf(session) as? Stage.Battle ?: return@firstOrNull false
             battle.pending == null && battle.state.currentPlayer == session.state.value.me

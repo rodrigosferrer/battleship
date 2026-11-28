@@ -84,9 +84,10 @@ private fun TimedEffect(
         finish()
     }
     Spacer(modifier.graphicsLayer().drawWithCache {
-        // Radio del efecto: proporcional al área, pero legible sobre una sola celda y
-        // contenido sobre el tablero entero.
-        val radius = (size.minDimension / 2).coerceIn(52.dp.toPx(), 118.dp.toPx())
+        // Radio del efecto: la mitad del área que da el contrato (3×3 celdas para un tiro,
+        // el tablero para el final), sin mínimo para no salirse de esa área en tableros
+        // chicos, con tope para que el final no tape la pantalla.
+        val radius = (size.minDimension / 2).coerceAtMost(118.dp.toPx())
         onDrawBehind { draw(progress.value, radius) }
     })
 }

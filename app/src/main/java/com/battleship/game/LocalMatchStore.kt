@@ -6,7 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
 /**
- * Partida en un celular en curso. Vive a nivel de proceso para sobrevivir a la recreación de la
+ * Partida en un dispositivo en curso. Vive a nivel de proceso para sobrevivir a la recreación de la
  * actividad y se guarda en cada cambio para retomarla si el sistema cierra la app.
  */
 class LocalMatchStore private constructor(context: Context) {
