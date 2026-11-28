@@ -84,25 +84,72 @@ internal val ShotOutcome.event: FeedbackEvent
         ShotOutcome.Sunk -> FeedbackEvent.Sunk
     }
 
-/** Una línea por tiro: «B7: agua», «C3: impacto», «D4: ¡hundiste el Crucero!». */
-@Composable
-internal fun reportLines(report: SalvoReport): List<String> = report.shots.map { shot ->
-    val cell = shot.target.label
-    when (val result = shot.result) {
-        ShotResult.Miss -> stringResource(R.string.result_miss, cell)
-        ShotResult.Hit -> stringResource(R.string.result_hit, cell)
-        is ShotResult.Sunk -> stringResource(R.string.result_sunk, cell, stringResource(result.ship.type.label))
-    }
-}
+/**
+ * Los tiros de una salva agrupados por resultado, del más fuerte al más débil: los hundidos (cada
+ * uno con su celda, en el orden en que se dispararon), después las celdas con impacto y por último
+ * las de agua. Así se lee primero lo importante y no se repite «agua» por cada tiro.
+ */
+internal data class SalvoGroups(
+    val sunk: List<Pair<Coordinate, ShipType>>,
+    val hits: List<Coordinate>,
+    val misses: List<Coordinate>,
+)
 
-/** Lo mismo desde el lado de quien recibió los tiros: «B7: agua», «C3: te dieron». */
+internal fun SalvoReport.groups(): SalvoGroups = SalvoGroups(
+    sunk = shots.mapNotNull { shot -> (shot.result as? ShotResult.Sunk)?.let { shot.target to it.ship.type } },
+    hits = shots.filter { it.result == ShotResult.Hit }.map { it.target },
+    misses = shots.filter { it.result == ShotResult.Miss }.map { it.target },
+)
+
+/**
+ * El texto de cada resultado. Con un tiro, una línea como siempre («B7: agua», «C3: impacto»,
+ * «D4: ¡hundiste el Crucero!»). Con una salva, agrupado por [SalvoGroups]:
+ * «D4: ¡hundiste el Crucero!», «Impacto: C3, C4», «Agua: A1, B2, E5».
+ */
 @Composable
-internal fun incomingLines(report: SalvoReport): List<String> = report.shots.map { shot ->
-    val cell = shot.target.label
-    when (val result = shot.result) {
-        ShotResult.Miss -> stringResource(R.string.incoming_miss, cell)
-        ShotResult.Hit -> stringResource(R.string.incoming_hit, cell)
-        is ShotResult.Sunk -> stringResource(R.string.incoming_sunk, cell, stringResource(result.ship.type.label))
+internal fun reportLines(report: SalvoReport): List<String> = resultLines(
+    report,
+    miss = R.string.result_miss,
+    hit = R.string.result_hit,
+    sunk = R.string.result_sunk,
+    salvoHit = R.string.salvo_hit,
+)
+
+/** Lo mismo desde el lado de quien recibió los tiros: «C3: te dieron», «Te dieron: C3, C4». */
+@Composable
+internal fun incomingLines(report: SalvoReport): List<String> = resultLines(
+    report,
+    miss = R.string.incoming_miss,
+    hit = R.string.incoming_hit,
+    sunk = R.string.incoming_sunk,
+    salvoHit = R.string.salvo_incoming_hit,
+)
+
+@Composable
+private fun resultLines(
+    report: SalvoReport,
+    @StringRes miss: Int,
+    @StringRes hit: Int,
+    @StringRes sunk: Int,
+    @StringRes salvoHit: Int,
+): List<String> {
+    val single = report.shots.singleOrNull()
+    if (single != null) {
+        val cell = single.target.label
+        return listOf(
+            when (val result = single.result) {
+                ShotResult.Miss -> stringResource(miss, cell)
+                ShotResult.Hit -> stringResource(hit, cell)
+                is ShotResult.Sunk -> stringResource(sunk, cell, stringResource(result.ship.type.label))
+            }
+        )
+    }
+    val groups = report.groups()
+    fun List<Coordinate>.cells() = joinToString(", ") { it.label }
+    return buildList {
+        groups.sunk.forEach { (cell, type) -> add(stringResource(sunk, cell.label, stringResource(type.label))) }
+        if (groups.hits.isNotEmpty()) add(stringResource(salvoHit, groups.hits.cells()))
+        if (groups.misses.isNotEmpty()) add(stringResource(R.string.salvo_miss, groups.misses.cells()))
     }
 }
 
