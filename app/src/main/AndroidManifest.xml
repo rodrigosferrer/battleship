@@ -1,7 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.VIBRATE" />
 
-    <!-- Modo dos celulares (Nearby Connections). Los permisos se piden al entrar al modo. -->
+    <!-- Modo dos dispositivos (Nearby Connections). Los permisos se piden al entrar al modo. -->
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" android:maxSdkVersion="32" />
@@ -17,7 +17,14 @@
         android:icon="@drawable/ic_battleship"
         android:label="@string/app_name"
         android:theme="@style/Theme.Battleship">
-        <activity android:name=".MainActivity" android:exported="true" android:screenOrientation="portrait">
+        <!-- Gira con el dispositivo sin recrear la actividad: así girar no levanta la pantalla para
+             pasar el dispositivo (ON_STOP), no pausa la sala de dos dispositivos ni pierde el
+             armado, la selección de tiros o el arrastre en curso. -->
+        <activity
+            android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:exported="true"
+            android:screenOrientation="fullUser">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

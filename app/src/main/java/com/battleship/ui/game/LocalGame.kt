@@ -30,9 +30,13 @@ import com.battleship.game.LocalMatchStore
 import com.battleship.game.MatchPhase
 import kotlinx.coroutines.delay
 
-/** Tiempo para leer los resultados antes de que aparezca la pantalla para pasar el celular. */
+/**
+ * Tiempo para leer los resultados antes de la pantalla para pasar el dispositivo o la pantalla
+ * final. Cubre la espera previa al efecto (280 ms) más el efecto de tiro más largo de los temas
+ * (hundido en Naval, 1,8 s), para que ninguno se corte.
+ */
 private const val HANDOFF_DELAY_MS = 2600L
-private const val FINISH_DELAY_MS = 2200L
+private const val FINISH_DELAY_MS = 2600L
 
 /** Configuración de una partida nueva; si hay otra en curso, pide confirmación antes de descartarla. */
 @Composable
@@ -64,9 +68,9 @@ fun LocalSetup(store: LocalMatchStore, onStarted: () -> Unit, onBack: () -> Unit
 }
 
 /**
- * Partida en un solo celular: coloca las dos flotas, juega por turnos y muestra el final. Toda
+ * Partida en un solo dispositivo: coloca las dos flotas, juega por turnos y muestra el final. Toda
  * pantalla con tableros se muestra recién cuando el jugador correcto toca la pantalla para pasar
- * el celular, también al volver de segundo plano o tras un cierre del sistema.
+ * el dispositivo, también al volver de segundo plano o tras un cierre del sistema.
  */
 @Composable
 fun LocalGame(store: LocalMatchStore, onExit: () -> Unit) {
@@ -149,7 +153,7 @@ private fun LocalBattle(store: LocalMatchStore, match: LocalMatch, phase: MatchP
     val report = phase.lastReport
     val turnPasses = match.needsHandoff
 
-    // Tras mostrar los resultados: fin de partida o pantalla para pasar el celular, según la variante.
+    // Tras mostrar los resultados: fin de partida o pantalla para pasar el dispositivo, según la variante.
     LaunchedEffect(state.history.size, report) {
         if (report == null) return@LaunchedEffect
         when {
@@ -201,7 +205,7 @@ private fun HideFromRecents() {
     }
 }
 
-/** Al pasar a segundo plano se levanta la pantalla para pasar el celular. */
+/** Al pasar a segundo plano se levanta la pantalla para pasar el dispositivo. */
 @Composable
 private fun HideWhenStopped(store: LocalMatchStore) {
     val owner = LocalLifecycleOwner.current

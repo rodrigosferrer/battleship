@@ -6,7 +6,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 
-/** Mensajes entre dispositivos en el modo dos celulares. Ninguno incluye la flota propia. */
+/** Mensajes entre dispositivos en el modo dos dispositivos. Ninguno incluye la flota propia. */
 @Serializable
 sealed interface GameMessage {
     /** Configuración acordada y quién empieza. */

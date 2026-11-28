@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,7 +37,7 @@ import kotlinx.coroutines.delay
 private const val ARM_DELAY_MS = 700L
 
 /**
- * Pantalla para pasar el celular. Reemplaza a los tableros (no los tapa), así un lector de
+ * Pantalla para pasar el dispositivo. Reemplaza a los tableros (no los tapa), así un lector de
  * pantalla tampoco puede leerlos. Solo avanza cuando se la toca.
  */
 @Composable
@@ -58,8 +60,9 @@ internal fun HandoffScreen(playerName: String, placing: Boolean, onReveal: () ->
         ).padding(24.dp),
         contentAlignment = Alignment.Center,
     ) {
+        // Con desplazamiento: en horizontal no siempre entra todo, y tocar sigue bajando la pantalla.
         Column(
-            Modifier.widthIn(max = 420.dp),
+            Modifier.widthIn(max = 420.dp).verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {

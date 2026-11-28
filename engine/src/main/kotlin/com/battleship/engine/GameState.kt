@@ -13,8 +13,8 @@ data class Move(val state: GameState, val report: SalvoReport)
  * historial, por lo que dos dispositivos con el mismo historial coinciden aunque cada uno
  * conozca solo su propia flota.
  *
- * - Un celular: se conocen las dos flotas y cada jugada se hace con [fire].
- * - Dos celulares: cada dispositivo conoce solo su flota (la otra es null). El que dispara
+ * - Un dispositivo: se conocen las dos flotas y cada jugada se hace con [fire].
+ * - Dos dispositivos: cada dispositivo conoce solo su flota (la otra es null). El que dispara
  *   valida con [validateSalvo] y envía la [Salvo]; el que la recibe la resuelve sobre su flota
  *   con [resolve] y devuelve el [SalvoReport]; el que disparó lo aplica con [applyReport].
  *
@@ -78,7 +78,7 @@ data class GameState internal constructor(
 
     /**
      * Valida [salvo] y calcula sus resultados sobre la flota del defensor. En el modo dos
-     * celulares lo llama el dispositivo que recibe los tiros, sobre su propia flota.
+     * dispositivos lo llama el dispositivo que recibe los tiros, sobre su propia flota.
      */
     fun resolve(salvo: Salvo): EngineResult<Move> = validateSalvo(salvo.shooter, salvo.shots).flatMap { valid ->
         val defender = valid.shooter.opponent
@@ -189,7 +189,7 @@ data class GameState internal constructor(
 
     companion object {
         /**
-         * Empieza una partida. En un celular se pasan las dos flotas; en dos celulares, solo la
+         * Empieza una partida. En un dispositivo se pasan las dos flotas; en dos dispositivos, solo la
          * propia y null para la rival. Cada flota conocida se valida contra [config].
          */
         fun start(

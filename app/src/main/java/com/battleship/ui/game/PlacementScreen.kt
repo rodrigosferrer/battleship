@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -18,13 +20,16 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -65,12 +70,20 @@ import com.battleship.theme.LocalBattleshipTheme
 import com.battleship.theme.Placement
 import com.battleship.ui.BattleBoard
 import com.battleship.ui.BoardGrid
+import com.battleship.ui.isLandscape
 import kotlin.math.roundToInt
 
 private val DOCK_SEGMENT = 26.dp
 
 /** Barco que se está arrastrando: [grab] es el segmento que quedó bajo el dedo. */
-private data class Drag(val type: ShipType, val orientation: Orientation, val grab: Int, val pointer: Offset)
+private data class Drag(
+    val type: ShipType,
+    val orientation: Orientation,
+    val grab: Int,
+    val pointer: Offset,
+    /** Distribución en la que empezó: [pointer] está en coordenadas de esa distribución. */
+    val landscape: Boolean,
+)
 
 /** Referencias de layout que se leen en los gestos; no son estado de Compose para no recomponer. */
 private class Geometry {
@@ -82,7 +95,7 @@ private class Geometry {
 
 /**
  * Colocación de la flota de un jugador. No sabe nada del otro jugador ni del modo de juego: lo
- * reutiliza la partida en dos celulares.
+ * reutiliza la partida en dos dispositivos.
  */
 @Composable
 fun PlacementScreen(
@@ -95,6 +108,8 @@ fun PlacementScreen(
     val feedback = LocalFeedback.current
     val theme = LocalBattleshipTheme.current
     val density = LocalDensity.current
+    val landscape = isLandscape()
+    val currentLandscape by rememberUpdatedState(landscape)
     var draft by remember { mutableStateOf(PlacementDraft(layout)) }
     var drag by remember { mutableStateOf<Drag?>(null) }
     var armed by remember { mutableStateOf<ShipType?>(null) }
@@ -120,9 +135,16 @@ fun PlacementScreen(
     fun endDrag() {
         val d = drag ?: return
         drag = null
+        // Si se giró en medio del arrastre, el puntero ya no corresponde al tablero: no se suelta.
+        if (d.landscape != currentLandscape) return
         val target = candidate(d)
         commit(if (target != null) currentDraft.drop(target) else currentDraft.dock(d.type))
         feedback.play(FeedbackEvent.Button)
+    }
+
+    /** El barco vuelve a donde estaba antes de arrastrarlo (el borrador no cambió durante el arrastre). */
+    fun cancelDrag() {
+        drag = null
     }
 
     fun toContainer(source: LayoutCoordinates?, position: Offset): Offset? {
@@ -131,15 +153,15 @@ fun PlacementScreen(
         return container.localPositionOf(source, position)
     }
 
-    val dragged = drag?.let(::candidate)
+    // Girar desarma el gesto en curso (los tableros y el muelle de la otra distribución son otros).
+    LaunchedEffect(landscape) { cancelDrag() }
+
+    val dragged = drag?.takeIf { it.landscape == landscape }?.let(::candidate)
     val boardCells = remember(draft, drag, dragged) { placementCells(draft, drag?.type, dragged) }
     val pending = draft.pending
 
     Box(Modifier.fillMaxSize().onGloballyPositioned { geometry.container = it }, contentAlignment = Alignment.TopCenter) {
-        Column(
-            Modifier.widthIn(max = 520.dp).fillMaxSize().padding(horizontal = 12.dp, vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
+        val header: @Composable () -> Unit = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     stringResource(R.string.place_title, playerName),
@@ -161,10 +183,11 @@ fun PlacementScreen(
                 color = if (pending != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onBackground,
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
-
+        }
+        val board: @Composable (Modifier) -> Unit = { modifier ->
             BattleBoard(
                 cellAt = { boardCells[it.coordinate] ?: BoardCell() },
-                modifier = Modifier.weight(1f).fillMaxWidth()
+                modifier = modifier
                     .onGloballyPositioned { geometry.board = it }
                     .pointerInput(Unit) {
                         awaitEachGesture {
@@ -184,7 +207,10 @@ fun PlacementScreen(
                                 val pointer = toContainer(board, at)
                                 if (ship != null && pointer != null) {
                                     armed = null
-                                    drag = Drag(ship.type, ship.orientation, ship.cells.indexOf(cell.coordinate), pointer)
+                                    drag = Drag(
+                                        ship.type, ship.orientation, ship.cells.indexOf(cell.coordinate), pointer,
+                                        currentLandscape,
+                                    )
                                 }
                             },
                             onDrag = { change, amount ->
@@ -194,7 +220,7 @@ fun PlacementScreen(
                                 }
                             },
                             onDragEnd = { endDrag() },
-                            onDragCancel = { endDrag() },
+                            onDragCancel = { cancelDrag() },
                         )
                     },
                 onCellClick = { position ->
@@ -212,7 +238,8 @@ fun PlacementScreen(
                 },
                 onGrid = { geometry.grid = it },
             )
-
+        }
+        val dock: @Composable () -> Unit = {
             Dock(
                 ships = draft.docked,
                 armed = armed,
@@ -224,13 +251,15 @@ fun PlacementScreen(
                 onDragStart = { type, grab, source, at ->
                     toContainer(source, at)?.let { pointer ->
                         armed = null
-                        drag = Drag(type, Orientation.HORIZONTAL, grab, pointer)
+                        drag = Drag(type, Orientation.HORIZONTAL, grab, pointer, currentLandscape)
                     }
                 },
                 onDrag = { amount -> drag?.let { drag = it.copy(pointer = it.pointer + amount) } },
                 onDragEnd = { endDrag() },
+                onDragCancel = { cancelDrag() },
             )
-
+        }
+        val actions: @Composable () -> Unit = {
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -262,6 +291,34 @@ fun PlacementScreen(
                     enabled = draft.canConfirm,
                     modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                 ) { Text(stringResource(R.string.place_ready), maxLines = 1) }
+            }
+        }
+
+        if (landscape) {
+            // Horizontal: el tablero tan alto como la pantalla y, al lado, la flota por colocar con sus acciones.
+            Row(
+                Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                board(Modifier.fillMaxHeight().aspectRatio(1f, matchHeightConstraintsFirst = true))
+                Column(
+                    Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    header()
+                    dock()
+                    actions()
+                }
+            }
+        } else {
+            Column(
+                Modifier.widthIn(max = 520.dp).fillMaxSize().padding(horizontal = 12.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                header()
+                board(Modifier.weight(1f).fillMaxWidth())
+                dock()
+                actions()
             }
         }
 
@@ -299,6 +356,7 @@ private fun Dock(
     onDragStart: (ShipType, Int, LayoutCoordinates?, Offset) -> Unit,
     onDrag: (Offset) -> Unit,
     onDragEnd: () -> Unit,
+    onDragCancel: () -> Unit,
 ) {
     val segmentPx = with(LocalDensity.current) { DOCK_SEGMENT.toPx() }
     Box(Modifier.fillMaxWidth().heightIn(min = DOCK_SEGMENT * 2 + 24.dp), contentAlignment = Alignment.CenterStart) {
@@ -320,6 +378,7 @@ private fun Dock(
                         onDragStart = { grab, source, at -> onDragStart(type, grab, source, at) },
                         onDrag = onDrag,
                         onDragEnd = onDragEnd,
+                        onDragCancel = onDragCancel,
                     )
                 }
             }
@@ -337,11 +396,13 @@ private fun DockShip(
     onDragStart: (Int, LayoutCoordinates?, Offset) -> Unit,
     onDrag: (Offset) -> Unit,
     onDragEnd: () -> Unit,
+    onDragCancel: () -> Unit,
 ) {
     val theme = LocalBattleshipTheme.current
     val start by rememberUpdatedState(onDragStart)
     val move by rememberUpdatedState(onDrag)
     val end by rememberUpdatedState(onDragEnd)
+    val cancel by rememberUpdatedState(onDragCancel)
     val coordinates = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val name = stringResource(type.label)
     val description = if (armed) stringResource(R.string.dock_ship_armed, name)
@@ -364,7 +425,7 @@ private fun DockShip(
                         move(amount)
                     },
                     onDragEnd = { end() },
-                    onDragCancel = { end() },
+                    onDragCancel = { cancel() },
                 )
             }
             .padding(6.dp)

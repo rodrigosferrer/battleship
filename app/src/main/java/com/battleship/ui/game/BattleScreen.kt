@@ -1,8 +1,11 @@
 package com.battleship.ui.game
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -10,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -45,6 +49,7 @@ import com.battleship.theme.LocalBattleshipTheme
 import com.battleship.theme.Placement
 import com.battleship.ui.BattleBoard
 import com.battleship.ui.BoardOverlayScope
+import com.battleship.ui.isLandscape
 import kotlinx.coroutines.delay
 
 private const val RESULT_DELAY_MS = 280L
@@ -84,59 +89,62 @@ fun BattleScreen(
     status: String? = null,
 ) {
     val feedback = LocalFeedback.current
+    val landscape = isLandscape()
+    val currentLandscape by rememberUpdatedState(landscape)
     var selection by remember(reportKey) { mutableStateOf(listOf<Coordinate>()) }
-    var effect by remember { mutableStateOf<Int?>(null) }
-    var incomingEffect by remember { mutableStateOf<Int?>(null) }
+    // Cada efecto recuerda en qué distribución empezó: al girar se corta en lugar de repetirse,
+    // porque los tableros de la otra distribución son otros y lo arrancarían de cero.
+    var effect by remember { mutableStateOf<EffectRun?>(null) }
+    var incomingEffect by remember { mutableStateOf<EffectRun?>(null) }
 
     LaunchedEffect(reportKey) {
         val report = lastReport ?: return@LaunchedEffect
         delay(RESULT_DELAY_MS)
         feedback.play(report.outcome.event)
-        effect = reportKey
+        effect = EffectRun(reportKey, currentLandscape)
     }
 
     LaunchedEffect(incomingKey) {
         val report = incoming ?: return@LaunchedEffect
         delay(RESULT_DELAY_MS)
         feedback.play(report.outcome.event)
-        incomingEffect = incomingKey
+        incomingEffect = EffectRun(incomingKey, currentLandscape)
     }
 
-    Column(
-        Modifier.widthIn(max = 520.dp).fillMaxSize().padding(horizontal = 12.dp, vertical = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    title ?: stringResource(R.string.turn_of, playerName),
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.semantics { heading() },
-                )
-                Text(
-                    stringResource(R.string.rival_afloat, opponentName, rivalAfloat),
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            TextButton(onClick = onAbandon) { Text(stringResource(R.string.abandon)) }
-        }
+    val header: @Composable (titleLines: Int) -> Unit = { titleLines ->
+        Text(
+            title ?: stringResource(R.string.turn_of, playerName),
+            style = MaterialTheme.typography.headlineSmall,
+            color = MaterialTheme.colorScheme.primary,
+            maxLines = titleLines,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.semantics { heading() },
+        )
+        Text(
+            stringResource(R.string.rival_afloat, opponentName, rivalAfloat),
+            style = MaterialTheme.typography.bodyMedium,
+            maxLines = titleLines,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+    val abandon: @Composable () -> Unit = {
+        TextButton(onClick = onAbandon) { Text(stringResource(R.string.abandon)) }
+    }
+    val rivalTitle: @Composable () -> Unit = {
         Text(
             stringResource(R.string.rival_waters, opponentName),
             style = MaterialTheme.typography.labelLarge,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+    }
+    val rivalBoard: @Composable (Modifier) -> Unit = { modifier ->
         BattleBoard(
             cellAt = { position ->
                 val c = position.coordinate
                 target[c].toBoardCell(if (c in selection) Placement.Selected else Placement.Normal)
             },
-            modifier = Modifier.weight(1f).fillMaxWidth(),
+            modifier = modifier,
             onCellClick = { position ->
                 val c = position.coordinate
                 if (!canFire || target[c] != CellState.Water) return@BattleBoard
@@ -150,84 +158,170 @@ fun BattleScreen(
             },
             overlay = {
                 val shown = effect
-                if (shown != null && shown == reportKey && lastReport != null) {
-                    ShotEffects(lastReport, shown) { effect = null }
+                if (shown != null && shown.key == reportKey && shown.landscape == landscape && lastReport != null) {
+                    ShotEffects(lastReport, shown.key) { effect = null }
                 }
             },
         )
-        Row(Modifier.fillMaxWidth().height(156.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(stringResource(R.string.your_fleet), style = MaterialTheme.typography.labelMedium)
-                BattleBoard(
-                    cellAt = own::cellAt,
-                    modifier = Modifier.size(136.dp),
-                    overlay = {
-                        val shown = incomingEffect
-                        if (shown != null && shown == incomingKey && incoming != null) {
-                            ShotEffects(incoming, shown) { incomingEffect = null }
-                        }
-                    },
-                )
-            }
-            Column(
-                Modifier.weight(1f).fillMaxHeight(),
-                verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.Bottom),
-            ) {
-                Column(
-                    Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())
-                        .semantics { liveRegion = LiveRegionMode.Polite },
-                ) {
-                    if (incoming != null) {
-                        incomingLines(incoming).forEach {
-                            Text(it, style = MaterialTheme.typography.bodyMedium)
-                        }
-                    }
-                    if (lastReport != null) {
-                        reportLines(lastReport).forEach {
-                            Text(it, style = MaterialTheme.typography.bodyMedium)
-                        }
-                        if (keepsTurn) {
-                            Text(
-                                stringResource(R.string.keep_firing),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                    }
+    }
+    val ownBoard: @Composable (Modifier) -> Unit = { modifier ->
+        BattleBoard(
+            cellAt = own::cellAt,
+            modifier = modifier,
+            overlay = {
+                val shown = incomingEffect
+                if (shown != null && shown.key == incomingKey && shown.landscape == landscape && incoming != null) {
+                    ShotEffects(incoming, shown.key) { incomingEffect = null }
                 }
-                when {
-                    onPass != null -> Button(
-                        onClick = onPass,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-                    ) { Text(stringResource(R.string.pass_phone)) }
-                    canFire -> {
-                        val ready = selection.size == shotsAllowed
-                        val label = when {
-                            salvo && selection.isEmpty() -> stringResource(R.string.pick_targets, shotsAllowed)
-                            salvo -> stringResource(R.string.fire_salvo, selection.size, shotsAllowed)
-                            selection.isEmpty() -> stringResource(R.string.pick_target)
-                            else -> stringResource(R.string.fire_at, selection.first().label)
-                        }
-                        Button(
-                            onClick = {
-                                feedback.play(FeedbackEvent.Shot)
-                                onFire(selection)
-                            },
-                            enabled = ready,
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-                        ) { Text(label, maxLines = 2) }
-                    }
-                    status != null -> Text(
-                        status,
-                        style = MaterialTheme.typography.titleMedium,
+            },
+        )
+    }
+    val messages: @Composable (Modifier) -> Unit = { modifier ->
+        Column(
+            modifier.verticalScroll(rememberScrollState())
+                .semantics { liveRegion = LiveRegionMode.Polite },
+        ) {
+            if (incoming != null) {
+                Text(compactLines(incomingLines(incoming)), style = MaterialTheme.typography.bodyMedium)
+            }
+            if (lastReport != null) {
+                Text(compactLines(reportLines(lastReport)), style = MaterialTheme.typography.bodyMedium)
+                if (keepsTurn) {
+                    Text(
+                        stringResource(R.string.keep_firing),
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.heightIn(min = 52.dp),
                     )
                 }
             }
         }
     }
+    val action: @Composable () -> Unit = {
+        when {
+            onPass != null -> Button(
+                onClick = onPass,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+            ) { Text(stringResource(R.string.pass_phone)) }
+            canFire -> {
+                val ready = selection.size == shotsAllowed
+                val label = when {
+                    salvo && selection.isEmpty() -> stringResource(R.string.pick_targets, shotsAllowed)
+                    salvo -> stringResource(R.string.fire_salvo, selection.size, shotsAllowed)
+                    selection.isEmpty() -> stringResource(R.string.pick_target)
+                    else -> stringResource(R.string.fire_at, selection.first().label)
+                }
+                Button(
+                    onClick = {
+                        feedback.play(FeedbackEvent.Shot)
+                        onFire(selection)
+                    },
+                    enabled = ready,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                ) { Text(label, maxLines = 2) }
+            }
+            status != null -> Text(
+                status,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.heightIn(min = 52.dp),
+            )
+        }
+    }
+
+    if (landscape) {
+        LandscapeBattle(header, abandon, rivalTitle, rivalBoard, ownBoard, messages, action)
+        return
+    }
+
+    Column(
+        Modifier.widthIn(max = 520.dp).fillMaxSize().padding(horizontal = 12.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) { header(1) }
+            abandon()
+        }
+        rivalTitle()
+        rivalBoard(Modifier.weight(1f).fillMaxWidth())
+        Row(Modifier.fillMaxWidth().height(156.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(stringResource(R.string.your_fleet), style = MaterialTheme.typography.labelMedium)
+                ownBoard(Modifier.size(136.dp))
+            }
+            Column(
+                Modifier.weight(1f).fillMaxHeight(),
+                verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.Bottom),
+            ) {
+                messages(Modifier.weight(1f, fill = false))
+                action()
+            }
+        }
+    }
 }
+
+/** Un efecto en curso: el reporte que muestra y la distribución en la que empezó. */
+private data class EffectRun(val key: Int, val landscape: Boolean)
+
+/** Ancho mínimo de la columna con el encabezado, los mensajes y el botón. */
+private val SIDE_PANEL_MIN = 200.dp
+private val LANDSCAPE_GAP = 12.dp
+/** Reserva para el título de cada tablero; la altura real la iguala la columna. */
+private val BOARD_TITLE = 24.dp
+
+/**
+ * Horizontal: el tablero rival y la flota propia lado a lado, del mismo tamaño (el lado más grande
+ * que dejan el alto y el ancho), y a la derecha encabezado, mensajes y botón.
+ */
+@Composable
+private fun LandscapeBattle(
+    header: @Composable (Int) -> Unit,
+    abandon: @Composable () -> Unit,
+    rivalTitle: @Composable () -> Unit,
+    rivalBoard: @Composable (Modifier) -> Unit,
+    ownBoard: @Composable (Modifier) -> Unit,
+    messages: @Composable (Modifier) -> Unit,
+    action: @Composable () -> Unit,
+) {
+    BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 4.dp)) {
+        val byWidth = (maxWidth - SIDE_PANEL_MIN - LANDSCAPE_GAP * 2) / 2
+        val side = minOf(byWidth, maxHeight - BOARD_TITLE).coerceAtLeast(0.dp)
+        Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(LANDSCAPE_GAP)) {
+            // Los dos títulos tienen el mismo estilo y una sola línea: los tableros quedan iguales.
+            val boardColumn = Modifier.width(side).fillMaxHeight()
+            val titleAndBoard = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)
+            Column(boardColumn, verticalArrangement = titleAndBoard) {
+                rivalTitle()
+                rivalBoard(Modifier.weight(1f, fill = false).fillMaxWidth().aspectRatio(1f))
+            }
+            Column(boardColumn, verticalArrangement = titleAndBoard) {
+                Text(
+                    stringResource(R.string.your_fleet),
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                ownBoard(Modifier.weight(1f, fill = false).fillMaxWidth().aspectRatio(1f))
+            }
+            Column(
+                Modifier.weight(1f).fillMaxHeight(),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) { abandon() }
+                header(2)
+                messages(Modifier.weight(1f).fillMaxWidth())
+                action()
+            }
+        }
+    }
+}
+
+/**
+ * Los resultados de una salva en un solo texto que se ajusta al ancho («A1: agua · B7: impacto…»),
+ * para que entren junto al tablero propio sin quedar tapados por el botón. Ningún resultado se
+ * separa de su celda.
+ */
+private fun compactLines(lines: List<String>): String =
+    lines.joinToString("\u00A0· ") { it.replaceFirst(' ', '\u00A0') }
 
 /**
  * Un efecto por tiro de [report], todos a la vez, cada uno anclado a su celda y con su propio
