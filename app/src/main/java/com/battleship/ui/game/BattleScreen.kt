@@ -1,0 +1,195 @@
+package com.battleship.ui.game
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.battleship.LocalFeedback
+import com.battleship.R
+import com.battleship.engine.BoardView
+import com.battleship.engine.CellState
+import com.battleship.engine.Coordinate
+import com.battleship.engine.SalvoReport
+import com.battleship.theme.FeedbackEvent
+import com.battleship.theme.LocalBattleshipTheme
+import com.battleship.theme.Placement
+import com.battleship.ui.BattleBoard
+import kotlinx.coroutines.delay
+
+private const val RESULT_DELAY_MS = 280L
+
+/**
+ * Batalla vista por un jugador: el tablero rival (solo lo descubierto) como objetivo y la flota
+ * propia en chico. No sabe si el rival está en el mismo celular: lo reutiliza el modo dos
+ * celulares.
+ *
+ * @param reportKey identifica a [lastReport] (por ejemplo, el largo del historial) para mostrar
+ *   su efecto y sonido una sola vez.
+ * @param onPass si no es null, los resultados ya se mostraron y el turno pasa al rival.
+ */
+@Composable
+fun BattleScreen(
+    playerName: String,
+    opponentName: String,
+    target: BoardView,
+    own: BoardView,
+    canFire: Boolean,
+    salvo: Boolean,
+    shotsAllowed: Int,
+    rivalAfloat: Int,
+    lastReport: SalvoReport?,
+    reportKey: Int,
+    keepsTurn: Boolean,
+    onFire: (List<Coordinate>) -> Unit,
+    onPass: (() -> Unit)?,
+    onAbandon: () -> Unit,
+) {
+    val feedback = LocalFeedback.current
+    val theme = LocalBattleshipTheme.current
+    var selection by remember(reportKey) { mutableStateOf(listOf<Coordinate>()) }
+    var effect by remember { mutableStateOf<Int?>(null) }
+
+    LaunchedEffect(reportKey) {
+        val report = lastReport ?: return@LaunchedEffect
+        delay(RESULT_DELAY_MS)
+        feedback.play(report.outcome.event)
+        effect = reportKey
+    }
+
+    Column(
+        Modifier.widthIn(max = 520.dp).fillMaxSize().padding(horizontal = 12.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    stringResource(R.string.turn_of, playerName),
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.semantics { heading() },
+                )
+                Text(
+                    stringResource(R.string.rival_afloat, opponentName, rivalAfloat),
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            TextButton(onClick = onAbandon) { Text(stringResource(R.string.abandon)) }
+        }
+        Text(
+            stringResource(R.string.rival_waters, opponentName),
+            style = MaterialTheme.typography.labelLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        BattleBoard(
+            cellAt = { position ->
+                val c = position.coordinate
+                target[c].toBoardCell(if (c in selection) Placement.Selected else Placement.Normal)
+            },
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            onCellClick = { position ->
+                val c = position.coordinate
+                if (!canFire || target[c] != CellState.Water) return@BattleBoard
+                selection = when {
+                    c in selection -> selection - c
+                    !salvo -> listOf(c)
+                    selection.size < shotsAllowed -> selection + c
+                    else -> return@BattleBoard
+                }
+                feedback.play(FeedbackEvent.Button)
+            },
+            overlay = {
+                val shown = effect
+                if (shown != null && shown == reportKey && lastReport != null) {
+                    key(shown) {
+                        theme.ShotEffect(lastReport.outcome, Modifier.fillMaxSize()) { effect = null }
+                    }
+                }
+            },
+        )
+        Row(Modifier.fillMaxWidth().height(156.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(stringResource(R.string.your_fleet), style = MaterialTheme.typography.labelMedium)
+                BattleBoard(cellAt = own::cellAt, modifier = Modifier.size(136.dp))
+            }
+            Column(
+                Modifier.weight(1f).fillMaxHeight(),
+                verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.Bottom),
+            ) {
+                Column(
+                    Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())
+                        .semantics { liveRegion = LiveRegionMode.Polite },
+                ) {
+                    if (lastReport != null) {
+                        reportLines(lastReport).forEach {
+                            Text(it, style = MaterialTheme.typography.bodyMedium)
+                        }
+                        if (keepsTurn) {
+                            Text(
+                                stringResource(R.string.keep_firing),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    }
+                }
+                when {
+                    onPass != null -> Button(
+                        onClick = onPass,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                    ) { Text(stringResource(R.string.pass_phone)) }
+                    canFire -> {
+                        val ready = selection.size == shotsAllowed
+                        val label = when {
+                            salvo && selection.isEmpty() -> stringResource(R.string.pick_targets, shotsAllowed)
+                            salvo -> stringResource(R.string.fire_salvo, selection.size, shotsAllowed)
+                            selection.isEmpty() -> stringResource(R.string.pick_target)
+                            else -> stringResource(R.string.fire_at, selection.first().label)
+                        }
+                        Button(
+                            onClick = {
+                                feedback.play(FeedbackEvent.Shot)
+                                onFire(selection)
+                            },
+                            enabled = ready,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                        ) { Text(label, maxLines = 2) }
+                    }
+                }
+            }
+        }
+    }
+}

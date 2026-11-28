@@ -14,6 +14,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
@@ -29,12 +32,25 @@ import com.battleship.theme.Placement
 
 const val BOARD_SIZE = 10
 
+/** Geometría del tablero en pantalla, para traducir posiciones de un gesto a celdas. */
+class BoardGrid(private val coordinates: LayoutCoordinates, val cellPx: Float) {
+    /** Celda bajo [position] (relativa a [source]), o null si cae fuera del tablero. */
+    fun cellAt(source: LayoutCoordinates, position: Offset): BoardPosition? {
+        if (!coordinates.isAttached || !source.isAttached) return null
+        val local = coordinates.localPositionOf(source, position)
+        val row = kotlin.math.floor(local.y / cellPx).toInt() - 1
+        val column = kotlin.math.floor(local.x / cellPx).toInt() - 1
+        return if (row in 0 until BOARD_SIZE && column in 0 until BOARD_SIZE) BoardPosition(row, column) else null
+    }
+}
+
 @Composable
 fun BattleBoard(
     cellAt: (BoardPosition) -> BoardCell,
     modifier: Modifier = Modifier,
     onCellClick: ((BoardPosition) -> Unit)? = null,
     overlay: @Composable () -> Unit = {},
+    onGrid: ((BoardGrid) -> Unit)? = null,
 ) {
     val theme = LocalBattleshipTheme.current
     val columns = stringArrayResource(R.array.board_columns)
@@ -42,8 +58,12 @@ fun BattleBoard(
         val unit = with(LocalDensity.current) {
             (minOf(maxWidth, maxHeight).roundToPx() / (BOARD_SIZE + 1)).toDp()
         }
+        val unitPx = with(LocalDensity.current) { unit.toPx() }
+        val gridModifier = if (onGrid != null) {
+            Modifier.onGloballyPositioned { onGrid(BoardGrid(it, unitPx)) }
+        } else Modifier
         Box(contentAlignment = Alignment.Center) {
-            Column {
+            Column(gridModifier) {
                 Row(horizontalArrangement = Arrangement.Start) {
                     Box(Modifier.size(unit))
                     columns.forEach { AxisLabel(it, Modifier.size(unit)) }
