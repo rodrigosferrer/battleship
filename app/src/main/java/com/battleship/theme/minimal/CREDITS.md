@@ -1,5 +1,12 @@
-# Créditos del tema provisional
+# Créditos del tema Minimal plano
 
-- Tipografía genérica provista por Android.
-- Ilustraciones vectoriales originales dibujadas con Compose.
-- Sonidos de síntesis originales compartidos con los otros temas provisionales.
+## Recursos de terceros
+
+| Recurso | Archivo | Autor | Licencia |
+| --- | --- | --- | --- |
+| Tipografía Inter (variable, ejes `opsz` y `wght`) | `res/font/minimal_inter.ttf` | The Inter Project Authors — <https://github.com/rsms/inter>, obtenida de <https://github.com/google/fonts/tree/main/ofl/inter> | SIL Open Font License 1.1 (texto completo en `OFL.txt`) |
+
+## Recursos propios
+
+- Sonidos `res/raw/minimal_*.wav` (disparo, agua, impacto, hundido, victoria, derrota y botón): síntesis original hecha para este tema (tonos senoidales con armónicos y clics de ruido filtrado), sin muestras de terceros.
+- Tablero, barcos, fondo y efectos: formas vectoriales originales dibujadas con Compose.
