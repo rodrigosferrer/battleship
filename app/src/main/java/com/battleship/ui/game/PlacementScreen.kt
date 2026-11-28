@@ -3,8 +3,6 @@ package com.battleship.ui.game
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,7 +38,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -90,7 +87,6 @@ private class Geometry {
     var container: LayoutCoordinates? = null
     var board: LayoutCoordinates? = null
     var grid: BoardGrid? = null
-    var downOnBoard: Offset = Offset.Zero
 }
 
 /**
@@ -153,6 +149,15 @@ fun PlacementScreen(
         return container.localPositionOf(source, position)
     }
 
+    /**
+     * El puntero es la posición del dedo en cada evento, no una suma de desplazamientos: sumar
+     * `amount` deja afuera el recorrido del touch slop y el último tramo hasta que se levanta el dedo.
+     */
+    fun follow(source: LayoutCoordinates?, at: Offset) {
+        val d = drag ?: return
+        toContainer(source, at)?.let { drag = d.copy(pointer = it) }
+    }
+
     // Girar desarma el gesto en curso (los tableros y el muelle de la otra distribución son otros).
     LaunchedEffect(landscape) { cancelDrag() }
 
@@ -190,21 +195,17 @@ fun PlacementScreen(
                 modifier = modifier
                     .onGloballyPositioned { geometry.board = it }
                     .pointerInput(Unit) {
-                        awaitEachGesture {
-                            geometry.downOnBoard =
-                                awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial).position
-                        }
-                    }
-                    .pointerInput(Unit) {
                         // Arrastrar un barco ya colocado (o pendiente) para moverlo.
                         detectDragGestures(
-                            onDragStart = {
-                                val at = geometry.downOnBoard
+                            orientationLock = null,
+                            onDragStart = { down, slopTrigger, _ ->
+                                // El segmento agarrado es el que estaba bajo el dedo al apoyarlo, no donde
+                                // terminó el touch slop.
                                 val grid = geometry.grid
                                 val board = geometry.board
-                                val cell = if (grid != null && board != null) grid.cellAt(board, at) else null
+                                val cell = if (grid != null && board != null) grid.cellAt(board, down.position) else null
                                 val ship = cell?.let { currentDraft.shipAt(it.coordinate) }
-                                val pointer = toContainer(board, at)
+                                val pointer = toContainer(board, slopTrigger.position)
                                 if (ship != null && pointer != null) {
                                     armed = null
                                     drag = Drag(
@@ -213,13 +214,16 @@ fun PlacementScreen(
                                     )
                                 }
                             },
-                            onDrag = { change, amount ->
-                                drag?.let {
+                            onDrag = { change, _ ->
+                                if (drag != null) {
                                     change.consume()
-                                    drag = it.copy(pointer = it.pointer + amount)
+                                    follow(geometry.board, change.position)
                                 }
                             },
-                            onDragEnd = { endDrag() },
+                            onDragEnd = { up ->
+                                follow(geometry.board, up.position)
+                                endDrag()
+                            },
                             onDragCancel = { cancelDrag() },
                         )
                     },
@@ -254,8 +258,11 @@ fun PlacementScreen(
                         drag = Drag(type, Orientation.HORIZONTAL, grab, pointer, currentLandscape)
                     }
                 },
-                onDrag = { amount -> drag?.let { drag = it.copy(pointer = it.pointer + amount) } },
-                onDragEnd = { endDrag() },
+                onDrag = ::follow,
+                onDragEnd = { source, at ->
+                    follow(source, at)
+                    endDrag()
+                },
                 onDragCancel = { cancelDrag() },
             )
         }
@@ -354,8 +361,8 @@ private fun Dock(
     dragging: ShipType?,
     onArm: (ShipType) -> Unit,
     onDragStart: (ShipType, Int, LayoutCoordinates?, Offset) -> Unit,
-    onDrag: (Offset) -> Unit,
-    onDragEnd: () -> Unit,
+    onDrag: (LayoutCoordinates?, Offset) -> Unit,
+    onDragEnd: (LayoutCoordinates?, Offset) -> Unit,
     onDragCancel: () -> Unit,
 ) {
     val segmentPx = with(LocalDensity.current) { DOCK_SEGMENT.toPx() }
@@ -394,8 +401,8 @@ private fun DockShip(
     segmentPx: Float,
     onArm: () -> Unit,
     onDragStart: (Int, LayoutCoordinates?, Offset) -> Unit,
-    onDrag: (Offset) -> Unit,
-    onDragEnd: () -> Unit,
+    onDrag: (LayoutCoordinates?, Offset) -> Unit,
+    onDragEnd: (LayoutCoordinates?, Offset) -> Unit,
     onDragCancel: () -> Unit,
 ) {
     val theme = LocalBattleshipTheme.current
@@ -416,15 +423,17 @@ private fun DockShip(
             .clickable(role = Role.Button, onClick = onArm)
             .pointerInput(Unit) {
                 detectDragGestures(
-                    onDragStart = { at ->
-                        val grab = ((at.x - 6.dp.toPx()) / segmentPx).toInt().coerceIn(0, type.length - 1)
-                        start(grab, coordinates[0], at)
+                    orientationLock = null,
+                    onDragStart = { down, slopTrigger, _ ->
+                        // El segmento agarrado sale de donde se apoyó el dedo; el puntero, de donde está ahora.
+                        val grab = ((down.position.x - 6.dp.toPx()) / segmentPx).toInt().coerceIn(0, type.length - 1)
+                        start(grab, coordinates[0], slopTrigger.position)
                     },
-                    onDrag = { change, amount ->
+                    onDrag = { change, _ ->
                         change.consume()
-                        move(amount)
+                        move(coordinates[0], change.position)
                     },
-                    onDragEnd = { end() },
+                    onDragEnd = { up -> end(coordinates[0], up.position) },
                     onDragCancel = { cancel() },
                 )
             }
