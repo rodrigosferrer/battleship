@@ -34,6 +34,9 @@ import com.battleship.ui.Gallery
 import com.battleship.ui.MainMenu
 import com.battleship.ui.Rules
 import com.battleship.ui.SettingsScreen
+import com.battleship.game.LocalMatchStore
+import com.battleship.ui.game.LocalGame
+import com.battleship.ui.game.LocalSetup
 import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
@@ -42,6 +45,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val settings = Settings(applicationContext)
+        val matches = LocalMatchStore.get(applicationContext)
         feedback = Feedback(applicationContext, settings)
         setContent {
             val theme = settings.current.theme.theme
@@ -59,7 +63,7 @@ class MainActivity : ComponentActivity() {
                 ) {
                     Box(Modifier.fillMaxSize()) {
                         theme.Background(Modifier.matchParentSize())
-                        Navigation(settings, Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing))
+                        Navigation(settings, matches, Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing))
                     }
                 }
             }
@@ -84,11 +88,12 @@ private object Route {
     const val Gallery = "gallery"
     const val Rules = "rules"
     const val LocalGame = "local_game"
+    const val LocalMatch = "local_match"
     const val NearbyGame = "nearby_game"
 }
 
 @Composable
-private fun Navigation(settings: Settings, modifier: Modifier) {
+private fun Navigation(settings: Settings, matches: LocalMatchStore, modifier: Modifier) {
     val nav = rememberNavController()
     val feedback = LocalFeedback.current
     fun go(route: String) {
@@ -110,7 +115,11 @@ private fun Navigation(settings: Settings, modifier: Modifier) {
             }
         }
         composable(Route.Menu) {
+            val saved = matches.resumable
             MainMenu(
+                saved = saved?.let { it.names[0] to it.names[1] },
+                onContinue = { go(Route.LocalMatch) },
+                onDiscard = { matches.discard() },
                 onLocal = { go(Route.LocalGame) },
                 onNearby = { go(Route.NearbyGame) },
                 onSettings = { go(Route.Settings) },
@@ -127,7 +136,18 @@ private fun Navigation(settings: Settings, modifier: Modifier) {
         }
         composable(Route.Gallery) { Gallery(back) }
         composable(Route.Rules) { Rules(back) }
-        composable(Route.LocalGame) { ComingSoon(R.string.play_local, back) }
+        composable(Route.LocalGame) {
+            LocalSetup(matches, onStarted = {
+                nav.navigate(Route.LocalMatch) { popUpTo(Route.Menu) }
+            }, onBack = back)
+        }
+        composable(Route.LocalMatch) {
+            LocalGame(matches, onExit = {
+                if (!nav.popBackStack(Route.Menu, inclusive = false)) {
+                    nav.navigate(Route.Menu) { popUpTo(0) }
+                }
+            })
+        }
         composable(Route.NearbyGame) { ComingSoon(R.string.play_nearby, back) }
     }
 }

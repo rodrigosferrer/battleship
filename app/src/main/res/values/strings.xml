@@ -45,4 +45,81 @@
         <item>A</item><item>B</item><item>C</item><item>D</item><item>E</item>
         <item>F</item><item>G</item><item>H</item><item>I</item><item>J</item>
     </string-array>
+    <!-- Partida en un celular -->
+    <string name="new_game">Nueva partida</string>
+    <string name="players">Jugadores</string>
+    <string name="player_one_default">Jugador 1</string>
+    <string name="player_two_default">Jugador 2</string>
+    <string name="player_one_name">Nombre del jugador 1</string>
+    <string name="player_two_name">Nombre del jugador 2</string>
+    <string name="variants">Variantes</string>
+    <string name="variants_hint">Apagadas son las reglas clásicas.</string>
+    <string name="variant_repeat">Repetir turno al acertar</string>
+    <string name="variant_repeat_detail">Si acertás un tiro, volvés a disparar.</string>
+    <string name="variant_touch">Barcos pueden tocarse</string>
+    <string name="variant_touch_detail">Los barcos pueden quedar pegados, también en diagonal.</string>
+    <string name="variant_salvo">Salvas</string>
+    <string name="variant_salvo_detail">Disparás un tiro por cada barco que te queda a flote.</string>
+    <string name="start_game">Empezar</string>
+    <string name="replace_game_title">¿Empezar otra partida?</string>
+    <string name="replace_game_text">Hay una partida en curso entre %1$s y %2$s. Si empezás una nueva, se descarta.</string>
+    <string name="replace_game_confirm">Empezar nueva</string>
+    <string name="cancel">Cancelar</string>
+
+    <string name="saved_game">Partida en curso</string>
+    <string name="saved_game_players">%1$s contra %2$s</string>
+    <string name="continue_game">Continuar</string>
+    <string name="discard_game">Descartar</string>
+    <string name="discard_game_title">¿Descartar la partida?</string>
+    <string name="discard_game_text">Se pierde la partida entre %1$s y %2$s.</string>
+
+    <string name="handoff_title">Pasale el celular a %1$s</string>
+    <string name="handoff_place">Le toca ubicar su flota.</string>
+    <string name="handoff_battle">Le toca disparar.</string>
+    <string name="handoff_tap">%1$s, tocá la pantalla para seguir</string>
+    <string name="handoff_hidden">Los tableros están ocultos.</string>
+
+    <string name="place_title">%1$s, ubicá tu flota</string>
+    <string name="place_hint">Arrastrá cada barco al tablero. Tocalo para girarlo.</string>
+    <string name="place_hint_armed">Tocá una casilla para poner el %1$s.</string>
+    <string name="place_invalid">El %1$s está en una posición inválida.</string>
+    <string name="place_dock_empty">Toda la flota está en el tablero.</string>
+    <string name="place_random">Al azar</string>
+    <string name="place_reset">Reiniciar</string>
+    <string name="place_ready">Listo</string>
+    <string name="dock_ship">%1$s, %2$d casillas. Tocalo y después tocá una casilla para ponerlo.</string>
+    <string name="dock_ship_armed">%1$s, seleccionado</string>
+
+    <string name="ship_carrier">Portaaviones</string>
+    <string name="ship_battleship">Acorazado</string>
+    <string name="ship_cruiser">Crucero</string>
+    <string name="ship_submarine">Submarino</string>
+    <string name="ship_destroyer">Destructor</string>
+
+    <string name="turn_of">Turno de %1$s</string>
+    <string name="your_fleet">Tu flota</string>
+    <string name="rival_waters">Aguas de %1$s</string>
+    <string name="rival_afloat">Barcos de %1$s a flote: %2$d</string>
+    <string name="pick_target">Elegí un objetivo</string>
+    <string name="pick_targets">Marcá %1$d objetivos</string>
+    <string name="fire_at">Disparar a %1$s</string>
+    <string name="fire_salvo">Disparar salva (%1$d/%2$d)</string>
+    <string name="keep_firing">¡Acertaste! Volvés a disparar.</string>
+    <string name="pass_phone">Pasar el celular</string>
+    <string name="result_miss">%1$s: agua</string>
+    <string name="result_hit">%1$s: impacto</string>
+    <string name="result_sunk">%1$s: ¡hundiste el %2$s!</string>
+    <string name="abandon">Abandonar</string>
+    <string name="abandon_title">¿Abandonar la partida?</string>
+    <string name="abandon_text">La partida se termina y no se guarda.</string>
+
+    <string name="winner">¡Ganó %1$s!</string>
+    <string name="stats">Estadísticas</string>
+    <string name="stat_shots">Tiros</string>
+    <string name="stat_hits">Aciertos</string>
+    <string name="stat_accuracy">Precisión</string>
+    <string name="percent">%1$d %%</string>
+    <string name="fleet_of">Flota de %1$s</string>
+    <string name="rematch">Revancha</string>
+    <string name="menu">Menú</string>
 </resources>
