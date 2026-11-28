@@ -30,8 +30,7 @@ La hoja cuadriculada, los barcos, las marcas de celda y los efectos se dibujan c
 `screenshots/` guarda capturas del tema. No se empaquetan en la app.
 
 - `360x640_*` y `412x915_*`: la galería a 360x640 dp y 412x915 dp, con escala de fuente 1.0 y 1.3, y el tablero
-  en escala de grises. Son anteriores al pulido de efectos y marcas, así que muestran el punto de agua más chico
-  y el hundido con la X en tinta.
+  en escala de grises. Se tomaron en la app real, con las marcas actuales.
 - `antes_despues_*`: comparación lado a lado de la versión anterior y la actual, fotograma por fotograma. Cubren
   agua, impacto y hundido en celda media y grande, las esquinas A1 y J10, salvas de 3 tiros contiguos (agua,
   impacto y mixta), el tablero de 12 dp, la flota, la zona prohibida en la colocación (también en grises) y la
