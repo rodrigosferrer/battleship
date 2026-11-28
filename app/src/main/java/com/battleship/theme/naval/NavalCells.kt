@@ -35,6 +35,7 @@ internal fun DrawScope.drawNavalCell(cell: BoardCell) {
         Placement.Normal -> Unit
         Placement.Selected -> selected(u)
         Placement.Invalid -> invalid(u)
+        Placement.Forbidden -> forbidden(u)
     }
 }
 
@@ -110,6 +111,22 @@ private fun DrawScope.selected(u: Float) {
 }
 
 /** Inválida: rayas de precaución ámbar y círculo tachado. */
+/**
+ * Zona prohibida (provisorio): agua apagada con un rayado fino y frío en la diagonal opuesta a
+ * Inválida, sin marco ni anillo.
+ */
+private fun DrawScope.forbidden(u: Float) {
+    drawRect(P.Char, alpha = .22f)
+    clipRect {
+        val step = u * .2f
+        var x = 0f
+        while (x < size.width + size.height) {
+            drawLine(P.Ice, Offset(x, 0f), Offset(x - size.height, size.height), u * .03f, alpha = .35f)
+            x += step
+        }
+    }
+}
+
 private fun DrawScope.invalid(u: Float) {
     drawRect(P.Char, alpha = .45f)
     clipRect {

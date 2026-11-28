@@ -7,10 +7,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -22,6 +26,9 @@ import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.battleship.R
 import com.battleship.theme.BoardCell
@@ -31,6 +38,10 @@ import com.battleship.theme.LocalBattleshipTheme
 import com.battleship.theme.Placement
 
 const val BOARD_SIZE = 10
+
+/** Rótulos: proporción del lado de la celda, con tope para el tablero grande. */
+private const val LABEL_SCALE = .62f
+private val LABEL_MAX = 13.dp
 
 /** Geometría del tablero en pantalla, para traducir posiciones de un gesto a celdas. */
 class BoardGrid(private val coordinates: LayoutCoordinates, val cellPx: Float) {
@@ -44,12 +55,25 @@ class BoardGrid(private val coordinates: LayoutCoordinates, val cellPx: Float) {
     }
 }
 
+/** Geometría disponible para lo que se dibuja encima del tablero (efectos de tiro y de partida). */
+class BoardOverlayScope internal constructor(private val unit: Dp) {
+    /**
+     * Área de un efecto de tiro según el contrato de temas: un cuadrado de 3×3 celdas cuyo centro
+     * es el centro de la celda [position]. Puede salirse del tablero; no se recorta.
+     */
+    fun Modifier.shotEffectArea(position: BoardPosition): Modifier =
+        offset(unit * position.column, unit * position.row).requiredSize(unit * 3)
+
+    /** El tablero entero, rótulos incluidos. */
+    fun Modifier.wholeBoard(): Modifier = fillMaxSize()
+}
+
 @Composable
 fun BattleBoard(
     cellAt: (BoardPosition) -> BoardCell,
     modifier: Modifier = Modifier,
     onCellClick: ((BoardPosition) -> Unit)? = null,
-    overlay: @Composable () -> Unit = {},
+    overlay: @Composable BoardOverlayScope.() -> Unit = {},
     onGrid: ((BoardGrid) -> Unit)? = null,
 ) {
     val theme = LocalBattleshipTheme.current
@@ -66,12 +90,12 @@ fun BattleBoard(
             Column(gridModifier) {
                 Row(horizontalArrangement = Arrangement.Start) {
                     Box(Modifier.size(unit))
-                    columns.forEach { AxisLabel(it, Modifier.size(unit)) }
+                    columns.forEach { AxisLabel(it, unit) }
                 }
                 repeat(BOARD_SIZE) { row ->
                     Row {
                         val rowLabel = stringResource(R.string.row_number, row + 1)
-                        AxisLabel(rowLabel, Modifier.size(unit))
+                        AxisLabel(rowLabel, unit)
                         repeat(BOARD_SIZE) { column ->
                             val position = BoardPosition(row, column)
                             val cell = cellAt(position)
@@ -93,18 +117,29 @@ fun BattleBoard(
                     }
                 }
             }
-            Box(Modifier.matchParentSize()) { overlay() }
+            val scope = remember(unit) { BoardOverlayScope(unit) }
+            Box(Modifier.matchParentSize()) { scope.overlay() }
         }
     }
 }
 
+/**
+ * Rótulo de fila o columna. El tamaño sale de la celda (no de la escala de fuente del sistema)
+ * para que «10» entre completo tanto en el tablero chico de la flota como en el grande.
+ */
 @Composable
-private fun AxisLabel(text: String, modifier: Modifier) {
-    Box(modifier, contentAlignment = Alignment.Center) {
+private fun AxisLabel(text: String, unit: Dp) {
+    val fontSize = with(LocalDensity.current) { (unit * LABEL_SCALE).coerceAtMost(LABEL_MAX).toSp() }
+    Box(Modifier.size(unit), contentAlignment = Alignment.Center) {
         Text(
             text,
             color = MaterialTheme.colorScheme.onBackground,
-            style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontSize = fontSize,
+                lineHeight = fontSize,
+                letterSpacing = 0.sp,
+                lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both),
+            ),
             maxLines = 1,
             softWrap = false,
         )
@@ -124,5 +159,6 @@ private fun cellLabel(cell: BoardCell): String {
         Placement.Normal -> content
         Placement.Selected -> stringResource(R.string.cell_selected, content)
         Placement.Invalid -> stringResource(R.string.cell_invalid, content)
+        Placement.Forbidden -> stringResource(R.string.cell_forbidden, content)
     }
 }

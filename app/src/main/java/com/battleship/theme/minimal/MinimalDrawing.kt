@@ -40,7 +40,8 @@ private fun DrawScope.fillTile(color: androidx.compose.ui.graphics.Color) {
  * Each state has its own shape, not just its own colour:
  * water = empty tile, miss = small grey dot, hit = coral disc with a white cross,
  * sunk = full ink square with a coral cross, ship = rounded hull with a porthole,
- * selected = thick ink ring around the tile, invalid = diagonal coral hatching.
+ * selected = thick ink ring around the tile, invalid = diagonal coral hatching,
+ * forbidden = soft grey dot grid (provisional).
  */
 internal fun DrawScope.drawMinimalCell(cell: BoardCell) {
     val p = MinimalPalette
@@ -102,6 +103,13 @@ internal fun DrawScope.drawMinimalCell(cell: BoardCell) {
                 }
             }
             drawPath(Path().apply { addRoundRect(outline) }, p.accent, style = Stroke(unit * .06f))
+        }
+        // Provisorio: trama de puntos gris, sin borde; Inválida es rayado coral con borde.
+        Placement.Forbidden -> {
+            val step = size.width / 4
+            for (i in 1..3) for (j in 1..3) {
+                drawCircle(p.dot.copy(alpha = .55f), unit * .045f, Offset(step * i, size.height / 4 * j))
+            }
         }
     }
 }

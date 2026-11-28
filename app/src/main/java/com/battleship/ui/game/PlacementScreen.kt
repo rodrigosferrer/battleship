@@ -132,7 +132,7 @@ fun PlacementScreen(
     }
 
     val dragged = drag?.let(::candidate)
-    val boardCells = remember(draft, drag, dragged) { cellsFor(draft, drag?.type, dragged) }
+    val boardCells = remember(draft, drag, dragged) { placementCells(draft, drag?.type, dragged) }
     val pending = draft.pending
 
     Box(Modifier.fillMaxSize().onGloballyPositioned { geometry.container = it }, contentAlignment = Alignment.TopCenter) {
@@ -288,28 +288,6 @@ fun PlacementScreen(
             }
         }
     }
-}
-
-/** Celdas del tablero de colocación, con los barcos inválidos marcados en rojo celda por celda. */
-private fun cellsFor(draft: PlacementDraft, dragging: ShipType?, candidate: ShipPlacement?): Map<Coordinate, BoardCell> {
-    val cells = HashMap<Coordinate, BoardCell>()
-    for (ship in draft.layout.ships) {
-        if (ship.type == dragging) continue
-        val placement = if (ship.type == draft.selected) Placement.Selected else Placement.Normal
-        for (c in ship.cells) {
-            cells[c] = BoardCell(CellContent.Ship(ship.orientation.theme, ship.segmentAt(c)!!.theme), placement)
-        }
-    }
-    val floating = listOfNotNull(draft.pending?.takeIf { it.type != dragging }, candidate)
-    for (ship in floating) {
-        val check = draft.check(ship)
-        for (c in ship.cells) {
-            if (!c.isOnBoard) continue
-            val placement = if (c in check.invalidCells) Placement.Invalid else Placement.Selected
-            cells[c] = BoardCell(CellContent.Ship(ship.orientation.theme, ship.segmentAt(c)!!.theme), placement)
-        }
-    }
-    return cells
 }
 
 @Composable

@@ -23,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,20 +44,21 @@ import com.battleship.theme.FeedbackEvent
 import com.battleship.theme.LocalBattleshipTheme
 import com.battleship.theme.Placement
 import com.battleship.ui.BattleBoard
+import com.battleship.ui.BoardOverlayScope
 import kotlinx.coroutines.delay
 
 private const val RESULT_DELAY_MS = 280L
 
 /**
  * Batalla vista por un jugador: el tablero rival (solo lo descubierto) como objetivo y la flota
- * propia en chico. No sabe si el rival está en el mismo celular: lo reutiliza el modo dos
- * celulares.
+ * propia en chico. No sabe si el rival está en el mismo dispositivo: lo reutiliza el modo dos
+ * dispositivos.
  *
  * @param reportKey identifica a [lastReport] (por ejemplo, el largo del historial) para mostrar
  *   su efecto y sonido una sola vez.
  * @param onPass si no es null, los resultados ya se mostraron y el turno pasa al rival.
  * @param title reemplaza el «Turno de…» del encabezado.
- * @param incoming tiros recibidos del rival (modo dos celulares): su efecto se muestra sobre la
+ * @param incoming tiros recibidos del rival (modo dos dispositivos): su efecto se muestra sobre la
  *   flota propia una vez por cada [incomingKey].
  * @param status texto en lugar del botón de disparo cuando no se puede disparar.
  */
@@ -82,7 +84,6 @@ fun BattleScreen(
     status: String? = null,
 ) {
     val feedback = LocalFeedback.current
-    val theme = LocalBattleshipTheme.current
     var selection by remember(reportKey) { mutableStateOf(listOf<Coordinate>()) }
     var effect by remember { mutableStateOf<Int?>(null) }
     var incomingEffect by remember { mutableStateOf<Int?>(null) }
@@ -150,9 +151,7 @@ fun BattleScreen(
             overlay = {
                 val shown = effect
                 if (shown != null && shown == reportKey && lastReport != null) {
-                    key(shown) {
-                        theme.ShotEffect(lastReport.outcome, Modifier.fillMaxSize()) { effect = null }
-                    }
+                    ShotEffects(lastReport, shown) { effect = null }
                 }
             },
         )
@@ -165,9 +164,7 @@ fun BattleScreen(
                     overlay = {
                         val shown = incomingEffect
                         if (shown != null && shown == incomingKey && incoming != null) {
-                            key(shown) {
-                                theme.ShotEffect(incoming.outcome, Modifier.fillMaxSize()) { incomingEffect = null }
-                            }
+                            ShotEffects(incoming, shown) { incomingEffect = null }
                         }
                     },
                 )
@@ -227,6 +224,25 @@ fun BattleScreen(
                         modifier = Modifier.heightIn(min = 52.dp),
                     )
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Un efecto por tiro de [report], todos a la vez, cada uno anclado a su celda y con su propio
+ * resultado. [onFinished] se llama cuando terminaron todos.
+ */
+@Composable
+private fun BoardOverlayScope.ShotEffects(report: SalvoReport, runKey: Int, onFinished: () -> Unit) {
+    val theme = LocalBattleshipTheme.current
+    val finish by rememberUpdatedState(onFinished)
+    val pending = remember(runKey) { report.shots.map { it.target }.toMutableSet() }
+    report.shots.forEach { shot ->
+        key(runKey, shot.target) {
+            theme.ShotEffect(shot.result.outcome, Modifier.shotEffectArea(shot.target.position)) {
+                pending -= shot.target
+                if (pending.isEmpty()) finish()
             }
         }
     }
