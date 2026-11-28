@@ -6,19 +6,22 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.unit.dp
 import com.battleship.theme.BoardCell
 import com.battleship.theme.CellContent
 import com.battleship.theme.Placement
 import com.battleship.theme.ShipOrientation
 import com.battleship.theme.ShipPart
+import kotlin.math.max
 
 // Proportions relative to the cell's shorter side.
-private const val TILE_GAP = .07f
-private const val TILE_CORNER = .2f
+internal const val TILE_GAP = .07f
+internal const val TILE_CORNER = .2f
 private const val HULL_HALF_WIDTH = .27f
 private const val STERN_CORNER = .09f
 private const val PORTHOLE = .075f
@@ -54,7 +57,8 @@ internal fun DrawScope.drawMinimalCell(cell: BoardCell) {
         }
         CellContent.Miss -> {
             fillTile(p.water)
-            drawCircle(p.dot, unit * .12f, center)
+            // Floor so the dot still reads on ~12 dp fleet cells; capped at 0.2 of the cell.
+            drawCircle(p.dot, max(unit * .12f, minOf(2.dp.toPx(), unit * .2f)), center)
         }
         CellContent.Hit -> {
             fillTile(p.water)
@@ -104,6 +108,43 @@ internal fun DrawScope.drawMinimalCell(cell: BoardCell) {
             drawPath(Path().apply { addRoundRect(outline) }, p.accent, style = Stroke(unit * .06f))
         }
     }
+}
+
+/**
+ * Forbidden zone during placement (cells touching a placed ship when ships may not touch).
+ * Told apart from Invalid by pattern, not only colour: a light slate shade with sparse, thin
+ * hatching in the opposite direction (\ instead of /) and a dashed outline instead of a solid
+ * coral one. The water tile stays visible underneath, so the cell still reads as water.
+ */
+internal fun DrawScope.drawForbiddenZone() {
+    val p = MinimalPalette
+    val unit = size.minDimension
+    val outline = tile()
+    val shape = Path().apply { addRoundRect(outline) }
+    drawPath(shape, p.slate.copy(alpha = .08f))
+    clipPath(shape) {
+        val step = unit * .28f
+        var x = 0f
+        while (x < size.width + size.height) {
+            drawLine(
+                p.slate.copy(alpha = .42f),
+                Offset(x - size.height, 0f), Offset(x, size.height),
+                strokeWidth = max(unit * .035f, 1f),
+            )
+            x += step
+        }
+    }
+    val inset = unit * .05f
+    drawRoundRect(
+        p.slate.copy(alpha = .7f),
+        topLeft = Offset(outline.left + inset, outline.top + inset),
+        size = Size(outline.width - 2 * inset, outline.height - 2 * inset),
+        cornerRadius = CornerRadius(unit * (TILE_CORNER - .05f)),
+        style = Stroke(
+            max(unit * .04f, 1f),
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(unit * .11f, unit * .09f)),
+        ),
+    )
 }
 
 private fun DrawScope.cross(color: androidx.compose.ui.graphics.Color, half: Float, stroke: Float) {
