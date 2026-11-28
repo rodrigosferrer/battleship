@@ -1,15 +1,28 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.VIBRATE" />
 
-    <!-- Modo dos dispositivos (Nearby Connections). Los permisos se piden al entrar al modo. -->
+    <!-- Modo dos dispositivos (Nearby Connections). Los permisos se piden al entrar al modo
+         (NearbyPermissions.forSdk). Sigue el manifest de la guía de Nearby Connections: la app no
+         usa la búsqueda para ubicar a nadie, así que BLUETOOTH_SCAN y NEARBY_WIFI_DEVICES declaran
+         neverForLocation y la ubicación solo se pide hasta Android 12. Sin neverForLocation,
+         Android 12+ puede exigir ubicación para escanear, y en 13+ la app no la tiene. -->
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="32" />
-    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" />
+    <uses-permission
+        android:name="android.permission.BLUETOOTH_SCAN"
+        android:usesPermissionFlags="neverForLocation"
+        tools:targetApi="31" />
     <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
-    <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES" />
+    <uses-permission
+        android:name="android.permission.NEARBY_WIFI_DEVICES"
+        android:usesPermissionFlags="neverForLocation"
+        tools:targetApi="33" />
+    <!-- Android 17+ con targetSdk 37: sin este permiso Nearby no puede usar la red Wi‑Fi local. -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
     <application

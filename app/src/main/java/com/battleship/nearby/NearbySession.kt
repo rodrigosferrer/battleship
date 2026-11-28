@@ -95,7 +95,8 @@ sealed interface Stage {
     /** El rival abandonó la partida en curso: ganamos por abandono. */
     data object RivalAbandoned : Stage
 
-    data class Ended(val reason: EndReason) : Stage
+    /** [failure]: qué falló y con qué código, cuando [reason] es [EndReason.TRANSPORT_FAILED]. */
+    data class Ended(val reason: EndReason, val failure: TransportEvent.Failure? = null) : Stage
 }
 
 data class NearbyState(
@@ -108,6 +109,11 @@ data class NearbyState(
     val stage: Stage = Stage.Idle,
     val link: Link = Link.OFFLINE,
     val rivalReady: Boolean = false,
+    /**
+     * En la sala, pasó [Timing.lobbyHintMs] sin que aparezca ninguna partida (invitado) o ningún
+     * rival (anfitrión): la pantalla muestra qué revisar y sigue buscando o esperando.
+     */
+    val lobbyHint: Boolean = false,
 ) {
     val me: Player? get() = role?.player
     val names: List<String>
@@ -125,6 +131,8 @@ data class Timing(
     val retryMs: Long = 2_000,
     /** Margen para que salga el último mensaje antes de cortar. */
     val farewellMs: Long = 800,
+    /** Tiempo en la sala sin encontrar a nadie antes de mostrar la pista de qué revisar. */
+    val lobbyHintMs: Long = 20_000,
 )
 
 /**
@@ -159,7 +167,12 @@ class NearbySession(
     private var established = false
     private var closed = false
     private var leaving = false
+    /** En segundo plano ([pauseLobby]). */
     private var paused = false
+
+    /** Bluetooth, Wi‑Fi o ubicación apagados ([radiosReady]). */
+    private var radiosOff = false
+    private val lobbyActive: Boolean get() = !paused && !radiosOff
 
     private var fleet: Fleet? = null
     private var rivalFleet: Fleet? = null
@@ -173,6 +186,7 @@ class NearbySession(
     private var heartbeat: Job? = null
     private var watchdog: Job? = null
     private var deadline: Job? = null
+    private var lobbyTimer: Job? = null
 
     private val consumer: Job = scope.launch {
         for (event in events) handle(event)
@@ -191,7 +205,7 @@ class NearbySession(
         if (closed || s.stage != Stage.Idle) return
         token = newToken()
         s = s.copy(role = Role.HOST, config = config, stage = Stage.Hosting)
-        transport.startAdvertising(myInfo)
+        if (lobbyActive) startLobby()
     }
 
     /** Empieza a buscar partidas cercanas. */
@@ -199,7 +213,7 @@ class NearbySession(
         if (closed) return
         if (s.stage != Stage.Idle && s.stage !is Stage.Browsing) return
         s = s.copy(role = Role.GUEST, stage = Stage.Browsing(emptyList()))
-        transport.startDiscovery()
+        if (lobbyActive) startLobby()
     }
 
     fun join(game: FoundGame) {
@@ -207,6 +221,7 @@ class NearbySession(
         if (browsing.games.none { it.endpointId == game.endpointId }) return
         token = game.token
         pendingId = game.endpointId
+        stopLobbyTimer()
         s = s.copy(stage = Stage.Requesting(game.hostName))
         transport.requestConnection(game.endpointId, myInfo)
     }
@@ -231,27 +246,65 @@ class NearbySession(
      * Al pasar a segundo plano en la sala se deja de anunciar y de buscar; [resumeLobby] lo
      * retoma al volver.
      */
-    fun pauseLobby() {
-        if (paused) return
-        when (s.stage) {
-            Stage.Hosting -> transport.stopAdvertising()
-            is Stage.Browsing -> transport.stopDiscovery()
-            else -> return
-        }
-        paused = true
+    fun pauseLobby() = gate { paused = true }
+
+    fun resumeLobby() = gate { paused = false }
+
+    /**
+     * La pantalla avisa si Bluetooth, Wi‑Fi o (hasta Android 12) la ubicación están apagados. Con
+     * alguno apagado la sala no anuncia ni busca, para que Nearby no falle de entrada; al
+     * encenderlos sigue sola.
+     */
+    fun radiosReady(ready: Boolean) = gate { radiosOff = !ready }
+
+    private fun gate(change: () -> Unit) {
+        if (closed) return
+        val before = lobbyActive
+        change()
+        val after = lobbyActive
+        if (before == after) return
+        if (after) startLobby() else stopLobby()
     }
 
-    fun resumeLobby() {
-        if (!paused) return
-        paused = false
+    /** Anuncia o busca según la etapa de la sala, y arranca el plazo de la pista. */
+    private fun startLobby() {
         when (val stage = s.stage) {
             Stage.Hosting -> transport.startAdvertising(myInfo)
             is Stage.Browsing -> {
                 s = s.copy(stage = stage.copy(games = emptyList()))
                 transport.startDiscovery()
             }
-            else -> Unit
+            else -> return
         }
+        startLobbyTimer()
+    }
+
+    private fun stopLobby() {
+        when (s.stage) {
+            Stage.Hosting -> transport.stopAdvertising()
+            is Stage.Browsing -> transport.stopDiscovery()
+            else -> return
+        }
+        stopLobbyTimer()
+    }
+
+    private fun startLobbyTimer() {
+        stopLobbyTimer()
+        lobbyTimer = scope.launch {
+            delay(timing.lobbyHintMs)
+            val waiting = when (val stage = s.stage) {
+                Stage.Hosting -> true
+                is Stage.Browsing -> stage.games.isEmpty()
+                else -> false
+            }
+            if (waiting && lobbyActive) s = s.copy(lobbyHint = true)
+        }
+    }
+
+    private fun stopLobbyTimer() {
+        lobbyTimer?.cancel()
+        lobbyTimer = null
+        if (s.lobbyHint) s = s.copy(lobbyHint = false)
     }
 
     // ---------------------------------------------------------------- Partida
@@ -329,14 +382,18 @@ class NearbySession(
             is TransportEvent.EndpointFound -> onFound(event)
             is TransportEvent.EndpointLost -> {
                 val browsing = s.stage as? Stage.Browsing ?: return
-                s = s.copy(stage = browsing.copy(games = browsing.games.filter { it.endpointId != event.endpointId }))
+                if (browsing.games.none { it.endpointId == event.endpointId }) return
+                val games = browsing.games.filter { it.endpointId != event.endpointId }
+                s = s.copy(stage = browsing.copy(games = games))
+                // Sin partidas otra vez: vuelve a correr el plazo de la pista.
+                if (games.isEmpty() && lobbyActive) startLobbyTimer()
             }
             is TransportEvent.ConnectionInitiated -> onInitiated(event)
             is TransportEvent.Connected -> onConnected(event.endpointId)
             is TransportEvent.ConnectionFailed -> onConnectionFailed(event.endpointId)
             is TransportEvent.Disconnected -> if (event.endpointId == peerId) onLinkDown()
             is TransportEvent.Received -> if (event.endpointId == peerId) onText(event.text)
-            is TransportEvent.Failure -> if (!established) end(EndReason.TRANSPORT_FAILED)
+            is TransportEvent.Failure -> if (!established) end(EndReason.TRANSPORT_FAILED, failure = event)
         }
     }
 
@@ -350,6 +407,7 @@ class NearbySession(
         }
         val browsing = s.stage as? Stage.Browsing ?: return
         val found = FoundGame(event.endpointId, event.info.name, event.info.token)
+        stopLobbyTimer()
         s = s.copy(stage = browsing.copy(games = browsing.games.filter { it.endpointId != event.endpointId } + found))
     }
 
@@ -368,6 +426,7 @@ class NearbySession(
             return
         }
         pendingId = event.endpointId
+        stopLobbyTimer()
         s = s.copy(rivalName = event.info.name, stage = Stage.Verifying(event.code, event.info.name, accepted = false))
     }
 
@@ -635,18 +694,24 @@ class NearbySession(
     private fun backToLobby(rejected: Boolean) {
         pendingId = null
         when (s.role) {
-            Role.HOST -> s = s.copy(rivalName = null, stage = Stage.Hosting)
+            Role.HOST -> {
+                s = s.copy(rivalName = null, stage = Stage.Hosting)
+                if (lobbyActive) startLobbyTimer()
+            }
             Role.GUEST -> {
                 s = s.copy(rivalName = null, stage = Stage.Browsing(emptyList(), rejected))
                 transport.stopDiscovery()
-                transport.startDiscovery()
+                if (lobbyActive) {
+                    transport.startDiscovery()
+                    startLobbyTimer()
+                }
             }
             null -> s = s.copy(stage = Stage.Idle)
         }
     }
 
-    private fun end(reason: EndReason, farewell: Boolean = false) {
-        s = s.copy(stage = Stage.Ended(reason), link = Link.OFFLINE)
+    private fun end(reason: EndReason, farewell: Boolean = false, failure: TransportEvent.Failure? = null) {
+        s = s.copy(stage = Stage.Ended(reason, failure), link = Link.OFFLINE, lobbyHint = false)
         if (farewell) {
             // Deja salir el saludo propio para que el otro lado también vea el aviso.
             leaving = true
@@ -662,6 +727,7 @@ class NearbySession(
         closed = true
         stopTimers()
         deadline?.cancel()
+        lobbyTimer?.cancel()
         transport.stopAll()
         transport.setListener(null)
         if (s.link != Link.OFFLINE) s = s.copy(link = Link.OFFLINE)

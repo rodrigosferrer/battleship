@@ -1,8 +1,15 @@
 package com.battleship.ui.nearby
 
 import androidx.activity.compose.LocalActivity
+import android.bluetooth.BluetoothAdapter
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.location.LocationManager
 import android.net.Uri
+import android.net.wifi.WifiManager
+import android.os.Build
 import android.os.SystemClock
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
@@ -38,6 +45,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -63,10 +71,15 @@ import com.battleship.nearby.EndReason
 import com.battleship.nearby.FoundGame
 import com.battleship.nearby.Link
 import com.battleship.nearby.NearbyGames
+import com.battleship.nearby.NearbyLog
 import com.battleship.nearby.NearbyPermissions
 import com.battleship.nearby.NearbySession
 import com.battleship.nearby.NearbyState
+import com.battleship.nearby.Radio
+import com.battleship.nearby.RadioState
 import com.battleship.nearby.Stage
+import com.battleship.nearby.TransportEvent
+import androidx.core.content.ContextCompat
 import com.battleship.theme.BattleOutcome
 import com.battleship.ui.Screen
 import com.battleship.ui.game.BattleScreen
@@ -107,8 +120,11 @@ fun NearbyGame(playerName: String, onExit: () -> Unit) {
     var granted by remember { mutableStateOf(NearbyPermissions.granted(context)) }
     var denied by rememberSaveable { mutableStateOf(false) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        granted = NearbyPermissions.granted(context)
+        val missing = NearbyPermissions.missing(context)
+        granted = missing.isEmpty()
         denied = !granted
+        if (granted) NearbyLog.i("Permisos concedidos (API ${Build.VERSION.SDK_INT})")
+        else NearbyLog.w("Permisos negados (API ${Build.VERSION.SDK_INT}): ${missing.joinToString()}")
     }
     val session = NearbyGames.session
     OnLifecycle { event ->
@@ -126,7 +142,10 @@ fun NearbyGame(playerName: String, onExit: () -> Unit) {
         if (!granted) {
             PermissionScreen(
                 denied = denied,
-                onRequest = { launcher.launch(NearbyPermissions.required) },
+                onRequest = {
+                    NearbyLog.i("Se piden permisos (API ${Build.VERSION.SDK_INT}): ${NearbyPermissions.required.joinToString()}")
+                    launcher.launch(NearbyPermissions.required)
+                },
                 onSettings = {
                     val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
                     context.startActivity(intent)
@@ -150,6 +169,14 @@ private fun NearbyContent(session: NearbySession, state: NearbyState, onRestart:
     var abandoning by rememberSaveable { mutableStateOf(false) }
     val rival = state.rivalName.orEmpty()
     val stage = state.stage
+    // Con Bluetooth, Wi‑Fi o (hasta Android 12) la ubicación apagados, la sala no anuncia ni busca
+    // y muestra qué encender; sigue sola cuando vuelven a estar encendidos.
+    val radios = rememberRadioState()
+    val missingRadios = radios.missing(Build.VERSION.SDK_INT)
+    SideEffect { session.radiosReady(missingRadios.isEmpty()) }
+    LaunchedEffect(missingRadios) {
+        if (missingRadios.isNotEmpty()) NearbyLog.w("Radios apagadas: ${missingRadios.joinToString()}")
+    }
     val inGame = when (stage) {
         Stage.AwaitingRules, Stage.Rules, is Stage.Placing, Stage.Ready, is Stage.Battle -> true
         else -> false
@@ -169,8 +196,11 @@ private fun NearbyContent(session: NearbySession, state: NearbyState, onRestart:
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         when (stage) {
             Stage.Idle -> Lobby(session, onExit)
-            Stage.Hosting -> Hosting(state, onRestart)
-            is Stage.Browsing -> Browsing(stage, session::join, onRestart)
+            Stage.Hosting, is Stage.Browsing -> if (missingRadios.isNotEmpty()) {
+                RadiosOff(missingRadios, onRestart)
+            } else if (stage is Stage.Browsing) {
+                Browsing(stage, state.lobbyHint, session::join, onRestart)
+            } else Hosting(state, onRestart)
             is Stage.Requesting -> Waiting(stringResource(R.string.nearby_requesting, stage.hostName), onRestart)
             is Stage.Verifying -> Verifying(stage, session, onRestart)
             Stage.AwaitingRules -> Waiting(stringResource(R.string.nearby_awaiting_rules, rival)) { abandoning = true }
@@ -199,7 +229,7 @@ private fun NearbyContent(session: NearbySession, state: NearbyState, onRestart:
             is Stage.Ended -> when (stage.reason) {
                 EndReason.CONNECTION_LOST -> Notice(R.string.nearby_lost_title, stringResource(R.string.nearby_lost_text), onExit)
                 EndReason.VERSION_MISMATCH -> Notice(R.string.nearby_version_title, stringResource(R.string.nearby_version_text), onExit)
-                EndReason.TRANSPORT_FAILED -> Notice(R.string.nearby_failed_title, stringResource(R.string.nearby_failed_text), onExit)
+                EndReason.TRANSPORT_FAILED -> Notice(R.string.nearby_failed_title, failureText(stage.failure), onExit)
                 EndReason.RIVAL_LEFT -> Notice(R.string.nearby_rival_left_title, stringResource(R.string.nearby_rival_left_text, rival), onExit)
             }
         }
@@ -315,6 +345,98 @@ private fun Reconnecting() {
     }
 }
 
+/** Qué falló (anunciar o buscar) y con qué código de Nearby, para que se pueda informar. */
+@Composable
+private fun failureText(failure: TransportEvent.Failure?): String {
+    if (failure == null) return stringResource(R.string.nearby_failed_text)
+    val code = failure.statusCode?.let(NearbyLog::status) ?: stringResource(R.string.nearby_failed_no_code)
+    val what = when (failure.operation) {
+        TransportEvent.Operation.ADVERTISE -> stringResource(R.string.nearby_failed_advertise, code)
+        TransportEvent.Operation.DISCOVER -> stringResource(R.string.nearby_failed_discover, code)
+    }
+    return listOf(what, stringResource(R.string.nearby_failed_text), stringResource(R.string.nearby_failed_report))
+        .joinToString("\n\n")
+}
+
+/** Estado de las radios, al día con los cambios del sistema y al volver de los ajustes. */
+@Composable
+private fun rememberRadioState(): RadioState {
+    val context = LocalContext.current
+    var radios by remember { mutableStateOf(RadioState.read(context)) }
+    OnLifecycle { event -> if (event == Lifecycle.Event.ON_RESUME) radios = RadioState.read(context) }
+    DisposableEffect(context) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                radios = RadioState.read(context)
+            }
+        }
+        val filter = IntentFilter().apply {
+            addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
+            addAction(WifiManager.WIFI_STATE_CHANGED_ACTION)
+            addAction(LocationManager.PROVIDERS_CHANGED_ACTION)
+        }
+        ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        onDispose { context.unregisterReceiver(receiver) }
+    }
+    return radios
+}
+
+/** Aviso de radios apagadas, con un botón al ajuste de cada una. */
+@Composable
+private fun RadiosOff(missing: List<Radio>, onCancel: () -> Unit) {
+    val context = LocalContext.current
+    Screen(R.string.nearby_radios_title, onCancel) {
+        Text(
+            stringResource(R.string.nearby_radios_text),
+            style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        )
+        missing.forEach { radio ->
+            Text(
+                "• " + stringResource(
+                    when (radio) {
+                        Radio.BLUETOOTH -> R.string.nearby_radio_bluetooth
+                        Radio.WIFI -> R.string.nearby_radio_wifi
+                        Radio.LOCATION -> R.string.nearby_radio_location
+                    }
+                ),
+                style = MaterialTheme.typography.bodyLarge,
+            )
+        }
+        missing.forEach { radio ->
+            val (label, action) = when (radio) {
+                Radio.BLUETOOTH -> R.string.nearby_radio_bluetooth_settings to Settings.ACTION_BLUETOOTH_SETTINGS
+                Radio.WIFI -> R.string.nearby_radio_wifi_settings to
+                    if (Build.VERSION.SDK_INT >= 29) Settings.Panel.ACTION_WIFI else Settings.ACTION_WIFI_SETTINGS
+                Radio.LOCATION -> R.string.nearby_radio_location_settings to Settings.ACTION_LOCATION_SOURCE_SETTINGS
+            }
+            Button(
+                onClick = {
+                    runCatching { context.startActivity(Intent(action)) }
+                        .recoverCatching { context.startActivity(Intent(Settings.ACTION_SETTINGS)) }
+                },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+            ) { Text(stringResource(label)) }
+        }
+        Text(stringResource(R.string.nearby_radios_resume), style = MaterialTheme.typography.bodyMedium)
+        OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+            Text(stringResource(R.string.cancel))
+        }
+    }
+}
+
+/** Pista de qué revisar cuando la sala lleva un rato sin encontrar a nadie. */
+@Composable
+private fun LobbyHint(@StringRes text: Int) {
+    Card(Modifier.fillMaxWidth()) {
+        Text(
+            stringResource(text),
+            style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier.padding(12.dp).semantics { liveRegion = LiveRegionMode.Polite },
+        )
+    }
+}
+
 // -------------------------------------------------------------------- Sala
 
 @Composable
@@ -356,6 +478,7 @@ private fun Hosting(state: NearbyState, onCancel: () -> Unit) {
             CircularProgressIndicator()
             Text(stringResource(R.string.nearby_hosting_text, state.myName), style = MaterialTheme.typography.bodyLarge)
         }
+        if (state.lobbyHint) LobbyHint(R.string.nearby_hosting_hint)
         RulesCard(state.config ?: GameConfig.CLASSIC)
         OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
             Text(stringResource(R.string.cancel))
@@ -364,7 +487,7 @@ private fun Hosting(state: NearbyState, onCancel: () -> Unit) {
 }
 
 @Composable
-private fun Browsing(stage: Stage.Browsing, onJoin: (FoundGame) -> Unit, onCancel: () -> Unit) {
+private fun Browsing(stage: Stage.Browsing, hint: Boolean, onJoin: (FoundGame) -> Unit, onCancel: () -> Unit) {
     Screen(R.string.nearby_join, onCancel) {
         if (stage.rejected) {
             Text(
@@ -379,7 +502,8 @@ private fun Browsing(stage: Stage.Browsing, onJoin: (FoundGame) -> Unit, onCance
             Text(stringResource(R.string.nearby_browsing), style = MaterialTheme.typography.bodyLarge)
         }
         if (stage.games.isEmpty()) {
-            Text(stringResource(R.string.nearby_browsing_empty), style = MaterialTheme.typography.bodyMedium)
+            if (hint) LobbyHint(R.string.nearby_browsing_hint)
+            else Text(stringResource(R.string.nearby_browsing_empty), style = MaterialTheme.typography.bodyMedium)
         }
         stage.games.forEach { game ->
             Button(onClick = { onJoin(game) }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {

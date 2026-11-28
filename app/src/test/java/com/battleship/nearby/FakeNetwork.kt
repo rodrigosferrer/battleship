@@ -173,7 +173,16 @@ class FakeTransport internal constructor(private val network: FakeNetwork, val n
         this.listener = listener
     }
 
+    /** Si no es null, anunciar y buscar fallan con este código de estado, como Nearby al rechazarlos. */
+    var failWith: Int? = null
+
+    /** Cuántas veces se empezó a anunciar o a buscar. */
+    var starts = 0
+        private set
+
     override fun startAdvertising(info: EndpointInfo) {
+        starts++
+        failWith?.let { emit(TransportEvent.Failure(TransportEvent.Operation.ADVERTISE, it)); return }
         advertising = info
         network.advertisingStarted(this)
     }
@@ -183,6 +192,8 @@ class FakeTransport internal constructor(private val network: FakeNetwork, val n
     }
 
     override fun startDiscovery() {
+        starts++
+        failWith?.let { emit(TransportEvent.Failure(TransportEvent.Operation.DISCOVER, it)); return }
         discovering = true
         network.announceTo(this)
     }
