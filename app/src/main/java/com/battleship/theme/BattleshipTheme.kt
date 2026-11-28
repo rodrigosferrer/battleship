@@ -59,8 +59,8 @@ interface BattleshipTheme {
     /**
      * Efecto de un tiro. [modifier] da un área cuadrada de 3×3 celdas cuyo centro es el centro
      * de la celda impactada: el efecto debe nacer en el centro de esa área y medirse con su
-     * tamaño (una celda mide un tercio del lado). El área puede salirse del borde del tablero y
-     * nadie la recorta. En una salva se lanza un efecto por tiro, todos a la vez.
+     * tamaño (una celda mide un tercio del lado). En los bordes el área se sale del tablero y lo
+     * que cae fuera de las celdas se recorta, para no pisar los rótulos. En una salva se lanza un efecto por tiro, todos a la vez.
      */
     @Composable
     fun ShotEffect(outcome: ShotOutcome, modifier: Modifier, onFinished: () -> Unit)

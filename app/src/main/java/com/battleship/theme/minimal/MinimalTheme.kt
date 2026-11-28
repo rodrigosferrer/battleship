@@ -157,9 +157,9 @@ object MinimalTheme : BattleshipTheme {
     @Composable
     override fun ShotEffect(outcome: ShotOutcome, modifier: Modifier, onFinished: () -> Unit) =
         when (outcome) {
-            ShotOutcome.Miss -> MissRipple(modifier, onFinished)
-            ShotOutcome.Hit -> HitPulse(modifier, onFinished)
-            ShotOutcome.Sunk -> SunkCollapse(modifier, onFinished)
+            ShotOutcome.Miss -> MissSplash(modifier, onFinished)
+            ShotOutcome.Hit -> HitBurst(modifier, onFinished)
+            ShotOutcome.Sunk -> SunkBlast(modifier, onFinished)
         }
 
     @Composable
