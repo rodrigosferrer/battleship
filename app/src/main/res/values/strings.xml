@@ -111,6 +111,9 @@
     <string name="result_miss">%1$s: agua</string>
     <string name="result_hit">%1$s: impacto</string>
     <string name="result_sunk">%1$s: ¡hundiste el %2$s!</string>
+    <!-- Salvas de más de un tiro, agrupadas por resultado: «Impacto: C3, C4 · Agua: A1, B2». -->
+    <string name="salvo_hit">Impacto: %1$s</string>
+    <string name="salvo_miss">Agua: %1$s</string>
     <string name="abandon">Abandonar</string>
     <string name="abandon_title">¿Abandonar la partida?</string>
     <string name="abandon_text">La partida se termina y no se guarda.</string>
@@ -127,6 +130,7 @@
     <string name="incoming_miss">%1$s: agua</string>
     <string name="incoming_hit">%1$s: te dieron</string>
     <string name="incoming_sunk">%1$s: te hundieron el %2$s</string>
+    <string name="salvo_incoming_hit">Te dieron: %1$s</string>
 
     <string name="nearby_default_name">Jugador</string>
     <string name="nearby_unavailable_title">No disponible en este dispositivo</string>

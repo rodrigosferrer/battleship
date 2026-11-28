@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -31,6 +32,14 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
@@ -177,8 +186,10 @@ fun BattleScreen(
         )
     }
     val messages: @Composable (Modifier) -> Unit = { modifier ->
+        val scroll = rememberScrollState()
         Column(
-            modifier.verticalScroll(rememberScrollState())
+            modifier.scrollFade(scroll)
+                .verticalScroll(scroll)
                 .semantics { liveRegion = LiveRegionMode.Polite },
         ) {
             if (incoming != null) {
@@ -242,22 +253,41 @@ fun BattleScreen(
             abandon()
         }
         rivalTitle()
-        rivalBoard(Modifier.weight(1f).fillMaxWidth())
-        Row(Modifier.fillMaxWidth().height(156.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(stringResource(R.string.your_fleet), style = MaterialTheme.typography.labelMedium)
-                ownBoard(Modifier.size(136.dp))
-            }
-            Column(
-                Modifier.weight(1f).fillMaxHeight(),
-                verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.Bottom),
-            ) {
-                messages(Modifier.weight(1f, fill = false))
-                action()
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            // En salvas, el alto que le sobra al tablero cuadrado por encima del ancho pasa a los
+            // mensajes (hasta BOTTOM_EXTRA_MAX). Nunca se le quita alto al tablero y depende solo
+            // de la pantalla y del modo, así que no cambia de un turno a otro. Con un tiro por
+            // turno los mensajes son cortos y la pantalla queda como siempre.
+            val spare = maxHeight - BOTTOM_ROW - PORTRAIT_GAP - maxWidth
+            val extra = if (salvo) spare.coerceIn(0.dp, BOTTOM_EXTRA_MAX) else 0.dp
+            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(PORTRAIT_GAP)) {
+                rivalBoard(Modifier.weight(1f).fillMaxWidth())
+                Row(
+                    Modifier.fillMaxWidth().height(BOTTOM_ROW + extra),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Column(Modifier.align(if (extra > 0.dp) Alignment.Bottom else Alignment.Top), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(stringResource(R.string.your_fleet), style = MaterialTheme.typography.labelMedium)
+                        ownBoard(Modifier.size(136.dp))
+                    }
+                    Column(
+                        Modifier.weight(1f).fillMaxHeight(),
+                        verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.Bottom),
+                    ) {
+                        messages(Modifier.weight(1f, fill = false))
+                        action()
+                    }
+                }
             }
         }
     }
 }
+
+/** Vertical: la fila de la flota propia, los mensajes y el botón, debajo del tablero rival. */
+private val BOTTOM_ROW = 156.dp
+/** Lo más que crece esa fila con el alto que el tablero no usa: unas dos líneas de mensajes. */
+private val BOTTOM_EXTRA_MAX = 44.dp
+private val PORTRAIT_GAP = 4.dp
 
 /** Un efecto en curso: el reporte que muestra y la distribución en la que empezó. */
 private data class EffectRun(val key: Int, val landscape: Boolean)
@@ -316,12 +346,43 @@ private fun LandscapeBattle(
 }
 
 /**
- * Los resultados de una salva en un solo texto que se ajusta al ancho («A1: agua · B7: impacto…»),
- * para que entren junto al tablero propio sin quedar tapados por el botón. Ningún resultado se
- * separa de su celda.
+ * Los resultados de una salva en un solo texto que se ajusta al ancho
+ * («E4: ¡hundiste el Destructor! · Impacto: B7 · Agua: A1, H9»). El rótulo nunca queda separado de
+ * su primera celda. Si igual no entra, la zona de mensajes se desplaza con un degradado en el borde.
  */
 private fun compactLines(lines: List<String>): String =
-    lines.joinToString("\u00A0· ") { it.replaceFirst(' ', '\u00A0') }
+    lines.joinToString("\u00A0· ") { line ->
+        val label = line.indexOf(": ").takeIf { it >= 0 }?.plus(2) ?: return@joinToString line
+        line.substring(0, label).replace(' ', '\u00A0') + line.substring(label)
+    }
+
+private val SCROLL_FADE = 20.dp
+
+/**
+ * Desvanece el borde por el que queda texto fuera de la vista, para que se note que la zona se
+ * desplaza. Solo dibuja: no cambia el contenido que lee el lector de pantalla.
+ */
+private fun Modifier.scrollFade(scroll: ScrollState): Modifier = this
+    .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+    .drawWithContent {
+        drawContent()
+        val fade = SCROLL_FADE.toPx().coerceAtMost(size.height / 2)
+        if (scroll.canScrollBackward) {
+            drawRect(
+                Brush.verticalGradient(listOf(Color.Black, Color.Transparent), endY = fade),
+                size = Size(size.width, fade),
+                blendMode = BlendMode.DstOut,
+            )
+        }
+        if (scroll.canScrollForward) {
+            drawRect(
+                Brush.verticalGradient(listOf(Color.Transparent, Color.Black), startY = size.height - fade, endY = size.height),
+                topLeft = Offset(0f, size.height - fade),
+                size = Size(size.width, fade),
+                blendMode = BlendMode.DstOut,
+            )
+        }
+    }
 
 /**
  * Un efecto por tiro de [report], todos a la vez, cada uno anclado a su celda y con su propio
