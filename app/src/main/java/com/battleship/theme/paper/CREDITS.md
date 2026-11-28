@@ -27,6 +27,16 @@ La hoja cuadriculada, los barcos, las marcas de celda y los efectos se dibujan c
 
 ## Capturas
 
-`screenshots/` guarda las capturas de la galería que se entregan con el tema, a 360x640 dp y 412x915 dp,
-con escala de fuente 1.0 y 1.3, el tablero en escala de grises y fotogramas de los efectos. No se empaquetan
-en la app.
+`screenshots/` guarda capturas del tema. No se empaquetan en la app.
+
+- `360x640_*` y `412x915_*`: la galería a 360x640 dp y 412x915 dp, con escala de fuente 1.0 y 1.3, y el tablero
+  en escala de grises. Son anteriores al pulido de efectos y marcas, así que muestran el punto de agua más chico
+  y el hundido con la X en tinta.
+- `antes_despues_*`: comparación lado a lado de la versión anterior y la actual, fotograma por fotograma. Cubren
+  agua, impacto y hundido en celda media y grande, las esquinas A1 y J10, salvas de 3 tiros contiguos (agua,
+  impacto y mixta), el tablero de 12 dp, la flota, la zona prohibida en la colocación (también en grises) y la
+  batalla vertical. El recuadro punteado marca el área de 3×3 celdas del contrato. Se generaron con un banco de
+  pruebas que congela el progreso de cada efecto; no forma parte del repositorio.
+- `app_*`: la app real en el emulador. La galería con la salva A1-E5-J10 y el hundido en J10, la colocación con
+  la zona prohibida y una batalla local con salvas (cinco aguas, y después tres impactos contiguos y un hundido).
+  Las animaciones se capturaron a velocidad 1/8.

@@ -27,6 +27,13 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -34,7 +41,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.battleship.R
 import com.battleship.theme.BattleOutcome
-import com.battleship.theme.ShipOrientation
 import com.battleship.theme.ShotOutcome
 import kotlin.math.PI
 import kotlin.math.cos
@@ -68,6 +74,90 @@ private fun washBrush(center: Offset, radius: Float) = Brush.radialGradient(
     center = center, radius = radius,
 )
 
+/** 0→1 over [from]..[to] of the animation, eased out (fast start, soft landing). */
+private fun phase(progress: Float, from: Float, to: Float): Float {
+    val t = ((progress - from) / (to - from)).coerceIn(0f, 1f)
+    return 1f - (1f - t) * (1f - t)
+}
+
+private fun linear(progress: Float, from: Float, to: Float) = ((progress - from) / (to - from)).coerceIn(0f, 1f)
+
+/** Visible while [progress] is inside [from]..[to], fading out over the last [tail] of the window. */
+private fun window(progress: Float, from: Float, to: Float, tail: Float = .5f): Float {
+    if (progress <= from || progress >= to) return 0f
+    val fadeStart = to - (to - from) * tail
+    return if (progress < fadeStart) 1f else (to - progress) / (to - fadeStart)
+}
+
+private fun direction(angle: Float) = Offset(cos(angle), sin(angle))
+
+/** Jagged star for an explosion: [points] spikes between [inner] and [outer], uneven like a quick sketch. */
+private fun starburst(center: Offset, inner: Float, outer: Float, points: Int, seed: Int): Path {
+    val path = Path()
+    for (i in 0 until points * 2) {
+        val angle = (i + .3f * noise(seed, i)) * PI.toFloat() / points - PI.toFloat() / 2
+        val r = if (i % 2 == 0) outer * (.82f + .18f * noise(seed + 1, i)) else inner * (1f + .15f * noise(seed + 2, i))
+        val p = center + direction(angle) * r
+        if (i == 0) path.moveTo(p.x, p.y) else path.lineTo(p.x, p.y)
+    }
+    path.close()
+    return path
+}
+
+/** Small smoke curl: a loose spiral, the doodle for a puff of smoke. */
+private fun curl(center: Offset, radius: Float, seed: Int, clockwise: Boolean): List<Offset> = (0..26).map {
+    val t = it / 26f
+    val turn = (if (clockwise) 1 else -1) * t * 1.6f * 2 * PI.toFloat() + noise(seed, 0) * 3f
+    center + direction(turn) * (radius * (.25f + .75f * t))
+}
+
+/** A ripple or shock ring drawn in a few broken arcs, so it reads as pencil and not as a circle tool. */
+private fun DrawScope.brokenRing(center: Offset, radius: Float, seed: Int, color: Color, width: Float, arcs: Int = 5) {
+    if (radius <= 0f || color.alpha <= 0f) return
+    val step = 2 * PI.toFloat() / arcs
+    repeat(arcs) { i ->
+        val points = ellipse(center, radius, radius, i * step + .35f * noise(seed, i), step * (.6f + .15f * noise(seed + 1, i)),
+            seed + i, 8)
+        val path = Path().apply {
+            moveTo(points[0].x, points[0].y)
+            points.drop(1).forEach { lineTo(it.x, it.y) }
+        }
+        drawPath(path, color, style = Stroke(width, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
+}
+
+/** Short radial strokes flying out of the impact. */
+private fun DrawScope.shockDashes(
+    center: Offset, count: Int, seed: Int, from: Float, to: Float, length: Float, color: Color, width: Float,
+) {
+    if (color.alpha <= 0f) return
+    repeat(count) { i ->
+        val dir = direction((i + .35f * noise(seed, i)) * 2 * PI.toFloat() / count)
+        val reach = 1f - .18f * (i % 2)
+        drawLine(color, center + dir * (from * reach), center + dir * ((from + length) * reach), width, StrokeCap.Round)
+        drawLine(color.copy(alpha = color.alpha * .38f), center + dir * (from * reach) + Offset(width * .3f, -width * .25f),
+            center + dir * ((from + length) * reach) + Offset(width * .3f, -width * .25f), width * .5f, StrokeCap.Round)
+    }
+}
+
+/** Red-pencil explosion core: outlined jagged star with crossed shading, popping in at [scale]. */
+private fun DrawScope.burstCore(burst: Path, center: Offset, scale: Float, alpha: Float, width: Float, spacing: Float) {
+    if (scale <= 0f || alpha <= 0f) return
+    scale(scale, center) {
+        drawPath(burst, PaperInk.paper.copy(alpha = .85f * alpha))
+        hatch(burst, PaperInk.redPencil.copy(alpha = .7f * alpha), spacing, width * .55f, crossed = true)
+        pencil(burst, PaperInk.redPencil.copy(alpha = alpha), width)
+    }
+}
+
+private val smokeAngles = listOf(-1.95f, -.6f, 2.6f, -2.9f, .9f)
+
+/**
+ * Hand-drawn shot effects. The area is the contract's 3×3 cells centred on the impact, never clipped, so
+ * everything stays within 1.5 cells of the centre. The filled core stays within half a cell, so the effects
+ * of a salvo on contiguous cells keep a gap between them; what goes further out is thin and fades.
+ * Each effect ends on the same mark the cell keeps afterwards (see [missMark], [hitCross]).
+ */
 @Composable
 internal fun PaperShotEffect(outcome: ShotOutcome, modifier: Modifier, onFinished: () -> Unit) {
     val duration = when (outcome) {
@@ -77,60 +167,124 @@ internal fun PaperShotEffect(outcome: ShotOutcome, modifier: Modifier, onFinishe
     }
     val progress = rememberProgress(duration, onFinished)
     Spacer(modifier.drawWithCache {
-        val unit = size.minDimension * .26f
+        val cell = size.minDimension / 3f
         val center = Offset(size.width / 2, size.height / 2)
-        val w = pencilWidth(unit) * 1.1f
+        val minWidth = 1.dp.toPx()
+        val w = pencilWidth(cell).coerceAtLeast(minWidth)
+        val thin = (w * .7f).coerceAtLeast(minWidth * .8f)
         val strokes = mutableListOf<InkStroke>()
-        var shipSize = Size.Zero
-        var shipOrigin = Offset.Zero
+        val smoke = mutableListOf<Pair<InkStroke, Offset>>()
+        fun smokeCurls(count: Int, at: Float, drift: Float, from: Float, to: Float) = repeat(count) { i ->
+            val dir = direction(smokeAngles[i])
+            val path = handPath(curl(center + dir * cell * at, cell * .13f, 140 + i, i % 2 == 0), 150 + i,
+                cell * .01f, pinEnds = false)
+            smoke += InkStroke(path, from + i * .03f, to + i * .03f, PaperInk.graphite, thin) to dir * (cell * drift)
+        }
+        val burst = starburst(center, cell * .2f, cell * .5f, 8, 160)
+        val bigBurst = starburst(center, cell * .5f, cell * .92f, 11, 170)
         when (outcome) {
             ShotOutcome.Miss -> {
-                strokes += InkStroke(handPath(dotSpiral(center, unit * .3f, 7), 8, unit * .01f, pinEnds = false),
-                    .05f, .55f, PaperInk.ink, w * 3f)
-                for (i in 0 until 6) {
-                    val angle = i * PI.toFloat() / 3 + .3f
-                    val dir = Offset(cos(angle), sin(angle))
-                    strokes += InkStroke(handPath(line(center + dir * unit * .5f, center + dir * unit * .72f),
-                        50 + i, unit * .01f), .55f + i * .02f, .7f + i * .02f, PaperInk.ink, w * .8f)
+                strokes += InkStroke(handPath(dotSpiral(center, cell * .17f, 3), 4, cell * .01f, pinEnds = false),
+                    0f, .2f, PaperInk.ink, w * 2f)
+                // Crown of the splash: short curved strokes thrown outwards.
+                for (i in 0 until 8) {
+                    val angle = i * PI.toFloat() / 4 + .25f * noise(120, i)
+                    val dir = direction(angle)
+                    val side = direction(angle + PI.toFloat() / 2) * (cell * (if (i % 2 == 0) .06f else -.06f))
+                    val r1 = cell * (.56f + .08f * noise(121, i))
+                    strokes += InkStroke(handPath(quad(center + dir * cell * .25f, center + dir * cell * .42f + side,
+                        center + dir * r1), 122 + i, cell * .006f), .04f + i * .012f, .26f + i * .012f, PaperInk.ink, thin)
                 }
             }
             ShotOutcome.Hit -> {
-                crossStrokes(Rect(center, unit * .5f)).forEachIndexed { i, s ->
-                    val (from, to) = if (i == 0) .02f to .26f else .34f to .6f
-                    strokes += InkStroke(handPath(s, 61 + i, unit * .03f), from, to, PaperInk.ink, w * 2.4f)
+                hitCross(center, cell).forEachIndexed { i, path ->
+                    val from = .2f + i * .14f
+                    strokes += InkStroke(path, from, from + .14f, PaperInk.ink, w * 1.7f)
                 }
-                for (i in 0 until 5) {
-                    val angle = -PI.toFloat() / 2 + (i - 2) * .45f
-                    val dir = Offset(cos(angle), sin(angle))
-                    strokes += InkStroke(handPath(line(center + dir * unit * .78f, center + dir * unit * 1.02f),
-                        70 + i, unit * .01f), .6f, .7f, PaperInk.ink, w * .8f)
-                }
+                smokeCurls(3, .56f, .3f, .26f, .52f)
             }
             ShotOutcome.Sunk -> {
-                val cell = unit * .8f
-                shipSize = Size(cell * 3, cell)
-                shipOrigin = center - Offset(shipSize.width / 2, shipSize.height / 2)
-                val box = Rect(shipOrigin, shipSize).inflate(-cell * .12f)
-                strokes += InkStroke(handPath(scratchOut(box, 9, 81), 82, cell * .02f), .38f, .8f,
-                    PaperInk.ink, w * 1.2f)
-                strokes += InkStroke(handPath(line(box.centerLeft - Offset(cell * .25f, 0f),
-                    box.centerRight + Offset(cell * .25f, 0f)), 83, cell * .04f), .8f, .9f, PaperInk.ink, w * 1.6f)
+                strokes += InkStroke(handPath(loop(center, cell * .64f, cell * .6f, 175), 176, cell * .02f, pinEnds = false),
+                    .5f, .7f, PaperInk.redPencil, w * 1.2f)
+                hitCross(center, cell).forEachIndexed { i, path ->
+                    val from = .34f + i * .08f
+                    strokes += InkStroke(path, from, from + .08f, PaperInk.redPencil, w * 1.7f)
+                }
+                // The water closes over it: wavy lines below the cell.
+                listOf(.72f to .62f, .9f to .42f, 1.06f to .24f).forEachIndexed { i, (dy, half) ->
+                    val y = center.y + cell * dy
+                    val points = (0..4 * 4).map { k ->
+                        val t = k / 16f
+                        Offset(center.x + cell * half * (2 * t - 1), y + cell * .06f * sin(t * 4 * PI.toFloat()))
+                    }
+                    strokes += InkStroke(handPath(points, 180 + i, cell * .01f), .62f + i * .06f, .78f + i * .06f,
+                        PaperInk.ink, thin)
+                }
+                smokeCurls(5, .66f, .42f, .24f, .5f)
             }
         }
         onDrawBehind {
             val p = progress.value
-            val alpha = fadeOut(p)
-            drawCircle(washBrush(center, unit * 1.5f), unit * 1.5f, center, alpha = alpha)
-            if (outcome == ShotOutcome.Sunk) {
-                // The ship sketch appears first, then gets crossed out.
-                val sketch = (p / .3f).coerceIn(0f, 1f) * alpha
-                if (sketch > 0f) {
-                    drawContext.canvas.saveLayer(Rect(Offset.Zero, size), Paint().apply { this.alpha = sketch })
-                    drawWholeShip(3, ShipOrientation.Horizontal, shipSize, shipOrigin)
-                    drawContext.canvas.restore()
+            val alpha = fadeOut(p, .86f)
+            when (outcome) {
+                ShotOutcome.Miss -> {
+                    brokenRing(center, cell * (.35f + .7f * phase(p, .08f, .75f)), 130,
+                        PaperInk.ink.copy(alpha = .85f * window(p, .08f, .75f, .7f)), thin)
+                    brokenRing(center, cell * (.3f + 1.08f * phase(p, .26f, .98f)), 131,
+                        PaperInk.ink.copy(alpha = .7f * window(p, .26f, .98f, .7f)), thin * .9f, arcs = 6)
+                    // Droplets fly out between the crown strokes and fall back as they shrink.
+                    for (i in 0 until 7) {
+                        val t = linear(p, .1f + i * .015f, .7f + i * .015f)
+                        if (t <= 0f || t >= 1f) continue
+                        val dir = direction((i + .5f) * 2 * PI.toFloat() / 7 + .3f * noise(132, i))
+                        val reach = cell * (.5f + (.42f + .25f * noise(133, i)) * (1f - (1f - t) * (1f - t)))
+                        val radius = (cell * (.075f - .035f * t)).coerceAtLeast(minWidth * .9f)
+                        drawCircle(PaperInk.ink.copy(alpha = alpha * (if (t < .7f) 1f else (1f - t) / .3f)), radius,
+                            center + dir * reach)
+                    }
+                    strokes.forEachIndexed { i, s ->
+                        // The crown dries up; the dot stays, it is the cell's mark.
+                        val a = if (i == 0) alpha else alpha * (1f - linear(p, .5f, .8f))
+                        with(s) { draw(p, a) }
+                    }
+                    if (p >= .2f) missMark(center, cell, alpha)
+                }
+                ShotOutcome.Hit -> {
+                    brokenRing(center, cell * (.5f + .85f * phase(p, .05f, .55f)), 161,
+                        PaperInk.ink.copy(alpha = .9f * window(p, .05f, .55f, .7f)), thin)
+                    val dashes = phase(p, .03f, .45f)
+                    shockDashes(center, 10, 162, cell * (.52f + .55f * dashes), .3f, cell * (.28f - .1f * dashes),
+                        PaperInk.ink.copy(alpha = window(p, .03f, .45f, .6f)), thin)
+                    burstCore(burst, center, .35f + .65f * phase(p, 0f, .12f), window(p, 0f, .72f, .45f), w, cell / 7f)
+                    smoke.forEach { (s, drift) ->
+                        translate(drift.x * phase(p, .26f, 1f), drift.y * phase(p, .26f, 1f)) {
+                            with(s) { draw(p, alpha * (1f - linear(p, .6f, .95f))) }
+                        }
+                    }
+                    strokes.forEach { with(it) { draw(p, alpha) } }
+                }
+                ShotOutcome.Sunk -> {
+                    brokenRing(center, cell * (.5f + .82f * phase(p, .04f, .48f)), 171,
+                        PaperInk.ink.copy(alpha = .9f * window(p, .04f, .48f, .7f)), thin)
+                    brokenRing(center, cell * (.4f + 1.02f * phase(p, .16f, .66f)), 172,
+                        PaperInk.redPencil.copy(alpha = .85f * window(p, .16f, .66f, .7f)), thin, arcs = 7)
+                    val dashes = phase(p, .08f, .5f)
+                    shockDashes(center, 12, 173, cell * (.6f + .5f * dashes), .3f, cell * (.3f - .1f * dashes),
+                        PaperInk.ink.copy(alpha = window(p, .08f, .5f, .6f)), thin)
+                    // Second, bigger blast: only an outline, so it does not cover the neighbouring cells.
+                    val big = window(p, .1f, .6f, .5f)
+                    if (big > 0f) scale(.5f + .5f * phase(p, .1f, .24f), center) {
+                        pencil(bigBurst, PaperInk.redPencil.copy(alpha = .8f * big), thin)
+                    }
+                    burstCore(burst, center, .35f + .65f * phase(p, 0f, .08f), window(p, 0f, .62f, .4f), w, cell / 7f)
+                    smoke.forEach { (s, drift) ->
+                        translate(drift.x * phase(p, .24f, 1f), drift.y * phase(p, .24f, 1f)) {
+                            with(s) { draw(p, alpha * (1f - linear(p, .62f, .92f))) }
+                        }
+                    }
+                    strokes.forEach { with(it) { draw(p, alpha) } }
                 }
             }
-            strokes.forEach { with(it) { draw(p, alpha) } }
         }
     })
 }
