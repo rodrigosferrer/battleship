@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -290,18 +291,20 @@ private fun LandscapeBattle(
         val side = minOf(byWidth, maxHeight - BOARD_TITLE).coerceAtLeast(0.dp)
         Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(LANDSCAPE_GAP)) {
             // Los dos títulos tienen el mismo estilo y una sola línea: los tableros quedan iguales.
-            Column(Modifier.width(side).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            val boardColumn = Modifier.width(side).fillMaxHeight()
+            val titleAndBoard = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)
+            Column(boardColumn, verticalArrangement = titleAndBoard) {
                 rivalTitle()
-                rivalBoard(Modifier.weight(1f).fillMaxWidth())
+                rivalBoard(Modifier.weight(1f, fill = false).fillMaxWidth().aspectRatio(1f))
             }
-            Column(Modifier.width(side).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(boardColumn, verticalArrangement = titleAndBoard) {
                 Text(
                     stringResource(R.string.your_fleet),
                     style = MaterialTheme.typography.labelLarge,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                ownBoard(Modifier.weight(1f).fillMaxWidth())
+                ownBoard(Modifier.weight(1f, fill = false).fillMaxWidth().aspectRatio(1f))
             }
             Column(
                 Modifier.weight(1f).fillMaxHeight(),
