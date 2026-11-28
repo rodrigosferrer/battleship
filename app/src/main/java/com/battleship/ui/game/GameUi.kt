@@ -26,6 +26,8 @@ import com.battleship.theme.ShotOutcome
 
 internal val BoardPosition.coordinate: Coordinate get() = Coordinate(row, column)
 
+internal val Coordinate.position: BoardPosition get() = BoardPosition(row, column)
+
 internal val Orientation.theme: ShipOrientation
     get() = if (this == Orientation.HORIZONTAL) ShipOrientation.Horizontal else ShipOrientation.Vertical
 
@@ -59,12 +61,20 @@ internal val ShipType.label: Int
         ShipType.DESTROYER -> R.string.ship_destroyer
     }
 
-/** El resultado más fuerte de una salva: es el que define el efecto y el sonido. */
+/** El resultado más fuerte de una salva: define el sonido y la vibración (una vez por reporte). */
 internal val SalvoReport.outcome: ShotOutcome
     get() = when {
         sunk.isNotEmpty() -> ShotOutcome.Sunk
         hits > 0 -> ShotOutcome.Hit
         else -> ShotOutcome.Miss
+    }
+
+/** Resultado de un tiro suelto: define su propio efecto. */
+internal val ShotResult.outcome: ShotOutcome
+    get() = when (this) {
+        ShotResult.Miss -> ShotOutcome.Miss
+        ShotResult.Hit -> ShotOutcome.Hit
+        is ShotResult.Sunk -> ShotOutcome.Sunk
     }
 
 internal val ShotOutcome.event: FeedbackEvent

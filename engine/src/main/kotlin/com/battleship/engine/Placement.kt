@@ -18,6 +18,15 @@ data class PlacementCheck(
 }
 
 object PlacementRules {
+    /**
+     * Celdas libres vecinas a [ship] (diagonales incluidas): con `shipsCanTouch == false` ningún
+     * otro barco puede ocuparlas. Es la regla de contacto que usa [check].
+     */
+    fun contactZone(ship: ShipPlacement): Set<Coordinate> {
+        val cells = ship.cells.toSet()
+        return cells.flatMap { it.neighbors() }.filterTo(mutableSetOf()) { it !in cells }
+    }
+
     /** Evalúa [candidate] frente a [others] (que no deben incluir un barco del mismo tipo). */
     fun check(config: GameConfig, others: Collection<ShipPlacement>, candidate: ShipPlacement): PlacementCheck {
         val errors = mutableListOf<GameError>()
@@ -36,7 +45,8 @@ object PlacementRules {
                 invalid += overlap
             }
             if (!config.shipsCanTouch) {
-                val touching = onBoard.filter { it !in otherCells && it.neighbors().any { n -> n in otherCells } }
+                val zone = contactZone(other)
+                val touching = onBoard.filter { it in zone }
                 if (touching.isNotEmpty()) {
                     errors += GameError.ShipsTouching(candidate.type, other.type)
                     invalid += touching
@@ -76,6 +86,17 @@ data class FleetLayout(val config: GameConfig, val ships: List<ShipPlacement> = 
         ship(type)?.let { place(it.rotated()) } ?: EngineResult.Err(GameError.ShipNotPlaced(type))
 
     fun remove(type: ShipType): FleetLayout = copy(ships = ships.filter { it.type != type })
+
+    /**
+     * Zona prohibida: las celdas de agua donde ningún barco puede caer por tocar a los barcos
+     * colocados (salvo [except]). Vacía si la configuración permite barcos pegados.
+     */
+    fun forbiddenZone(except: ShipType? = null): Set<Coordinate> {
+        if (config.shipsCanTouch) return emptySet()
+        val others = ships.filter { it.type != except }
+        val occupied = others.flatMap { it.cells }.toSet()
+        return others.flatMapTo(mutableSetOf()) { PlacementRules.contactZone(it) } - occupied
+    }
 
     fun toFleet(): EngineResult<Fleet> = Fleet.validate(config, ships)
 

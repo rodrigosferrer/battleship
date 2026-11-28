@@ -100,5 +100,11 @@ internal fun DrawScope.drawPaperCell(cell: BoardCell) {
             )
             pencil(handPath(frame, 42, unit * .02f, pinEnds = false), PaperInk.redPencil, w * .8f)
         }
+        // Provisorio: sombreado suave a lápiz de grafito; Inválida es zigzag en lápiz rojo.
+        Placement.Forbidden -> {
+            val inset = unit * .1f
+            val clip = Path().apply { addRect(Rect(Offset(inset, inset), Offset(size.width - inset, size.height - inset))) }
+            hatch(clip, PaperInk.graphite.copy(alpha = .35f), unit / 5f, w * .5f, crossed = false)
+        }
     }
 }

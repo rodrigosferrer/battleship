@@ -14,6 +14,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -68,6 +69,15 @@ abstract class ProvisionalTheme(
             Placement.Invalid -> {
                 drawRect(damage.copy(alpha = .24f))
                 drawRect(damage, style = Stroke(stroke * 2))
+            }
+            // Provisorio: rayado suave y neutro, sin borde, para no confundirse con Inválida.
+            Placement.Forbidden -> clipRect {
+                val step = unit * .22f
+                var x = -size.height
+                while (x < size.width) {
+                    drawLine(colors.onSurface.copy(alpha = .28f), Offset(x, 0f), Offset(x + size.height, size.height), stroke * .6f)
+                    x += step
+                }
             }
         }
     }
