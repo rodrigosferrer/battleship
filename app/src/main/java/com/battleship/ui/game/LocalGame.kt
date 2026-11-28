@@ -33,7 +33,7 @@ import kotlinx.coroutines.delay
 /**
  * Tiempo para leer los resultados antes de la pantalla para pasar el dispositivo o la pantalla
  * final. Cubre la espera previa al efecto (280 ms) más el efecto de tiro más largo de los temas
- * (hundido en Naval, 2 s), para que ninguno se corte.
+ * (hundido en Naval, 1,8 s), para que ninguno se corte.
  */
 private const val HANDOFF_DELAY_MS = 2600L
 private const val FINISH_DELAY_MS = 2600L

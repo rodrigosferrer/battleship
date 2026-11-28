@@ -79,7 +79,7 @@ import kotlinx.coroutines.delay
 
 /**
  * Tiempo para ver el último tiro antes de la pantalla final: la espera previa al efecto (280 ms)
- * más el efecto de tiro más largo de los temas (hundido en Naval, 2 s), para que no se corte.
+ * más el efecto de tiro más largo de los temas (hundido en Naval, 1,8 s), para que no se corte.
  */
 private const val FINISH_DELAY_MS = 2600L
 private const val DRAW_NOTICE_MS = 3500L
