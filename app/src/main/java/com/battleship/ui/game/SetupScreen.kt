@@ -80,7 +80,7 @@ private fun NameField(value: String, @StringRes label: Int, onChange: (String) -
 }
 
 @Composable
-private fun Variant(@StringRes title: Int, @StringRes detail: Int, checked: Boolean, onChecked: (Boolean) -> Unit) {
+internal fun Variant(@StringRes title: Int, @StringRes detail: Int, checked: Boolean, onChecked: (Boolean) -> Unit) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 56.dp)
             .toggleable(checked, role = Role.Switch, onValueChange = onChecked),

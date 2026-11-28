@@ -55,6 +55,10 @@ private const val RESULT_DELAY_MS = 280L
  * @param reportKey identifica a [lastReport] (por ejemplo, el largo del historial) para mostrar
  *   su efecto y sonido una sola vez.
  * @param onPass si no es null, los resultados ya se mostraron y el turno pasa al rival.
+ * @param title reemplaza el «Turno de…» del encabezado.
+ * @param incoming tiros recibidos del rival (modo dos celulares): su efecto se muestra sobre la
+ *   flota propia una vez por cada [incomingKey].
+ * @param status texto en lugar del botón de disparo cuando no se puede disparar.
  */
 @Composable
 fun BattleScreen(
@@ -72,17 +76,29 @@ fun BattleScreen(
     onFire: (List<Coordinate>) -> Unit,
     onPass: (() -> Unit)?,
     onAbandon: () -> Unit,
+    title: String? = null,
+    incoming: SalvoReport? = null,
+    incomingKey: Int = -1,
+    status: String? = null,
 ) {
     val feedback = LocalFeedback.current
     val theme = LocalBattleshipTheme.current
     var selection by remember(reportKey) { mutableStateOf(listOf<Coordinate>()) }
     var effect by remember { mutableStateOf<Int?>(null) }
+    var incomingEffect by remember { mutableStateOf<Int?>(null) }
 
     LaunchedEffect(reportKey) {
         val report = lastReport ?: return@LaunchedEffect
         delay(RESULT_DELAY_MS)
         feedback.play(report.outcome.event)
         effect = reportKey
+    }
+
+    LaunchedEffect(incomingKey) {
+        val report = incoming ?: return@LaunchedEffect
+        delay(RESULT_DELAY_MS)
+        feedback.play(report.outcome.event)
+        incomingEffect = incomingKey
     }
 
     Column(
@@ -92,7 +108,7 @@ fun BattleScreen(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(
-                    stringResource(R.string.turn_of, playerName),
+                    title ?: stringResource(R.string.turn_of, playerName),
                     style = MaterialTheme.typography.headlineSmall,
                     color = MaterialTheme.colorScheme.primary,
                     maxLines = 1,
@@ -143,7 +159,18 @@ fun BattleScreen(
         Row(Modifier.fillMaxWidth().height(156.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(stringResource(R.string.your_fleet), style = MaterialTheme.typography.labelMedium)
-                BattleBoard(cellAt = own::cellAt, modifier = Modifier.size(136.dp))
+                BattleBoard(
+                    cellAt = own::cellAt,
+                    modifier = Modifier.size(136.dp),
+                    overlay = {
+                        val shown = incomingEffect
+                        if (shown != null && shown == incomingKey && incoming != null) {
+                            key(shown) {
+                                theme.ShotEffect(incoming.outcome, Modifier.fillMaxSize()) { incomingEffect = null }
+                            }
+                        }
+                    },
+                )
             }
             Column(
                 Modifier.weight(1f).fillMaxHeight(),
@@ -153,6 +180,11 @@ fun BattleScreen(
                     Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())
                         .semantics { liveRegion = LiveRegionMode.Polite },
                 ) {
+                    if (incoming != null) {
+                        incomingLines(incoming).forEach {
+                            Text(it, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
                     if (lastReport != null) {
                         reportLines(lastReport).forEach {
                             Text(it, style = MaterialTheme.typography.bodyMedium)
@@ -188,6 +220,12 @@ fun BattleScreen(
                             modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                         ) { Text(label, maxLines = 2) }
                     }
+                    status != null -> Text(
+                        status,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.heightIn(min = 52.dp),
+                    )
                 }
             }
         }

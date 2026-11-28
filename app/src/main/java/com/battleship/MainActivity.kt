@@ -29,7 +29,6 @@ import androidx.navigation.compose.rememberNavController
 import com.battleship.theme.FeedbackEvent
 import com.battleship.theme.LocalBattleshipTheme
 import com.battleship.ui.Brand
-import com.battleship.ui.ComingSoon
 import com.battleship.ui.Gallery
 import com.battleship.ui.MainMenu
 import com.battleship.ui.Rules
@@ -37,6 +36,7 @@ import com.battleship.ui.SettingsScreen
 import com.battleship.game.LocalMatchStore
 import com.battleship.ui.game.LocalGame
 import com.battleship.ui.game.LocalSetup
+import com.battleship.ui.nearby.NearbyGame
 import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
@@ -148,6 +148,12 @@ private fun Navigation(settings: Settings, matches: LocalMatchStore, modifier: M
                 }
             })
         }
-        composable(Route.NearbyGame) { ComingSoon(R.string.play_nearby, back) }
+        composable(Route.NearbyGame) {
+            NearbyGame(settings.current.playerName, onExit = {
+                if (!nav.popBackStack(Route.Menu, inclusive = false)) {
+                    nav.navigate(Route.Menu) { popUpTo(0) }
+                }
+            })
+        }
     }
 }
