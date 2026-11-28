@@ -36,8 +36,11 @@ sealed interface TransportEvent {
     data class Disconnected(val endpointId: String) : TransportEvent
     data class Received(val endpointId: String, val text: String) : TransportEvent
 
-    /** No se pudo anunciar o buscar (Bluetooth apagado, permisos revocados, etc.). */
-    data class Failure(val operation: Operation) : TransportEvent
+    /**
+     * No se pudo anunciar o buscar (Bluetooth apagado, permisos revocados, etc.). [statusCode] es el
+     * código de estado de Nearby (`ConnectionsStatusCodes`), o null si el error no trajo ninguno.
+     */
+    data class Failure(val operation: Operation, val statusCode: Int? = null) : TransportEvent
 
     enum class Operation { ADVERTISE, DISCOVER }
 }

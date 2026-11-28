@@ -44,32 +44,35 @@ object NearbyGames {
 }
 
 /**
- * Permisos que pide Nearby Connections según la versión de Android. En Android 12 se pide
- * también la ubicación precisa: sin ella Nearby no puede usar Wi‑Fi para conectar.
+ * Permisos que pide Nearby Connections según la versión de Android; coinciden con el manifest.
+ * - Android 8 a 11: ubicación (Bluetooth y Wi‑Fi escanean con ella).
+ * - Android 12: los de Bluetooth y además la ubicación precisa, que Nearby necesita para Wi‑Fi.
+ * - Android 13 a 16: Bluetooth y NEARBY_WIFI_DEVICES. Los dos escaneos declaran neverForLocation
+ *   en el manifest, así que no hace falta la ubicación.
+ * - Android 17 o más: además ACCESS_LOCAL_NETWORK, para que Nearby use la red Wi‑Fi local.
  */
 object NearbyPermissions {
-    val required: Array<String>
-        get() = when {
-            Build.VERSION.SDK_INT >= 33 -> arrayOf(
-                Manifest.permission.BLUETOOTH_SCAN,
-                Manifest.permission.BLUETOOTH_ADVERTISE,
-                Manifest.permission.BLUETOOTH_CONNECT,
-                Manifest.permission.NEARBY_WIFI_DEVICES,
-            )
-            Build.VERSION.SDK_INT >= 31 -> arrayOf(
-                Manifest.permission.BLUETOOTH_SCAN,
-                Manifest.permission.BLUETOOTH_ADVERTISE,
-                Manifest.permission.BLUETOOTH_CONNECT,
-                Manifest.permission.ACCESS_COARSE_LOCATION,
-                Manifest.permission.ACCESS_FINE_LOCATION,
-            )
-            else -> arrayOf(
-                Manifest.permission.ACCESS_COARSE_LOCATION,
-                Manifest.permission.ACCESS_FINE_LOCATION,
-            )
-        }
+    val required: Array<String> get() = forSdk(Build.VERSION.SDK_INT).toTypedArray()
 
-    fun granted(context: Context): Boolean = required.all {
-        ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
+    fun forSdk(sdk: Int): List<String> {
+        val bluetooth = listOf(
+            Manifest.permission.BLUETOOTH_SCAN,
+            Manifest.permission.BLUETOOTH_ADVERTISE,
+            Manifest.permission.BLUETOOTH_CONNECT,
+        )
+        val location = listOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION)
+        return when {
+            sdk >= 37 -> bluetooth + Manifest.permission.NEARBY_WIFI_DEVICES + Manifest.permission.ACCESS_LOCAL_NETWORK
+            sdk >= 33 -> bluetooth + Manifest.permission.NEARBY_WIFI_DEVICES
+            sdk >= 31 -> bluetooth + location
+            else -> location
+        }
     }
+
+    /** Los permisos que faltan; sirve para registrar cuáles negó la persona. */
+    fun missing(context: Context): List<String> = required.filter {
+        ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
+    }
+
+    fun granted(context: Context): Boolean = missing(context).isEmpty()
 }
