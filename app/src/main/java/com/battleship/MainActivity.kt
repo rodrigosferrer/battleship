@@ -36,7 +36,9 @@ import com.battleship.ui.Gallery
 import com.battleship.ui.MainMenu
 import com.battleship.ui.Rules
 import com.battleship.ui.SettingsScreen
+import com.battleship.game.ComputerStatsStore
 import com.battleship.game.LocalMatchStore
+import com.battleship.ui.StatsScreen
 import com.battleship.ui.game.ComputerSetup
 import com.battleship.ui.game.LocalGame
 import com.battleship.ui.game.LocalSetup
@@ -52,6 +54,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val settings = Settings(applicationContext)
         val matches = LocalMatchStore.get(applicationContext)
+        val statsStore = ComputerStatsStore.get(applicationContext)
         feedback = Feedback(applicationContext, settings)
         setContent {
             val theme = settings.current.theme.theme
@@ -70,7 +73,7 @@ class MainActivity : ComponentActivity() {
                 ) {
                     Box(Modifier.fillMaxSize()) {
                         theme.Background(Modifier.matchParentSize())
-                        Navigation(settings, matches, Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing))
+                        Navigation(settings, matches, statsStore, Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing))
                     }
                 }
             }
@@ -110,12 +113,13 @@ private object Route {
     const val LocalGame = "local_game"
     const val LocalMatch = "local_match"
     const val ComputerGame = "computer_game"
+    const val Stats = "stats"
     const val NearbyGame = "nearby_game"
     const val Online = "online"
 }
 
 @Composable
-private fun Navigation(settings: Settings, matches: LocalMatchStore, modifier: Modifier) {
+private fun Navigation(settings: Settings, matches: LocalMatchStore, statsStore: ComputerStatsStore, modifier: Modifier) {
     val nav = rememberNavController()
     val feedback = LocalFeedback.current
     fun go(route: String) {
@@ -140,13 +144,20 @@ private fun Navigation(settings: Settings, matches: LocalMatchStore, modifier: M
             val saved = matches.resumable
             MainMenu(
                 saved = saved?.let { it.names[0] to it.names[1] },
+                savedCountsAsLoss = saved?.countsAsLossOnAbandon == true,
                 onContinue = { go(Route.LocalMatch) },
-                onDiscard = { matches.discard() },
+                onDiscard = {
+                    matches.resumable?.let { match ->
+                        if (match.countsAsLossOnAbandon) statsStore.recordAbandoned(match)
+                    }
+                    matches.discard()
+                },
                 onLocal = { go(Route.LocalGame) },
                 onComputer = { go(Route.ComputerGame) },
                 onNearby = { go(Route.NearbyGame) },
                 onOnline = { go(Route.Online) },
                 onSettings = { go(Route.Settings) },
+                onStats = { go(Route.Stats) },
                 onRules = { go(Route.Rules) },
             )
         }
@@ -160,18 +171,25 @@ private fun Navigation(settings: Settings, matches: LocalMatchStore, modifier: M
         }
         composable(Route.Gallery) { Gallery(back) }
         composable(Route.Rules) { Rules(back) }
+        composable(Route.Stats) {
+            StatsScreen(
+                stats = statsStore.stats,
+                onClear = { statsStore.clear() },
+                onBack = back,
+            )
+        }
         composable(Route.LocalGame) {
-            LocalSetup(matches, onStarted = {
+            LocalSetup(matches, statsStore, onStarted = {
                 nav.navigate(Route.LocalMatch) { popUpTo(Route.Menu) }
             }, onBack = back)
         }
         composable(Route.ComputerGame) {
-            ComputerSetup(matches, settings.current.playerName, onStarted = {
+            ComputerSetup(matches, statsStore, settings.current.playerName, onStarted = {
                 nav.navigate(Route.LocalMatch) { popUpTo(Route.Menu) }
             }, onBack = back)
         }
         composable(Route.LocalMatch) {
-            LocalGame(matches, onExit = {
+            LocalGame(matches, statsStore, onExit = {
                 if (!nav.popBackStack(Route.Menu, inclusive = false)) {
                     nav.navigate(Route.Menu) { popUpTo(0) }
                 }

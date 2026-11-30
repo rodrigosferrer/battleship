@@ -30,6 +30,7 @@ import com.battleship.engine.GameConfig
 import com.battleship.engine.Player
 import com.battleship.engine.ai.Difficulty
 import com.battleship.theme.BattleOutcome
+import com.battleship.game.ComputerStatsStore
 import com.battleship.game.LocalMatch
 import com.battleship.game.LocalMatchStore
 import com.battleship.game.MatchPhase
@@ -48,8 +49,13 @@ private const val FINISH_DELAY_MS = 2600L
 
 /** Configuración de una partida nueva; si hay otra en curso, pide confirmación antes de descartarla. */
 @Composable
-fun LocalSetup(store: LocalMatchStore, onStarted: () -> Unit, onBack: () -> Unit) {
-    val start = rememberMatchStarter(store, onStarted)
+fun LocalSetup(
+    store: LocalMatchStore,
+    statsStore: ComputerStatsStore,
+    onStarted: () -> Unit,
+    onBack: () -> Unit,
+) {
+    val start = rememberMatchStarter(store, statsStore, onStarted)
     SetupScreen(onStart = { config: GameConfig, names: List<String> -> start(LocalMatch.start(config, names)) }, onBack = onBack)
 }
 
@@ -58,8 +64,14 @@ fun LocalSetup(store: LocalMatchStore, onStarted: () -> Unit, onBack: () -> Unit
  * «Jugador»); si hay otra partida en curso, de cualquier modo, pide confirmar el reemplazo.
  */
 @Composable
-fun ComputerSetup(store: LocalMatchStore, playerName: String, onStarted: () -> Unit, onBack: () -> Unit) {
-    val start = rememberMatchStarter(store, onStarted)
+fun ComputerSetup(
+    store: LocalMatchStore,
+    statsStore: ComputerStatsStore,
+    playerName: String,
+    onStarted: () -> Unit,
+    onBack: () -> Unit,
+) {
+    val start = rememberMatchStarter(store, statsStore, onStarted)
     val person = playerName.trim().ifEmpty { stringResource(R.string.player_default) }
     val levels = Difficulty.entries.associateWith { stringResource(R.string.computer_name, stringResource(it.label)) }
     ComputerSetupScreen(onStart = { config, level ->
@@ -72,16 +84,26 @@ fun ComputerSetup(store: LocalMatchStore, playerName: String, onStarted: () -> U
  * computadora, porque hay una sola), muestra el diálogo para confirmar el reemplazo.
  */
 @Composable
-private fun rememberMatchStarter(store: LocalMatchStore, onStarted: () -> Unit): (LocalMatch) -> Unit {
+private fun rememberMatchStarter(
+    store: LocalMatchStore,
+    statsStore: ComputerStatsStore,
+    onStarted: () -> Unit,
+): (LocalMatch) -> Unit {
     var replacing by remember { mutableStateOf<LocalMatch?>(null) }
     val pending = replacing
     val current = store.resumable
     if (pending != null && current != null) {
         ConfirmDialog(
             title = stringResource(R.string.replace_game_title),
-            text = stringResource(R.string.replace_game_text, current.names[0], current.names[1]),
+            text = stringResource(
+                if (current.countsAsLossOnAbandon) R.string.replace_game_text_computer_loss
+                else R.string.replace_game_text,
+                current.names[0],
+                current.names[1],
+            ),
             confirm = stringResource(R.string.replace_game_confirm),
             onConfirm = {
+                if (current.countsAsLossOnAbandon) statsStore.recordAbandoned(current)
                 replacing = null
                 store.set(pending)
                 onStarted()
@@ -104,7 +126,7 @@ private fun rememberMatchStarter(store: LocalMatchStore, onStarted: () -> Unit):
  * el dispositivo, también al volver de segundo plano o tras un cierre del sistema.
  */
 @Composable
-fun LocalGame(store: LocalMatchStore, onExit: () -> Unit) {
+fun LocalGame(store: LocalMatchStore, statsStore: ComputerStatsStore, onExit: () -> Unit) {
     val match = store.match
     if (match == null) {
         LaunchedEffect(Unit) { onExit() }
@@ -146,11 +168,24 @@ fun LocalGame(store: LocalMatchStore, onExit: () -> Unit) {
                     onAbandon = { abandoning = true },
                 )
             }
-            phase is MatchPhase.Battle && match.computer != null -> ComputerBattle(store, match, phase) { abandoning = true }
+            phase is MatchPhase.Battle && match.computer != null -> ComputerBattle(store, statsStore, match, phase) { abandoning = true }
             phase is MatchPhase.Battle -> LocalBattle(store, match, phase) { abandoning = true }
             phase is MatchPhase.Finished -> {
                 val state = phase.state
                 val stats = state.stats()
+                val computer = match.computer
+                if (computer != null) {
+                    LaunchedEffect(match.id) { statsStore.recordMatch(match) }
+                }
+                val computerRecord = computer?.let {
+                    val levelStats = statsStore.stats.recordMatch(match).of(it.level)
+                    stringResource(
+                        R.string.computer_record,
+                        stringResource(it.level.label),
+                        levelStats.wins,
+                        levelStats.losses,
+                    )
+                }
                 GameOverScreen(
                     winnerName = match.name(state.winner ?: Player.ONE),
                     players = Player.entries.map { p ->
@@ -162,20 +197,23 @@ fun LocalGame(store: LocalMatchStore, onExit: () -> Unit) {
                         onExit()
                     },
                     // En un dispositivo se celebra al ganador; contra la computadora, la persona ve si perdió.
-                    outcome = if (match.computer != null && state.winner == Player.TWO) BattleOutcome.Defeat
+                    outcome = if (computer != null && state.winner == Player.TWO) BattleOutcome.Defeat
                     else BattleOutcome.Victory,
+                    computerRecord = computerRecord,
                 )
             }
         }
     }
 
     if (abandoning) {
+        val countsAsLoss = match.countsAsLossOnAbandon
         ConfirmDialog(
             title = stringResource(R.string.abandon_title),
-            text = stringResource(R.string.abandon_text),
+            text = stringResource(if (countsAsLoss) R.string.abandon_text_computer_loss else R.string.abandon_text),
             confirm = stringResource(R.string.abandon),
             onConfirm = {
                 abandoning = false
+                if (countsAsLoss) statsStore.recordAbandoned(match)
                 store.discard()
                 onExit()
             },
@@ -237,7 +275,13 @@ private fun LocalBattle(store: LocalMatchStore, match: LocalMatch, phase: MatchP
  * pierden un tiro.
  */
 @Composable
-private fun ComputerBattle(store: LocalMatchStore, match: LocalMatch, phase: MatchPhase.Battle, onAbandon: () -> Unit) {
+private fun ComputerBattle(
+    store: LocalMatchStore,
+    statsStore: ComputerStatsStore,
+    match: LocalMatch,
+    phase: MatchPhase.Battle,
+    onAbandon: () -> Unit,
+) {
     val state = phase.state
     val report = phase.lastReport
     val size = state.history.size
@@ -251,6 +295,7 @@ private fun ComputerBattle(store: LocalMatchStore, match: LocalMatch, phase: Mat
         thinking = false
         when {
             state.isOver -> {
+                statsStore.recordMatch(match)
                 if (report != null) delay(FINISH_DELAY_MS)
                 store.update { it.finish() }
             }

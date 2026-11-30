@@ -94,6 +94,7 @@ internal fun Brand() {
 @Composable
 internal fun MainMenu(
     saved: Pair<String, String>?,
+    savedCountsAsLoss: Boolean = false,
     onContinue: () -> Unit,
     onDiscard: () -> Unit,
     onLocal: () -> Unit,
@@ -101,6 +102,7 @@ internal fun MainMenu(
     onNearby: () -> Unit,
     onOnline: () -> Unit,
     onSettings: () -> Unit,
+    onStats: () -> Unit,
     onRules: () -> Unit,
 ) {
     var discarding by remember { mutableStateOf(false) }
@@ -136,6 +138,9 @@ internal fun MainMenu(
         TextButton(onClick = onSettings, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.settings))
         }
+        TextButton(onClick = onStats, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.stats))
+        }
         TextButton(onClick = onRules, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.how_to_play))
         }
@@ -169,7 +174,10 @@ internal fun MainMenu(
         AlertDialog(
             onDismissRequest = { discarding = false },
             title = { Text(stringResource(R.string.discard_game_title)) },
-            text = { Text(stringResource(R.string.discard_game_text, saved.first, saved.second)) },
+            text = { Text(stringResource(
+                if (savedCountsAsLoss) R.string.discard_game_text_computer_loss else R.string.discard_game_text,
+                saved.first, saved.second,
+            )) },
             confirmButton = {
                 TextButton(onClick = {
                     discarding = false
