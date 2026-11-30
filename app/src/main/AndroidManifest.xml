@@ -1,6 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Modo en línea (Firebase). -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <!-- Modo dos dispositivos (Nearby Connections). Los permisos se piden al entrar al modo
          (NearbyPermissions.forSdk). Sigue el manifest de la guía de Nearby Connections: la app no

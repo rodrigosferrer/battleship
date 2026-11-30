@@ -99,6 +99,7 @@ internal fun MainMenu(
     onLocal: () -> Unit,
     onComputer: () -> Unit,
     onNearby: () -> Unit,
+    onOnline: () -> Unit,
     onSettings: () -> Unit,
     onRules: () -> Unit,
 ) {
@@ -128,6 +129,9 @@ internal fun MainMenu(
         }
         OutlinedButton(onClick = onNearby, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.play_nearby))
+        }
+        OutlinedButton(onClick = onOnline, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.play_online))
         }
         TextButton(onClick = onSettings, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.settings))
