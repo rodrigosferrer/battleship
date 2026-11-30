@@ -40,6 +40,8 @@
     <string name="online_reconnecting_self">Sin conexión a internet</string>
     <string name="online_reconnecting_left">La partida está en pausa y sigue donde quedó cuando vuelva la conexión. Quedan %1$s.</string>
     <string name="online_lost_text">Nadie volvió en 5 minutos. La partida terminó sin ganador.</string>
+    <string name="online_rival_closed_title">La partida terminó</string>
+    <string name="online_rival_closed_text">%1$s salió de la partida mientras no había conexión. Terminó sin ganador.</string>
     <string name="online_sign_out">Cerrar sesión</string>
     <string name="play_computer">Jugar contra la computadora</string>
     <string name="settings">Ajustes</string>

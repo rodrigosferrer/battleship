@@ -11,9 +11,12 @@ import com.google.firebase.database.DatabaseReference
 import com.google.firebase.database.FirebaseDatabase
 import com.google.firebase.database.Query
 import com.google.firebase.database.ValueEventListener
+import android.os.SystemClock
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * [Transport] entre los dos jugadores de una [Room], sobre Realtime Database. La sesión de juego
@@ -50,6 +53,7 @@ class RoomTransport(
     private val database: FirebaseDatabase,
     val room: Room,
     private val deleteRoomOnStop: Boolean = true,
+    private val clock: () -> Long = SystemClock::elapsedRealtime,
 ) : Transport {
     private val roomRef: DatabaseReference = database.reference.child("rooms").child(room.code)
     private val me: String = room.myUid
@@ -108,6 +112,26 @@ class RoomTransport(
 
     /** La sala se borró (el otro salió) o ya no se puede leer. */
     val roomClosed: StateFlow<Boolean> = _roomClosed.asStateFlow()
+
+    /** Desde cuándo ([clock]) está caído el enlace; null mientras está conectado o antes de conectar. */
+    private var linkDownAt: Long? = null
+
+    /**
+     * Cuánto llevaba caído el enlace cuando se borró la sala; 0 si estaba conectado. Sirve para
+     * saber si el otro se rindió tras esperar todo el plazo o salió antes.
+     */
+    @Volatile
+    var downWhenClosedMs: Long = 0
+        private set
+
+    private val _reachable = MutableStateFlow(true)
+
+    /**
+     * Si el servidor confirmó la última escritura de prueba ([probeServer]). En un corte silencioso
+     * `.info/connected` sigue en true un buen rato, y esto es lo que delata que el que no llega es
+     * este dispositivo.
+     */
+    val reachable: StateFlow<Boolean> = _reachable.asStateFlow()
 
     private val watches = mutableListOf<Pair<Query, Any>>()
     private var messages: Pair<Query, ChildEventListener>? = null
@@ -207,6 +231,7 @@ class RoomTransport(
         }
         if (id != endpointId) return
         stopMessages()
+        if (phase is Phase.Connected) linkDownAt = clock()
         phase = Phase.Idle
         stale = true
         helloAtStale = peerHello
@@ -234,6 +259,21 @@ class RoomTransport(
         _online.value = false
     }
 
+    /**
+     * Reescribe la presencia propia y espera a que el servidor la confirme. Actualiza [reachable]:
+     * false si no hubo respuesta en [timeoutMs]. Un rechazo también es una respuesta.
+     */
+    suspend fun probeServer(timeoutMs: Long = PROBE_TIMEOUT_MS): Boolean {
+        val done = CompletableDeferred<Unit>()
+        synchronized(lock) {
+            if (stopped) return false
+            presenceRef.setValue(true).addOnCompleteListener { done.complete(Unit) }
+        }
+        val ok = withTimeoutOrNull(timeoutMs) { done.await() } != null
+        _reachable.value = ok
+        return ok
+    }
+
     // ---------------------------------------------------------------- Interno
 
     private val linkUp: Boolean get() = serverUp && peerPresent && peerUid != null && !roomGone
@@ -249,6 +289,7 @@ class RoomTransport(
                 // Sin enlace, o el otro está saludando de nuevo.
                 stopMessages()
                 phase = Phase.Idle
+                linkDownAt = clock()
                 emit(TransportEvent.Disconnected(p.id))
                 evaluate()
             }
@@ -259,6 +300,8 @@ class RoomTransport(
                 }
                 p.accepted -> {
                     phase = Phase.Connected(p.id)
+                    linkDownAt = null
+                    _reachable.value = true
                     helloAtConnect = peerHello
                     startMessages()
                     emit(TransportEvent.Connected(p.id))
@@ -304,6 +347,8 @@ class RoomTransport(
     }
 
     private fun closeRoom() {
+        if (roomGone) return
+        downWhenClosedMs = linkDownAt?.let { clock() - it } ?: 0
         roomGone = true
         _roomClosed.value = true
     }
@@ -379,3 +424,6 @@ class RoomTransport(
         }
     }
 }
+
+/** Cuánto se espera la confirmación del servidor antes de dar por cortado a este dispositivo. */
+const val PROBE_TIMEOUT_MS = 5_000L

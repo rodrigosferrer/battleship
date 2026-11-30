@@ -27,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,6 +37,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -80,6 +82,7 @@ import com.battleship.ui.remote.Waiting
 import com.battleship.ui.remote.isLobby
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private const val TAG = "BattleshipOnline"
@@ -375,7 +378,17 @@ private fun OnlineMatch(game: OnlineGame, onExit: () -> Unit) {
                 }
             }
             BackHandler(onBack = OnlineGames::close)
-        } else Notice(R.string.nearby_lost_title, stringResource(R.string.online_lost_text), onExit)
+        } else if (game.transport.downWhenClosedMs >= ONLINE_RECONNECT_WINDOW_MS - GAVE_UP_MARGIN_MS) {
+            // El otro esperó todo el plazo y se rindió.
+            Notice(R.string.nearby_lost_title, stringResource(R.string.online_lost_text), onExit)
+        } else {
+            // El otro salió antes (por ejemplo, abandonó sin conexión): su aviso no llegó.
+            Notice(
+                R.string.online_rival_closed_title,
+                stringResource(R.string.online_rival_closed_text, state.rivalName.orEmpty()),
+                onExit,
+            )
+        }
         return
     }
     val mode = remember(game) { onlineMode(game) }
@@ -391,7 +404,16 @@ private fun onlineMode(game: OnlineGame) = RemoteMode(
     lostText = R.string.online_lost_text,
     reconnectTitle = { state ->
         val online by game.transport.online.collectAsState()
-        if (online) stringResource(R.string.online_reconnecting_rival, state.rivalName.orEmpty())
+        val reachable by game.transport.reachable.collectAsState()
+        // En un corte silencioso este dispositivo sigue creyéndose en línea: se prueba si el servidor
+        // contesta, para no culpar al otro cuando el que no llega es este.
+        LaunchedEffect(online) {
+            while (online) {
+                game.transport.probeServer()
+                delay(PROBE_EVERY_MS)
+            }
+        }
+        if (online && reachable) stringResource(R.string.online_reconnecting_rival, state.rivalName.orEmpty())
         else stringResource(R.string.online_reconnecting_self)
     },
     reconnectLeft = { seconds -> stringResource(R.string.online_reconnecting_left, "%d:%02d".format(seconds / 60, seconds % 60)) },
@@ -399,10 +421,14 @@ private fun onlineMode(game: OnlineGame) = RemoteMode(
     failureText = { stringResource(R.string.online_server_error) },
 )
 
+/** Margen entre el plazo de reconexión de los dos lados: cada uno nota el corte en otro momento. */
+private const val GAVE_UP_MARGIN_MS = 30_000L
+
+private const val PROBE_EVERY_MS = 3_000L
+
 /** La sala del anfitrión: el código grande para compartir, las reglas y la espera. */
 @Composable
 private fun HostRoom(room: Room, onCancel: () -> Unit) {
-    val context = LocalContext.current
     Screen(R.string.online_room_title, onCancel) {
         Text(stringResource(R.string.online_room_code_hint), style = MaterialTheme.typography.bodyLarge)
         Text(
@@ -417,9 +443,15 @@ private fun HostRoom(room: Room, onCancel: () -> Unit) {
                 contentDescription = room.code.toList().joinToString(" ")
             },
         )
-        Button(onClick = { shareCode(context, room.code) }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
-            Text(stringResource(R.string.online_share))
-        }
+        // Con poca altura (horizontal) «Cancelar sala» va al lado de «Compartir»: abajo quedaría fuera
+        // de la pantalla.
+        val short = LocalConfiguration.current.screenHeightDp < 480
+        if (short) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                ShareButton(room, Modifier.weight(1f))
+                CancelRoomButton(onCancel, Modifier.weight(1f))
+            }
+        } else ShareButton(room, Modifier.fillMaxWidth())
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             CircularProgressIndicator()
             Text(
@@ -429,9 +461,22 @@ private fun HostRoom(room: Room, onCancel: () -> Unit) {
             )
         }
         RulesCard(room.config)
-        OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-            Text(stringResource(R.string.online_cancel_room))
-        }
+        if (!short) CancelRoomButton(onCancel, Modifier.fillMaxWidth())
+    }
+}
+
+@Composable
+private fun ShareButton(room: Room, modifier: Modifier) {
+    val context = LocalContext.current
+    Button(onClick = { shareCode(context, room.code) }, modifier = modifier.heightIn(min = 52.dp)) {
+        Text(stringResource(R.string.online_share))
+    }
+}
+
+@Composable
+private fun CancelRoomButton(onCancel: () -> Unit, modifier: Modifier) {
+    OutlinedButton(onClick = onCancel, modifier = modifier.heightIn(min = 52.dp)) {
+        Text(stringResource(R.string.online_cancel_room))
     }
 }
 

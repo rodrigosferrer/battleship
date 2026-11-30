@@ -137,5 +137,32 @@ class RoomTransportTest {
         FirebaseEmulator.awaitGone("rooms/$code")
         FirebaseEmulator.awaitGone("codes/$code")
         assertFalse(guest.peerOnline.value)
+        // Estaban conectados: el otro salió sin esperar ningún plazo.
+        assertTrue("${guest.downWhenClosedMs}", guest.downWhenClosedMs < 1_000)
+    }
+
+    @Test
+    fun theRoomRemembersHowLongTheLinkWasDownWhenItClosed(): Unit = runBlocking {
+        val (_, toHost) = connect()
+        // El invitado ya había cortado (por silencio) cuando el anfitrión borra la sala.
+        guest.disconnect(toHost)
+        delay(1_500)
+        host.stopAll()
+        withTimeout(10_000) { guest.roomClosed.first { it } }
+        assertTrue("${guest.downWhenClosedMs}", guest.downWhenClosedMs >= 1_500)
+    }
+
+    @Test
+    fun theProbeTellsWhetherThisDeviceReachesTheServer(): Unit = runBlocking {
+        connect()
+        assertTrue(host.probeServer())
+        assertTrue(host.reachable.value)
+        // Sin red la escritura queda sin confirmar: es este dispositivo el que no llega.
+        FirebaseEmulator.database(ana).goOffline()
+        assertFalse(host.probeServer(timeoutMs = 2_000))
+        assertFalse(host.reachable.value)
+        FirebaseEmulator.database(ana).goOnline()
+        withTimeout(15_000) { while (!host.probeServer()) delay(500) }
+        assertTrue(host.reachable.value)
     }
 }
