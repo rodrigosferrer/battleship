@@ -97,6 +97,9 @@ internal fun MainMenu(
     savedCountsAsLoss: Boolean = false,
     onContinue: () -> Unit,
     onDiscard: () -> Unit,
+    savedOnline: String? = null,
+    onContinueOnline: () -> Unit = {},
+    onDiscardOnline: () -> Unit = {},
     onLocal: () -> Unit,
     onComputer: () -> Unit,
     onNearby: () -> Unit,
@@ -106,6 +109,7 @@ internal fun MainMenu(
     onRules: () -> Unit,
 ) {
     var discarding by remember { mutableStateOf(false) }
+    var discardingOnline by remember { mutableStateOf(false) }
     val options: @Composable () -> Unit = {
         if (saved != null) {
             Card(Modifier.fillMaxWidth()) {
@@ -117,6 +121,22 @@ internal fun MainMenu(
                             Text(stringResource(R.string.continue_game))
                         }
                         OutlinedButton(onClick = { discarding = true }, modifier = Modifier.weight(1f)) {
+                            Text(stringResource(R.string.discard_game))
+                        }
+                    }
+                }
+            }
+        }
+        if (savedOnline != null) {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.saved_online_game), style = MaterialTheme.typography.titleLarge)
+                    Text(stringResource(R.string.saved_online_game_rival, savedOnline))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = onContinueOnline, modifier = Modifier.weight(1f)) {
+                            Text(stringResource(R.string.continue_game))
+                        }
+                        OutlinedButton(onClick = { discardingOnline = true }, modifier = Modifier.weight(1f)) {
                             Text(stringResource(R.string.discard_game))
                         }
                     }
@@ -186,6 +206,22 @@ internal fun MainMenu(
             },
             dismissButton = {
                 TextButton(onClick = { discarding = false }) { Text(stringResource(R.string.cancel)) }
+            },
+        )
+    }
+    if (discardingOnline && savedOnline != null) {
+        AlertDialog(
+            onDismissRequest = { discardingOnline = false },
+            title = { Text(stringResource(R.string.discard_online_game_title)) },
+            text = { Text(stringResource(R.string.discard_online_game_text, savedOnline)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    discardingOnline = false
+                    onDiscardOnline()
+                }) { Text(stringResource(R.string.discard_game)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { discardingOnline = false }) { Text(stringResource(R.string.cancel)) }
             },
         )
     }

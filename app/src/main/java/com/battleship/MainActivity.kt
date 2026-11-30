@@ -44,6 +44,12 @@ import com.battleship.ui.game.LocalGame
 import com.battleship.ui.game.LocalSetup
 import com.battleship.ui.nearby.NearbyGame
 import com.battleship.ui.online.OnlineScreen
+import com.battleship.online.OnlineFirebase
+import com.battleship.online.OnlineGames
+import com.battleship.online.OnlineMatchStore
+import com.battleship.online.OnlineSetup
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.remember
 import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
@@ -141,6 +147,8 @@ private fun Navigation(settings: Settings, matches: LocalMatchStore, statsStore:
             }
         }
         composable(Route.Menu) {
+            val context = LocalContext.current
+            val online = remember { OnlineMatchStore.get(context) }
             val saved = matches.resumable
             MainMenu(
                 saved = saved?.let { it.names[0] to it.names[1] },
@@ -155,6 +163,11 @@ private fun Navigation(settings: Settings, matches: LocalMatchStore, statsStore:
                 onLocal = { go(Route.LocalGame) },
                 onComputer = { go(Route.ComputerGame) },
                 onNearby = { go(Route.NearbyGame) },
+                savedOnline = online.saved?.rivalName,
+                onContinueOnline = { go(Route.Online) },
+                onDiscardOnline = {
+                    OnlineGames.discardSaved(online, OnlineFirebase.setup(context) as? OnlineSetup.Ready)
+                },
                 onOnline = { go(Route.Online) },
                 onSettings = { go(Route.Settings) },
                 onStats = { go(Route.Stats) },

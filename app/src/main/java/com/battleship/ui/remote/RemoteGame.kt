@@ -214,7 +214,8 @@ internal fun Waiting(@StringRes title: Int, text: String, onCancel: () -> Unit) 
 /** Cubre la pantalla mientras se intenta reconectar: la partida queda en pausa. */
 @Composable
 private fun Reconnecting(mode: RemoteMode, state: NearbyState) {
-    val windowS = (mode.reconnectWindowMs / 1000).toInt()
+    // Una partida retomada espera lo que le quedaba al otro, no el plazo entero.
+    val windowS = ((state.reconnectWindowMs ?: mode.reconnectWindowMs) / 1000).toInt()
     val since = remember { SystemClock.elapsedRealtime() }
     var left by remember { mutableIntStateOf(windowS) }
     LaunchedEffect(Unit) {

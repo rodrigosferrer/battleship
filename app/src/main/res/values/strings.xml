@@ -42,6 +42,8 @@
     <string name="online_lost_text">Nadie volvió en 5 minutos. La partida terminó sin ganador.</string>
     <string name="online_rival_closed_title">La partida terminó</string>
     <string name="online_rival_closed_text">%1$s salió de la partida mientras no había conexión. Terminó sin ganador.</string>
+    <string name="online_resume_ended_text">Pasaron más de 5 minutos o la sala ya no existe, así que no se puede volver a la partida.</string>
+    <string name="online_resuming">Volviendo a la partida contra %1$s…</string>
     <string name="online_sign_out">Cerrar sesión</string>
     <string name="play_computer">Jugar contra la computadora</string>
     <string name="settings">Ajustes</string>
@@ -133,6 +135,10 @@
     <string name="discard_game_title">¿Descartar la partida?</string>
     <string name="discard_game_text">Se pierde la partida entre %1$s y %2$s.</string>
     <string name="discard_game_text_computer_loss">Se pierde la partida entre %1$s y %2$s y cuenta como derrota.</string>
+    <string name="saved_online_game">Partida en línea</string>
+    <string name="saved_online_game_rival">Contra %1$s</string>
+    <string name="discard_online_game_title">¿Abandonar la partida en línea?</string>
+    <string name="discard_online_game_text">Se abandona la partida contra %1$s y %1$s va a ver que saliste.</string>
 
     <string name="handoff_title">Pasale el dispositivo a %1$s</string>
     <string name="handoff_place">Le toca ubicar su flota.</string>

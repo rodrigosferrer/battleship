@@ -2,6 +2,7 @@ package com.battleship.nearby
 
 import com.battleship.engine.BoardView
 import com.battleship.engine.Coordinate
+import com.battleship.engine.EngineJson
 import com.battleship.engine.EngineResult
 import com.battleship.engine.Fleet
 import com.battleship.engine.FleetLayout
@@ -114,6 +115,11 @@ data class NearbyState(
      * rival (anfitrión): la pantalla muestra qué revisar y sigue buscando o esperando.
      */
     val lobbyHint: Boolean = false,
+    /**
+     * Plazo de la reconexión en curso, en ms, cuando no es el de [Timing.reconnectWindowMs]: al
+     * retomar una partida guardada queda solo lo que le falta al plazo que el otro ya empezó a contar.
+     */
+    val reconnectWindowMs: Long? = null,
 ) {
     val me: Player? get() = role?.player
     val names: List<String>
@@ -188,8 +194,23 @@ class NearbySession(
     private var deadline: Job? = null
     private var lobbyTimer: Job? = null
 
+    /** Lo que se transmite al terminar el paso en curso, después de guardar ([flush]). */
+    private val transmit = ArrayList<Pair<String, String>>()
+
+    /**
+     * Recibe la [snapshot] antes de que salga cualquier mensaje y después de cada cambio, para
+     * guardarla (null: no hay nada que retomar). Lo que se le dice al otro (mensajes y confirmaciones)
+     * queda guardado, junto con el estado que lo produjo, antes de salir: si el proceso muere, al
+     * retomar no se pierde ni se repite nada.
+     */
+    var onCheckpoint: ((SessionSnapshot?) -> Unit)? = null
+    private var checkpointKey: Any? = Unit
+
     private val consumer: Job = scope.launch {
-        for (event in events) handle(event)
+        for (event in events) {
+            handle(event)
+            flush()
+        }
     }
 
     init {
@@ -313,11 +334,13 @@ class NearbySession(
     fun startPlacing() {
         val config = s.config ?: return
         if (s.stage == Stage.Rules) s = s.copy(stage = Stage.Placing(FleetLayout.empty(config)))
+        flush()
     }
 
     fun updateLayout(layout: FleetLayout) {
         val placing = s.stage as? Stage.Placing ?: return
         if (layout.config == s.config) s = s.copy(stage = placing.copy(layout = layout))
+        flush()
     }
 
     /** Confirma la flota («Listo»). */
@@ -329,6 +352,7 @@ class NearbySession(
         s = s.copy(stage = Stage.Ready)
         send(Wire.Ready(s.game))
         maybeStart()
+        flush()
     }
 
     /** Dispara en el turno propio. Se ignora fuera de turno, sin conexión o con un tiro pendiente. */
@@ -343,6 +367,7 @@ class NearbySession(
             if (battle.state.config.salvo) Wire.Salvo(s.game, turn, salvo.shots)
             else Wire.Shot(s.game, turn, salvo.shots.single())
         )
+        flush()
     }
 
     fun requestRematch() {
@@ -351,6 +376,7 @@ class NearbySession(
         s = s.copy(stage = over.copy(rematchRequested = true))
         send(Wire.Rematch(s.game))
         maybeRematch()
+        flush()
     }
 
     /**
@@ -370,8 +396,10 @@ class NearbySession(
             scope.launch {
                 delay(timing.farewellMs)
                 shutdown()
+                flush()
             }
         } else shutdown()
+        flush()
     }
 
     // ---------------------------------------------------------------- Eventos
@@ -439,7 +467,7 @@ class NearbySession(
         val first = !established
         established = true
         deadline?.cancel()
-        s = s.copy(link = Link.CONNECTED)
+        s = s.copy(link = Link.CONNECTED, reconnectWindowMs = null)
         sendRaw(Wire.Hello(s.myName, token, received), seq = 0)
         startHeartbeat()
         if (first) {
@@ -485,12 +513,23 @@ class NearbySession(
             s = s.copy(link = Link.OFFLINE)
             return
         }
-        s = s.copy(link = Link.RECONNECTING)
+        startReconnect(timing.reconnectWindowMs)
+    }
+
+    /** Pausa la partida y espera al otro durante [windowMs]: anuncia (anfitrión) o busca (invitado). */
+    private fun startReconnect(windowMs: Long) {
         pendingId = null
+        if (windowMs <= 0) {
+            end(EndReason.CONNECTION_LOST)
+            return
+        }
+        val window = windowMs.takeIf { it != timing.reconnectWindowMs }
+        s = s.copy(link = Link.RECONNECTING, reconnectWindowMs = window)
         if (s.role == Role.HOST) transport.startAdvertising(myInfo) else transport.startDiscovery()
         deadline = scope.launch {
-            delay(timing.reconnectWindowMs)
+            delay(windowMs)
             if (s.link == Link.RECONNECTING) end(EndReason.CONNECTION_LOST)
+            flush()
         }
     }
 
@@ -647,6 +686,7 @@ class NearbySession(
         scope.launch {
             delay(timing.farewellMs)
             shutdown()
+            flush()
         }
     }
 
@@ -661,7 +701,95 @@ class NearbySession(
     private fun sendRaw(message: Wire, seq: Long) {
         val id = peerId ?: return
         if (s.link != Link.CONNECTED) return
-        transport.send(id, WireCodec.encode(Envelope(protocolVersion, seq, received, message)))
+        transmit += id to WireCodec.encode(Envelope(protocolVersion, seq, received, message))
+    }
+
+    /**
+     * Fin de cada paso (evento del transporte, acción de la persona o temporizador): primero se
+     * guarda el estado ([onCheckpoint]) y recién después sale lo que el paso quiso enviar. Guardar
+     * al enviar no alcanzaría: varios pasos envían antes de cambiar la etapa.
+     */
+    private fun flush() {
+        onCheckpoint?.let { sink ->
+            val key = listOf(s, fleet, rivalFleet, sentSeq, received, outbox.toList(), established, leaving, closed)
+            if (key != checkpointKey) {
+                checkpointKey = key
+                sink(snapshot())
+            }
+        }
+        if (transmit.isEmpty()) return
+        val batch = transmit.toList()
+        transmit.clear()
+        for ((id, text) in batch) transport.send(id, text)
+    }
+
+    /** Lo necesario para retomar la partida en otro proceso; null si no hay nada que retomar. */
+    fun snapshot(): SessionSnapshot? {
+        if (!established || leaving || closed) return null
+        val role = s.role ?: return null
+        val saved = when (val stage = s.stage) {
+            Stage.AwaitingRules -> SavedStage.AwaitingRules
+            Stage.Rules -> SavedStage.Rules
+            is Stage.Placing -> SavedStage.Placing(stage.layout)
+            Stage.Ready -> SavedStage.Ready
+            is Stage.Battle -> SavedStage.Battle(EngineJson.encodeState(stage.state), stage.pending, stage.lastReport, stage.incoming)
+            is Stage.Over -> if (stage.rivalLeft) return null else SavedStage.Over(
+                EngineJson.encodeState(stage.state), stage.lastReport, stage.incoming, stage.rematchRequested, stage.rivalWantsRematch,
+            )
+            else -> return null
+        }
+        return SessionSnapshot(
+            role = role,
+            myName = s.myName,
+            rivalName = s.rivalName,
+            config = s.config,
+            game = s.game,
+            rivalReady = s.rivalReady,
+            token = token,
+            fleet = fleet?.ships,
+            rivalFleet = rivalFleet?.ships,
+            sentSeq = sentSeq,
+            received = received,
+            outbox = outbox.map { (seq, body) -> Outgoing(seq, body) },
+            stage = saved,
+        )
+    }
+
+    /** Vuelve a la partida de [snapshot] y espera al otro durante [remainingMs] (ver [resume]). */
+    private fun restore(snapshot: SessionSnapshot, remainingMs: Long) {
+        val config = snapshot.config
+        token = snapshot.token
+        fleet = config?.let { c -> snapshot.fleet?.let { Fleet.create(c, it).getOrNull() } }
+        rivalFleet = config?.let { c -> snapshot.rivalFleet?.let { Fleet.create(c, it).getOrNull() } }
+        sentSeq = snapshot.sentSeq
+        received = snapshot.received
+        outbox.clear()
+        for (o in snapshot.outbox) outbox.addLast(o.seq to o.body)
+        established = true
+        s = s.copy(role = snapshot.role, rivalName = snapshot.rivalName, config = config, game = snapshot.game, rivalReady = snapshot.rivalReady)
+        val stage = when (val saved = snapshot.stage) {
+            SavedStage.AwaitingRules -> Stage.AwaitingRules
+            SavedStage.Rules -> Stage.Rules
+            is SavedStage.Placing -> Stage.Placing(saved.layout)
+            SavedStage.Ready -> Stage.Ready
+            is SavedStage.Battle -> Stage.Battle(
+                config?.let { SnapshotCodec.restoreState(saved.state, it) } ?: return end(EndReason.CONNECTION_LOST),
+                saved.pending, saved.lastReport, saved.incoming,
+            )
+            is SavedStage.Over -> {
+                val state = config?.let { SnapshotCodec.restoreState(saved.state, it) } ?: return end(EndReason.CONNECTION_LOST)
+                Stage.Over(
+                    state, saved.lastReport, saved.incoming,
+                    rivalBoard = rivalFleet?.let { reveal(state, it) },
+                    rematchRequested = saved.rematchRequested,
+                    rivalWantsRematch = saved.rivalWantsRematch,
+                )
+            }
+        }
+        s = s.copy(stage = stage)
+        // Ya está guardada así: no hace falta volver a escribirla.
+        checkpointKey = listOf(s, fleet, rivalFleet, sentSeq, received, outbox.toList(), established, leaving, closed)
+        startReconnect(remainingMs)
     }
 
     private fun startHeartbeat() {
@@ -670,6 +798,7 @@ class NearbySession(
             while (isActive) {
                 delay(timing.heartbeatMs)
                 sendRaw(Wire.Heartbeat, seq = 0)
+                flush()
             }
         }
         restartWatchdog()
@@ -681,6 +810,7 @@ class NearbySession(
         watchdog = scope.launch {
             delay(timing.silenceMs)
             if (s.link == Link.CONNECTED) onLinkDown()
+            flush()
         }
     }
 
@@ -718,6 +848,7 @@ class NearbySession(
             scope.launch {
                 delay(timing.farewellMs)
                 shutdown()
+                flush()
             }
         } else shutdown()
     }
@@ -736,4 +867,24 @@ class NearbySession(
     }
 
     private fun newToken(): String = (1..8).map { "0123456789abcdefghijklmnopqrstuvwxyz"[random.nextInt(36)] }.joinToString("")
+
+    companion object {
+        /**
+         * Retoma en este proceso la partida de [snapshot] (guardada por otro que murió): queda en
+         * reconexión, anunciando o buscando al otro en el mismo transporte de siempre, durante
+         * [remainingMs]; al reconectar se reenvía lo que el otro no confirmó.
+         */
+        fun resume(
+            transport: Transport,
+            scope: CoroutineScope,
+            snapshot: SessionSnapshot,
+            remainingMs: Long,
+            random: Random = Random.Default,
+            timing: Timing = Timing(),
+            protocolVersion: Int = PROTOCOL_VERSION,
+        ): NearbySession = NearbySession(transport, scope, snapshot.myName, random, timing, protocolVersion).also {
+            it.restore(snapshot, remainingMs)
+            it.flush()
+        }
+    }
 }
