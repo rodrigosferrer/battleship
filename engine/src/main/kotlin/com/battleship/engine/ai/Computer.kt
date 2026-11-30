@@ -18,7 +18,8 @@ enum class Difficulty {
     fun strategy(config: GameConfig): StrategySpec = when (this) {
         EASY -> StrategySpec(Search.RANDOM)
         NORMAL -> StrategySpec(Search.RANDOM, Chase.ADJACENT)
-        HARD -> StrategySpec(Search.PARITY, Chase.ADJACENT)
+        // Barrido de la persona: le saca más ventaja a Normal que el damero (sobre todo con repetir + salvas).
+        HARD -> StrategySpec(Search.SWEEP, Chase.ADJACENT)
         EXTREME -> extreme(config)
     }.normalizedFor(config)
 
