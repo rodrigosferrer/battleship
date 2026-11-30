@@ -85,7 +85,7 @@ Desde el menú, «Jugar en línea» pide iniciar sesión con Google si no hay se
 - **Crear sala:** elegís las variantes y la app muestra el código de 6 letras en grande, con «Compartir código» para mandarlo por el menú de compartir de Android. Mientras esperás a tu amigo podés cancelar, y la sala se borra.
 - **Unirme con un código:** escribís el código (no importan las mayúsculas ni los espacios). «No existe» y «sala llena» se muestran en la misma pantalla. Al entrar ves las reglas del anfitrión antes de ubicar tu flota.
 
-La partida es la misma que en dos dispositivos: las mismas pantallas de ubicar la flota, de batalla y de fin, con revancha y abandono (quien abandona pierde y el otro lo ve). Si uno pierde la conexión o pasa la app a segundo plano, los dos ven la partida en pausa y esperan hasta 5 minutos. Si vuelve, sigue donde quedó, sin tiros perdidos ni repetidos. Si no vuelve, la partida termina sin ganador. Las capturas están en `docs/capturas/en-linea/`.
+La partida es la misma que en dos dispositivos: las mismas pantallas de ubicar la flota, de batalla y de fin, con revancha y abandono (quien abandona pierde y el otro lo ve). Si uno pierde la conexión o pasa la app a segundo plano, los dos ven la partida en pausa y esperan hasta 5 minutos. Si vuelve, sigue donde quedó, sin tiros perdidos ni repetidos. Si no vuelve, la partida termina sin ganador. Si el otro sale de la partida mientras no hay conexión, también termina sin ganador, y el aviso lo dice. Las capturas están en `docs/capturas/en-linea/`.
 
 ### Configurar el proyecto real
 
