@@ -4,12 +4,14 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.battleship.engine.GameConfig
 import com.battleship.nearby.EndpointInfo
 import com.battleship.nearby.TransportEvent
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -98,6 +100,34 @@ class RoomTransportTest {
     }
 
     @Test
+    fun afterASilenceCutNobodyGreetsUntilTheOtherGreetsAgain(): Unit = runBlocking {
+        val (toGuest, toHost) = connect()
+        // La sesión del anfitrión cortó por silencio, pero los dos siguen presentes en la sala:
+        // no se vuelve a saludar sola (el otro no contestaría y la espera se reiniciaría).
+        host.disconnect(toGuest)
+        delay(3_000)
+        val meanwhile = generateSequence { hostProbe.events.tryReceive().getOrNull() }.toList()
+        assertTrue("$meanwhile", meanwhile.none { it is TransportEvent.ConnectionInitiated })
+        // El invitado también cortó y vuelve a buscar: su `hello` nuevo es la señal de vida.
+        guest.disconnect(toHost)
+        guest.startDiscovery()
+        hostProbe.await<TransportEvent.ConnectionInitiated>()
+        // Y el anfitrión que vuelve a anunciar es la señal para el invitado.
+        host.startAdvertising(EndpointInfo("Ana", "ficha-a"))
+        guestProbe.await<TransportEvent.EndpointFound>()
+    }
+
+    @Test
+    fun whenTheOtherGreetsAgainWhileConnectedTheLinkIsRedone(): Unit = runBlocking {
+        val (_, toHost) = connect()
+        // El invitado cortó por silencio y vuelve a buscar; el anfitrión todavía se creía conectado.
+        guest.disconnect(toHost)
+        guest.startDiscovery()
+        hostProbe.await<TransportEvent.Disconnected>()
+        hostProbe.await<TransportEvent.ConnectionInitiated>()
+    }
+
+    @Test
     fun stoppingDeletesTheRoomAndTheOtherSideSeesIt(): Unit = runBlocking {
         connect()
         val code = host.room.code
@@ -107,5 +137,32 @@ class RoomTransportTest {
         FirebaseEmulator.awaitGone("rooms/$code")
         FirebaseEmulator.awaitGone("codes/$code")
         assertFalse(guest.peerOnline.value)
+        // Estaban conectados: el otro salió sin esperar ningún plazo.
+        assertTrue("${guest.downWhenClosedMs}", guest.downWhenClosedMs < 1_000)
+    }
+
+    @Test
+    fun theRoomRemembersHowLongTheLinkWasDownWhenItClosed(): Unit = runBlocking {
+        val (_, toHost) = connect()
+        // El invitado ya había cortado (por silencio) cuando el anfitrión borra la sala.
+        guest.disconnect(toHost)
+        delay(1_500)
+        host.stopAll()
+        withTimeout(10_000) { guest.roomClosed.first { it } }
+        assertTrue("${guest.downWhenClosedMs}", guest.downWhenClosedMs >= 1_500)
+    }
+
+    @Test
+    fun theProbeTellsWhetherThisDeviceReachesTheServer(): Unit = runBlocking {
+        connect()
+        assertTrue(host.probeServer())
+        assertTrue(host.reachable.value)
+        // Sin red la escritura queda sin confirmar: es este dispositivo el que no llega.
+        FirebaseEmulator.database(ana).goOffline()
+        assertFalse(host.probeServer(timeoutMs = 2_000))
+        assertFalse(host.reachable.value)
+        FirebaseEmulator.database(ana).goOnline()
+        withTimeout(15_000) { while (!host.probeServer()) delay(500) }
+        assertTrue(host.reachable.value)
     }
 }

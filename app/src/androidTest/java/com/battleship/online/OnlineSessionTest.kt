@@ -13,6 +13,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -108,5 +109,93 @@ class OnlineSessionTest {
         FirebaseEmulator.awaitGone("rooms/${hostRoom.code}")
         FirebaseEmulator.awaitGone("codes/${hostRoom.code}")
         withContext(Dispatchers.Main) { host.leave() }
+    }
+
+    /** Quien tiene el turno dispara a celdas libres; devuelve quién disparó. */
+    private suspend fun fireOnce(host: NearbySession, guest: NearbySession, random: Random): NearbySession =
+        withContext(Dispatchers.Main) {
+            val shooter = listOf(host, guest).firstOrNull { session ->
+                val battle = session.state.value.stage as? Stage.Battle
+                battle != null && battle.pending == null && battle.state.currentPlayer == session.state.value.me
+            } ?: error("nadie puede disparar: ${host.state.value} / ${guest.state.value}")
+            shooter.also { session ->
+                val battle = session.state.value.stage as Stage.Battle
+                val board = battle.state.targetBoard(session.state.value.me!!)
+                val open = Coordinate.all.filter { board[it] == CellState.Water }
+                session.fire(open.shuffled(random).take(battle.state.shotsAllowed))
+            }
+        }
+
+    private suspend fun NearbySession.awaitHistory(size: Int, timeoutMs: Long = 30_000) =
+        await(timeoutMs) { stage -> stage is Stage.Battle && stage.pending == null && stage.state.history.size >= size }
+
+    private suspend fun NearbySession.awaitLink(link: Link, timeoutMs: Long = 30_000) =
+        withTimeout(timeoutMs) { state.first { it.link == link } }
+
+    @Test
+    fun aDeviceThatLosesTheServerMidBattleComesBackWithoutLostOrRepeatedShots(): Unit = runBlocking {
+        FirebaseEmulator.clear()
+        val ana = FirebaseEmulator.app("ana")
+        val beto = FirebaseEmulator.app("beto")
+        FirebaseEmulator.signIn(ana, "ana", "Ana")
+        FirebaseEmulator.signIn(beto, "beto", "Beto")
+        val config = GameConfig(salvo = true)
+        val hostRoom = RoomService(FirebaseEmulator.database(ana), FirebaseEmulator.auth(ana)).create(config)
+        val guestRoom = (RoomService(FirebaseEmulator.database(beto), FirebaseEmulator.auth(beto)).join(hostRoom.code) as JoinResult.Joined).room
+        val random = Random(11)
+        val (host, guest) = withContext(Dispatchers.Main) {
+            // Como en la app: onlineSession, con la espera de reconexión de 5 minutos.
+            onlineSession(RoomTransport(FirebaseEmulator.database(ana), hostRoom), hostRoom, scope, "Ana", Random(3)).first to
+                onlineSession(RoomTransport(FirebaseEmulator.database(beto), guestRoom), guestRoom, scope, "Beto", Random(4)).first
+        }
+        guest.await { it == Stage.Rules }
+        withContext(Dispatchers.Main) { guest.startPlacing() }
+        for (session in listOf(host, guest)) {
+            session.await { it is Stage.Placing }
+            withContext(Dispatchers.Main) { session.ready(FleetLayout.random(config, random).toFleet().getOrNull()!!) }
+        }
+        host.await { it is Stage.Battle }
+        guest.await { it is Stage.Battle }
+        for (shot in 1..2) {
+            fireOnce(host, guest, random)
+            host.awaitHistory(shot)
+            guest.awaitHistory(shot)
+        }
+
+        // Dispara y pierde el servidor enseguida, con la salva todavía en el aire.
+        val shooter = fireOnce(host, guest, random)
+        val defender = if (shooter === host) guest else host
+        val shooterDb = FirebaseEmulator.database(if (shooter === host) ana else beto)
+        withContext(Dispatchers.Main) { shooterDb.goOffline() }
+        try {
+        // Más que el vigilante de silencio: los dos quedan esperando la reconexión.
+        shooter.awaitLink(Link.RECONNECTING)
+        defender.awaitLink(Link.RECONNECTING)
+        delay(20_000)
+        for (session in listOf(host, guest)) {
+            assertEquals(Link.RECONNECTING, session.state.value.link)
+            assertTrue(session.state.value.stage is Stage.Battle)
+        }
+        } finally {
+            withContext(Dispatchers.Main) { shooterDb.goOnline() }
+        }
+        host.awaitLink(Link.CONNECTED, 60_000)
+        guest.awaitLink(Link.CONNECTED, 60_000)
+        shooter.awaitHistory(3)
+        defender.awaitHistory(3)
+
+        // Sigue la partida con los mismos tiros en los dos lados, sin repetidos.
+        for (shot in 4..5) {
+            fireOnce(host, guest, random)
+            host.awaitHistory(shot)
+            guest.awaitHistory(shot)
+        }
+        val hostHistory = (host.state.value.stage as Stage.Battle).state.history
+        val guestHistory = (guest.state.value.stage as Stage.Battle).state.history
+        assertEquals(hostHistory, guestHistory)
+        assertEquals(5, hostHistory.size)
+        val shots = hostHistory.flatMap { turn -> turn.shots.map { turn.shooter to it.target } }
+        assertEquals(shots.size, shots.toSet().size)
+        withContext(Dispatchers.Main) { host.leave(); guest.leave() }
     }
 }

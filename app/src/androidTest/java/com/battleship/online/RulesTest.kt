@@ -97,6 +97,15 @@ class RulesTest {
     }
 
     @Test
+    fun playersWriteTheirOwnHelloButNothingElse(): Unit = runBlocking {
+        val mine = room(beto).child("players/$betoUid")
+        assertNull(mine.trySet(mapOf("name" to "Beto", "token" to "x", "hello" to "abc123")))
+        assertDenied(mine.trySet(mapOf("name" to "Beto", "token" to "x", "hello" to "h".repeat(65))))
+        assertDenied(mine.trySet(mapOf("name" to "Beto", "token" to "x", "otro" to "y")))
+        assertDenied(room(ana).child("players/$betoUid/hello").trySet("falso"))
+    }
+
+    @Test
     fun signedOutUserIsRejected(): Unit = runBlocking {
         assertNull(FirebaseEmulator.auth(nadie).currentUser)
         assertDenied(db(nadie).getReference("codes/$code").tryRead())

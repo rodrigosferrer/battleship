@@ -78,6 +78,7 @@ import com.battleship.nearby.NearbyState
 import com.battleship.nearby.Radio
 import com.battleship.nearby.RadioState
 import com.battleship.nearby.Stage
+import com.battleship.nearby.Timing
 import com.battleship.nearby.TransportEvent
 import androidx.core.content.ContextCompat
 import com.battleship.theme.BattleOutcome
@@ -88,15 +89,13 @@ import com.battleship.ui.game.GameOverScreen
 import com.battleship.ui.game.PlacementScreen
 import com.battleship.ui.game.PlayerSummary
 import com.battleship.ui.game.Variant
+import com.battleship.ui.remote.Notice
+import com.battleship.ui.remote.OnLifecycle
+import com.battleship.ui.remote.RemoteGame
+import com.battleship.ui.remote.RemoteMode
+import com.battleship.ui.remote.RulesCard
+import com.battleship.ui.remote.Waiting
 import kotlinx.coroutines.delay
-
-/**
- * Tiempo para ver el último tiro antes de la pantalla final: la espera previa al efecto (280 ms)
- * más el efecto de tiro más largo de los temas (hundido en Naval, 1,8 s), para que no se corte.
- */
-private const val FINISH_DELAY_MS = 2600L
-private const val DRAW_NOTICE_MS = 3500L
-private const val RECONNECT_WINDOW_S = 60
 
 /**
  * Modo dos dispositivos: comprueba Play Services y permisos, arma la sala y juega la partida. Cada
@@ -166,9 +165,6 @@ fun NearbyGame(playerName: String, onExit: () -> Unit) {
 
 @Composable
 private fun NearbyContent(session: NearbySession, state: NearbyState, onRestart: () -> Unit, onExit: () -> Unit) {
-    var abandoning by rememberSaveable { mutableStateOf(false) }
-    val rival = state.rivalName.orEmpty()
-    val stage = state.stage
     // Con Bluetooth, Wi‑Fi o (hasta Android 12) la ubicación apagados, la sala no anuncia ni busca
     // y muestra qué encender; sigue sola cuando vuelven a estar encendidos.
     val radios = rememberRadioState()
@@ -177,23 +173,7 @@ private fun NearbyContent(session: NearbySession, state: NearbyState, onRestart:
     LaunchedEffect(missingRadios) {
         if (missingRadios.isNotEmpty()) NearbyLog.w("Radios apagadas: ${missingRadios.joinToString()}")
     }
-    val inGame = when (stage) {
-        Stage.AwaitingRules, Stage.Rules, is Stage.Placing, Stage.Ready, is Stage.Battle -> true
-        else -> false
-    }
-
-    // Un diálogo de abandono que quedó abierto no reaparece en la partida siguiente.
-    LaunchedEffect(inGame) { if (!inGame) abandoning = false }
-
-    BackHandler {
-        when (stage) {
-            Stage.Idle, is Stage.Over, Stage.RivalAbandoned, is Stage.Ended -> onExit()
-            Stage.Hosting, is Stage.Browsing, is Stage.Requesting, is Stage.Verifying -> onRestart()
-            else -> abandoning = true
-        }
-    }
-
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    RemoteGame(session, state, NearbyMode, onLobbyBack = onRestart, onExit = onExit) { stage ->
         when (stage) {
             Stage.Idle -> Lobby(session, onExit)
             Stage.Hosting, is Stage.Browsing -> if (missingRadios.isNotEmpty()) {
@@ -201,54 +181,21 @@ private fun NearbyContent(session: NearbySession, state: NearbyState, onRestart:
             } else if (stage is Stage.Browsing) {
                 Browsing(stage, state.lobbyHint, session::join, onRestart)
             } else Hosting(state, onRestart)
-            is Stage.Requesting -> Waiting(stringResource(R.string.nearby_requesting, stage.hostName), onRestart)
+            is Stage.Requesting -> Waiting(R.string.play_nearby, stringResource(R.string.nearby_requesting, stage.hostName), onRestart)
             is Stage.Verifying -> Verifying(stage, session, onRestart)
-            Stage.AwaitingRules -> Waiting(stringResource(R.string.nearby_awaiting_rules, rival)) { abandoning = true }
-            Stage.Rules -> RulesPreview(rival, state.config ?: GameConfig.CLASSIC, session::startPlacing) { abandoning = true }
-            is Stage.Placing -> key(state.game) {
-                PlacementScreen(
-                    playerName = state.myName,
-                    layout = stage.layout,
-                    onLayoutChange = session::updateLayout,
-                    onReady = session::ready,
-                    onAbandon = { abandoning = true },
-                )
-            }
-            Stage.Ready -> Waiting(stringResource(R.string.nearby_waiting_rival, rival)) { abandoning = true }
-            is Stage.Battle -> key(state.game) {
-                NearbyBattle(session, state, stage.state, stage.pending != null, stage.lastReport, stage.incoming) {
-                    abandoning = true
-                }
-            }
-            is Stage.Over -> key(state.game) { NearbyOver(session, state, stage, onExit) }
-            Stage.RivalAbandoned -> Notice(
-                R.string.nearby_won_abandon_title,
-                stringResource(R.string.nearby_won_abandon_text, rival),
-                onExit,
-            )
-            is Stage.Ended -> when (stage.reason) {
-                EndReason.CONNECTION_LOST -> Notice(R.string.nearby_lost_title, stringResource(R.string.nearby_lost_text), onExit)
-                EndReason.VERSION_MISMATCH -> Notice(R.string.nearby_version_title, stringResource(R.string.nearby_version_text), onExit)
-                EndReason.TRANSPORT_FAILED -> Notice(R.string.nearby_failed_title, failureText(stage.failure), onExit)
-                EndReason.RIVAL_LEFT -> Notice(R.string.nearby_rival_left_title, stringResource(R.string.nearby_rival_left_text, rival), onExit)
-            }
+            else -> Unit
         }
-        if (state.link == Link.RECONNECTING) Reconnecting()
-    }
-
-    if (abandoning && inGame) {
-        ConfirmDialog(
-            title = stringResource(R.string.abandon_title),
-            text = stringResource(R.string.nearby_abandon_text, rival),
-            confirm = stringResource(R.string.abandon),
-            onConfirm = {
-                abandoning = false
-                onExit()
-            },
-            onDismiss = { abandoning = false },
-        )
     }
 }
+
+private val NearbyMode = RemoteMode(
+    title = R.string.play_nearby,
+    reconnectWindowMs = Timing().reconnectWindowMs,
+    lostText = R.string.nearby_lost_text,
+    reconnectTitle = { stringResource(R.string.nearby_reconnecting) },
+    reconnectLeft = { stringResource(R.string.nearby_reconnecting_left, it) },
+    failureText = { failureText(it) },
+)
 
 // -------------------------------------------------------------------- Permisos y avisos
 
@@ -276,70 +223,6 @@ private fun PermissionScreen(denied: Boolean, onRequest: () -> Unit, onSettings:
         } else {
             Button(onClick = onRequest, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
                 Text(stringResource(R.string.nearby_permissions_continue))
-            }
-        }
-    }
-}
-
-/** Pantalla final con un mensaje y la vuelta al menú. */
-@Composable
-private fun Notice(@StringRes title: Int, text: String, onMenu: () -> Unit) {
-    Screen(title, onMenu) {
-        Text(text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-        Button(onClick = onMenu, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
-            Text(stringResource(R.string.back_to_menu))
-        }
-    }
-}
-
-@Composable
-private fun Waiting(text: String, onCancel: () -> Unit) {
-    Screen(R.string.play_nearby, onCancel) {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            CircularProgressIndicator()
-            Text(text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-        }
-        OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-            Text(stringResource(R.string.cancel))
-        }
-    }
-}
-
-/** Cubre la pantalla mientras se intenta reconectar: la partida queda en pausa. */
-@Composable
-private fun Reconnecting() {
-    val since = remember { SystemClock.elapsedRealtime() }
-    var left by remember { mutableIntStateOf(RECONNECT_WINDOW_S) }
-    LaunchedEffect(Unit) {
-        while (left > 0) {
-            delay(1000)
-            left = (RECONNECT_WINDOW_S - (SystemClock.elapsedRealtime() - since) / 1000).toInt().coerceAtLeast(0)
-        }
-    }
-    Box(
-        Modifier.fillMaxSize()
-            .background(MaterialTheme.colorScheme.scrim.copy(alpha = .6f))
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
-        contentAlignment = Alignment.Center,
-    ) {
-        Card(Modifier.padding(24.dp).widthIn(max = 420.dp)) {
-            Column(
-                Modifier.padding(20.dp).semantics { liveRegion = LiveRegionMode.Polite },
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                CircularProgressIndicator()
-                Text(
-                    stringResource(R.string.nearby_reconnecting),
-                    style = MaterialTheme.typography.titleLarge,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.semantics { heading() },
-                )
-                Text(
-                    stringResource(R.string.nearby_reconnecting_left, left),
-                    style = MaterialTheme.typography.bodyMedium,
-                    textAlign = TextAlign.Center,
-                )
             }
         }
     }
@@ -537,161 +420,5 @@ private fun Verifying(stage: Stage.Verifying, session: NearbySession, onCancel: 
         OutlinedButton(onClick = session::rejectConnection, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
             Text(stringResource(R.string.reject))
         }
-    }
-}
-
-// -------------------------------------------------------------------- Reglas
-
-@Composable
-private fun RulesCard(config: GameConfig) {
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(stringResource(R.string.nearby_rules), style = MaterialTheme.typography.titleMedium)
-            RuleRow(R.string.variant_repeat, config.repeatTurnOnHit)
-            RuleRow(R.string.variant_touch, config.shipsCanTouch)
-            RuleRow(R.string.variant_salvo, config.salvo)
-        }
-    }
-}
-
-@Composable
-private fun RuleRow(@StringRes name: Int, on: Boolean) {
-    Row(Modifier.fillMaxWidth()) {
-        Text(stringResource(name), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-        Text(
-            stringResource(if (on) R.string.nearby_rule_on else R.string.nearby_rule_off),
-            style = MaterialTheme.typography.bodyLarge,
-            color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-        )
-    }
-}
-
-@Composable
-private fun RulesPreview(hostName: String, config: GameConfig, onPlace: () -> Unit, onAbandon: () -> Unit) {
-    Screen(R.string.nearby_rules, onAbandon) {
-        Text(stringResource(R.string.nearby_rules_hint, hostName), style = MaterialTheme.typography.bodyLarge)
-        RulesCard(config)
-        Button(onClick = onPlace, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
-            Text(stringResource(R.string.nearby_place_fleet))
-        }
-    }
-}
-
-// -------------------------------------------------------------------- Partida
-
-@Composable
-private fun NearbyBattle(
-    session: NearbySession,
-    state: NearbyState,
-    game: GameState,
-    pending: Boolean,
-    lastReport: SalvoReport?,
-    incoming: SalvoReport?,
-    finished: Boolean = false,
-    onAbandon: () -> Unit,
-) {
-    val me = state.me ?: return
-    val rival = state.rivalName.orEmpty()
-    val latest = game.history.lastOrNull()
-    val mineLast = latest?.shooter == me
-    val myTurn = !finished && game.currentPlayer == me
-    val connected = state.link == Link.CONNECTED
-
-    // Sorteo: los dos ven quién empieza.
-    var drawSeen by rememberSaveable { mutableStateOf(false) }
-    if (!drawSeen && game.history.isEmpty()) {
-        LaunchedEffect(Unit) {
-            delay(DRAW_NOTICE_MS)
-            drawSeen = true
-        }
-        AlertDialog(
-            onDismissRequest = { drawSeen = true },
-            title = { Text(stringResource(R.string.nearby_draw_title)) },
-            text = {
-                Text(
-                    if (game.firstPlayer == me) stringResource(R.string.nearby_draw_you)
-                    else stringResource(R.string.nearby_draw_rival, rival),
-                    style = MaterialTheme.typography.titleLarge,
-                )
-            },
-            confirmButton = { TextButton(onClick = { drawSeen = true }) { Text(stringResource(R.string.accept)) } },
-        )
-    }
-
-    BattleScreen(
-        playerName = state.myName,
-        opponentName = rival,
-        target = game.targetBoard(me),
-        own = game.ownBoard(me).getOrNull() ?: return,
-        canFire = myTurn && !pending && connected,
-        salvo = game.config.salvo,
-        shotsAllowed = game.shotsAllowed,
-        rivalAfloat = game.shipsAfloat(me.opponent),
-        lastReport = lastReport.takeIf { mineLast },
-        reportKey = game.history.size,
-        keepsTurn = mineLast && myTurn,
-        onFire = session::fire,
-        onPass = null,
-        onAbandon = onAbandon,
-        title = when {
-            finished -> null
-            myTurn -> stringResource(R.string.nearby_your_turn)
-            else -> stringResource(R.string.turn_of, rival)
-        },
-        incoming = incoming.takeIf { latest != null && !mineLast },
-        incomingKey = game.history.size,
-        status = when {
-            pending -> stringResource(R.string.nearby_waiting_result)
-            !myTurn && !finished -> stringResource(R.string.nearby_rival_aiming, rival)
-            else -> null
-        },
-    )
-}
-
-@Composable
-private fun NearbyOver(session: NearbySession, state: NearbyState, over: Stage.Over, onMenu: () -> Unit) {
-    val me = state.me ?: return
-    val rival = state.rivalName.orEmpty()
-    // Unos segundos con el último tiro a la vista antes de la pantalla final.
-    var showSummary by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        delay(FINISH_DELAY_MS)
-        showSummary = true
-    }
-    if (!showSummary) {
-        NearbyBattle(session, state, over.state, false, over.lastReport, over.incoming, finished = true) {}
-        return
-    }
-    val winner = over.state.winner ?: Player.ONE
-    val stats = over.state.stats()
-    val own = over.state.ownBoard(me).getOrNull() ?: return
-    GameOverScreen(
-        winnerName = state.name(winner),
-        players = listOf(
-            PlayerSummary(state.myName, stats.of(me), own),
-            PlayerSummary(rival, stats.of(me.opponent), over.rivalBoard ?: over.state.targetBoard(me)),
-        ),
-        onRematch = session::requestRematch,
-        onMenu = onMenu,
-        outcome = if (winner == me) BattleOutcome.Victory else BattleOutcome.Defeat,
-        rematchEnabled = !over.rematchRequested && !over.rivalLeft && over.rivalBoard != null,
-        rematchLabel = if (over.rematchRequested && !over.rivalLeft) stringResource(R.string.nearby_rematch_waiting, rival) else null,
-        notice = when {
-            over.rivalLeft -> stringResource(R.string.nearby_rival_left_over, rival)
-            over.rivalBoard == null -> stringResource(R.string.nearby_waiting_fleet, rival)
-            over.rivalWantsRematch -> stringResource(R.string.nearby_rematch_asked, rival)
-            else -> null
-        },
-    )
-}
-
-@Composable
-private fun OnLifecycle(onEvent: (Lifecycle.Event) -> Unit) {
-    val owner = LocalLifecycleOwner.current
-    val current by rememberUpdatedState(onEvent)
-    DisposableEffect(owner) {
-        val observer = LifecycleEventObserver { _, event -> current(event) }
-        owner.lifecycle.addObserver(observer)
-        onDispose { owner.lifecycle.removeObserver(observer) }
     }
 }

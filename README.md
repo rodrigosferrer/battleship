@@ -1,6 +1,6 @@
 # Batalla Naval
 
-Base del juego para Android, en español, en vertical u horizontal (gira con el dispositivo). Incluye ajustes, tres temas provisorios y una galería para probarlos. Se juega en un solo dispositivo por turnos, contra la computadora o en dos dispositivos cercanos con Nearby Connections. La base del modo en línea usa Firebase.
+Base del juego para Android, en español, en vertical u horizontal (gira con el dispositivo). Incluye ajustes, tres temas provisorios y una galería para probarlos. Se juega en un solo dispositivo por turnos, contra la computadora en dos dispositivos cercanos con Nearby Connections o en línea con un amigo, por Firebase.
 
 ## Compilar y correr los tests
 
@@ -80,7 +80,12 @@ Los tests de `app/src/test/java/com/battleship/nearby/` juegan partidas completa
 
 El modo en línea usa Firebase Authentication (inicio de sesión con Google) y Realtime Database. Alcanza el plan gratuito Spark: no hay Cloud Functions. Sin configurar Firebase, la app compila y funciona igual. En ese caso, «Jugar en línea» muestra que el modo no está configurado.
 
-Por ahora el modo en línea solo permite iniciar y cerrar sesión. El servicio de salas y el transporte de mensajes ya están listos, pero la pantalla de partida en línea todavía no.
+Desde el menú, «Jugar en línea» pide iniciar sesión con Google si no hay sesión, y avisa si no hay internet. Después:
+
+- **Crear sala:** elegís las variantes y la app muestra el código de 6 letras en grande, con «Compartir código» para mandarlo por el menú de compartir de Android. Mientras esperás a tu amigo podés cancelar, y la sala se borra.
+- **Unirme con un código:** escribís el código (no importan las mayúsculas ni los espacios). «No existe» y «sala llena» se muestran en la misma pantalla. Al entrar ves las reglas del anfitrión antes de ubicar tu flota.
+
+La partida es la misma que en dos dispositivos: las mismas pantallas de ubicar la flota, de batalla y de fin, con revancha y abandono (quien abandona pierde y el otro lo ve). Si uno pierde la conexión o pasa la app a segundo plano, los dos ven la partida en pausa y esperan hasta 5 minutos. Si vuelve, sigue donde quedó, sin tiros perdidos ni repetidos. Si no vuelve, la partida termina sin ganador. Las capturas están en `docs/capturas/en-linea/`.
 
 ### Configurar el proyecto real
 
@@ -110,6 +115,8 @@ Cada sala tiene un código de 6 letras, sin caracteres que se confundan (por eje
 
 Los mensajes de la partida usan el mismo protocolo que Nearby (`Wire`, `Envelope` y el enlace confiable). `RoomTransport` implementa el `Transport` de Nearby sobre la sala, y la presencia se basa en `.info/connected` y `onDisconnect`.
 
+Además de la presencia, cada jugador escribe un `hello` nuevo en `players/{uid}` cada vez que empieza a saludar. Si la sesión corta por silencio sin que el servidor note la caída, el transporte no vuelve a saludar hasta ver que cambia la presencia o el `hello` del otro. Así la espera de reconexión no se reinicia con saludos que nadie contesta.
+
 ### Emulador local
 
 Necesitás firebase-tools y Java 21. El proyecto de demostración `demo-battleship` no requiere una cuenta.
@@ -135,7 +142,10 @@ Los tests instrumentados de `app/src/androidTest/java/com/battleship/online/` co
 - mensajes en orden y presencia al desconectarse;
 - borrado de la sala;
 - las reglas: un tercer usuario y un usuario sin sesión quedan afuera;
-- dos sesiones de juego que se tiran unos tiros por la sala.
+- dos sesiones de juego que se tiran unos tiros por la sala, y una que pierde el servidor en plena batalla y vuelve sin tiros perdidos ni repetidos;
+- el saludo después de un corte por silencio (`hello`).
+
+Los tests JVM de `app/src/test/java/com/battleship/online/` juegan partidas en línea completas (`onlineSession`, con la espera de 5 minutos) sobre el transporte falso de Nearby: con y sin salvas, revancha, abandono, un corte de un minuto y uno de más de 5 minutos.
 
 Con un emulador de Android o un dispositivo conectado, corré:
 
@@ -149,7 +159,7 @@ El script hace los `adb reverse`, levanta los emuladores de Firebase, corre los 
 
 - `:engine` es Kotlin/JVM puro. El código de producción del motor entra en `engine/src/main/kotlin`.
 - `MainActivity.kt` registra las rutas `local_game`, `computer_game`, `nearby_game` y `online`; las partidas de un dispositivo y contra la computadora se juegan en `local_match`.
-- `com.battleship.online` tiene la configuración de Firebase (`OnlineFirebase`), la cuenta (`OnlineAccount`), las salas (`RoomService`) y el transporte (`RoomTransport`, que se conecta a `NearbySession` con `playInRoom`). La pantalla de cuenta está en `ui/online/`.
+- `com.battleship.online` tiene la configuración de Firebase (`OnlineFirebase`), la cuenta (`OnlineAccount`), las salas (`RoomService`) y el transporte (`RoomTransport`, que se conecta a `NearbySession` con `playInRoom`), y la partida abierta (`OnlineGames`). Las pantallas del modo están en `ui/online/`. Las de ubicar la flota, batalla y fin que comparten los modos dos dispositivos y en línea están en `ui/remote/RemoteGame.kt`.
 - Cada tema implementa `BattleshipTheme` desde su paquete en `app/src/main/java/com/battleship/theme/`. En ese mismo paquete puede agregar recursos en `res/` con prefijo `naval_`, `minimal_` o `paper_` para evitar colisiones. Cada paquete tiene su propio `CREDITS.md`.
 - `BattleBoard` usa posiciones de base cero (`row`, `column`) y toma las celdas de un proveedor. Las pantallas pueden usar `LocalBattleshipTheme` para renderizar la flota y los efectos, y `LocalFeedback` para reproducir los eventos según los ajustes del jugador. Arriba y a la izquierda están la proa vertical y la horizontal.
 - El build incluye animaciones de Compose y soporte para fuentes descargadas y empaquetadas. Los sonidos cortos usan `SoundPool` de Android.
