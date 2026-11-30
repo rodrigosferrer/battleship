@@ -36,6 +36,7 @@
             ".validate": "newData.hasChildren(['name', 'token'])",
             "name": { ".validate": "newData.isString() && newData.val().length <= 64" },
             "token": { ".validate": "newData.isString() && newData.val().length <= 64" },
+            "hello": { ".validate": "newData.isString() && newData.val().length <= 64" },
             "$other": { ".validate": false }
           }
         },

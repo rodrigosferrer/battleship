@@ -4,12 +4,14 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.battleship.engine.GameConfig
 import com.battleship.nearby.EndpointInfo
 import com.battleship.nearby.TransportEvent
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -94,6 +96,34 @@ class RoomTransportTest {
         // Vuelve la red: vuelve la presencia y el anfitrión ve otra vez al invitado.
         FirebaseEmulator.database(beto).goOnline()
         withTimeout(15_000) { host.peerOnline.first { it } }
+        hostProbe.await<TransportEvent.ConnectionInitiated>()
+    }
+
+    @Test
+    fun afterASilenceCutNobodyGreetsUntilTheOtherGreetsAgain(): Unit = runBlocking {
+        val (toGuest, toHost) = connect()
+        // La sesión del anfitrión cortó por silencio, pero los dos siguen presentes en la sala:
+        // no se vuelve a saludar sola (el otro no contestaría y la espera se reiniciaría).
+        host.disconnect(toGuest)
+        delay(3_000)
+        val meanwhile = generateSequence { hostProbe.events.tryReceive().getOrNull() }.toList()
+        assertTrue("$meanwhile", meanwhile.none { it is TransportEvent.ConnectionInitiated })
+        // El invitado también cortó y vuelve a buscar: su `hello` nuevo es la señal de vida.
+        guest.disconnect(toHost)
+        guest.startDiscovery()
+        hostProbe.await<TransportEvent.ConnectionInitiated>()
+        // Y el anfitrión que vuelve a anunciar es la señal para el invitado.
+        host.startAdvertising(EndpointInfo("Ana", "ficha-a"))
+        guestProbe.await<TransportEvent.EndpointFound>()
+    }
+
+    @Test
+    fun whenTheOtherGreetsAgainWhileConnectedTheLinkIsRedone(): Unit = runBlocking {
+        val (_, toHost) = connect()
+        // El invitado cortó por silencio y vuelve a buscar; el anfitrión todavía se creía conectado.
+        guest.disconnect(toHost)
+        guest.startDiscovery()
+        hostProbe.await<TransportEvent.Disconnected>()
         hostProbe.await<TransportEvent.ConnectionInitiated>()
     }
 

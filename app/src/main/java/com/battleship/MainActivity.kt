@@ -41,7 +41,7 @@ import com.battleship.ui.game.ComputerSetup
 import com.battleship.ui.game.LocalGame
 import com.battleship.ui.game.LocalSetup
 import com.battleship.ui.nearby.NearbyGame
-import com.battleship.ui.online.OnlineAccountScreen
+import com.battleship.ui.online.OnlineScreen
 import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
@@ -159,7 +159,6 @@ private fun Navigation(settings: Settings, matches: LocalMatchStore, modifier: M
             }, onBack = back, onGallery = { go(Route.Gallery) })
         }
         composable(Route.Gallery) { Gallery(back) }
-        composable(Route.Online) { OnlineAccountScreen(settings.current.playerName, onBack = back) }
         composable(Route.Rules) { Rules(back) }
         composable(Route.LocalGame) {
             LocalSetup(matches, onStarted = {
@@ -173,6 +172,13 @@ private fun Navigation(settings: Settings, matches: LocalMatchStore, modifier: M
         }
         composable(Route.LocalMatch) {
             LocalGame(matches, onExit = {
+                if (!nav.popBackStack(Route.Menu, inclusive = false)) {
+                    nav.navigate(Route.Menu) { popUpTo(0) }
+                }
+            })
+        }
+        composable(Route.Online) {
+            OnlineScreen(settings.current.playerName, onExit = {
                 if (!nav.popBackStack(Route.Menu, inclusive = false)) {
                     nav.navigate(Route.Menu) { popUpTo(0) }
                 }
