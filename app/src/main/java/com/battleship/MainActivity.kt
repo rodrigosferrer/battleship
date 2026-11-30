@@ -19,6 +19,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
@@ -42,6 +45,7 @@ import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
     private lateinit var feedback: Feedback
+    private val topResumed = mutableStateOf(true)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -60,6 +64,7 @@ class MainActivity : ComponentActivity() {
                 CompositionLocalProvider(
                     LocalBattleshipTheme provides theme,
                     LocalFeedback provides feedback,
+                    LocalTopResumed provides topResumed,
                     LocalContentColor provides theme.colors.onBackground,
                 ) {
                     Box(Modifier.fillMaxSize()) {
@@ -69,6 +74,11 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onTopResumedActivityChanged(isTopResumedActivity: Boolean) {
+        super.onTopResumedActivityChanged(isTopResumedActivity)
+        topResumed.value = isTopResumedActivity
     }
 
     override fun onStop() {
@@ -81,6 +91,14 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
     }
 }
+
+/**
+ * Si la actividad es la que está al frente (Android 10+). Con navegación por gestos, al abrir
+ * Recientes la app sigue RESUMED y conserva el foco hasta soltar el dedo, pero esto pasa a false
+ * apenas empieza el gesto. En Android 9 o anterior queda siempre en true: ahí Recientes pausa la
+ * actividad.
+ */
+val LocalTopResumed = staticCompositionLocalOf<State<Boolean>> { mutableStateOf(true) }
 
 private object Route {
     const val Splash = "splash"
