@@ -101,29 +101,36 @@ fun GameOverScreen(
             }
         }
     }
-    val fleets: @Composable (Modifier, Modifier) -> Unit = { rowModifier, boardModifier ->
-        Row(rowModifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            players.forEach { player ->
-                // En horizontal, rótulo y tablero van juntos y centrados en el alto disponible.
-                Column(
-                    Modifier.weight(1f).then(if (landscape) Modifier.fillMaxHeight() else Modifier),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = if (landscape) {
-                        Arrangement.spacedBy(2.dp, Alignment.CenterVertically)
-                    } else Arrangement.Top,
-                ) {
+    // Los rótulos van en una fila y los tableros en otra: si un nombre largo ocupa dos líneas,
+    // los tableros siguen a la misma altura y del mismo tamaño.
+    val fleets: @Composable (Modifier) -> Unit = { modifier ->
+        Column(
+            modifier,
+            verticalArrangement = if (landscape) {
+                Arrangement.spacedBy(2.dp, Alignment.CenterVertically)
+            } else Arrangement.Top,
+        ) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                players.forEach { player ->
                     Text(
                         stringResource(R.string.fleet_of, player.name),
                         style = MaterialTheme.typography.labelLarge,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.weight(1f),
                     )
-                    BattleBoard(
-                        cellAt = player.board::cellAt,
-                        modifier = if (landscape) {
-                            Modifier.weight(1f, fill = false).fillMaxWidth().aspectRatio(1f)
-                        } else boardModifier,
-                    )
+                }
+            }
+            Row(
+                // En horizontal, los tableros se achican para entrar en el alto que queda.
+                Modifier.fillMaxWidth().then(if (landscape) Modifier.weight(1f, fill = false) else Modifier),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                players.forEach { player ->
+                    BattleBoard(cellAt = player.board::cellAt, modifier = Modifier.weight(1f).aspectRatio(1f))
                 }
             }
         }
@@ -158,7 +165,7 @@ fun GameOverScreen(
                 statistics()
                 buttons()
             }
-            fleets(Modifier.weight(1.2f).fillMaxHeight(), Modifier)
+            fleets(Modifier.weight(1.2f).fillMaxHeight())
         }
         return
     }
@@ -171,20 +178,33 @@ fun GameOverScreen(
         ) {
             banner(Modifier.fillMaxWidth().heightIn(min = 140.dp))
             statistics()
-            fleets(Modifier.fillMaxWidth(), Modifier.fillMaxWidth().aspectRatio(1f))
+            fleets(Modifier.fillMaxWidth())
             buttons()
         }
     }
 }
 
+/** Peso de la columna de etiquetas; cada jugador tiene peso 1. */
+private const val LABEL_WEIGHT = .7f
+
+/**
+ * Una fila de la tabla de estadísticas: la etiqueta y un valor por jugador. Todas las filas usan
+ * los mismos pesos, así los números quedan alineados bajo cada nombre; la columna de etiquetas es
+ * más angosta («Precisión» es corta) para que los nombres tengan más lugar. En el encabezado, los
+ * nombres parten en las líneas que hagan falta (nunca «…») y se apoyan abajo.
+ */
 @Composable
 private fun StatRow(label: String, values: List<String>, header: Boolean = false) {
     val style = if (header) MaterialTheme.typography.labelLarge else MaterialTheme.typography.bodyLarge
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, style = style, modifier = Modifier.weight(1f))
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = if (header) Alignment.Bottom else Alignment.CenterVertically,
+    ) {
+        Text(label, style = style, modifier = Modifier.weight(LABEL_WEIGHT))
         values.forEach {
             Text(
-                it, style = style, textAlign = TextAlign.End, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                it, style = style, textAlign = TextAlign.End,
+                maxLines = if (header) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
         }
