@@ -232,6 +232,7 @@
     <string name="nearby_waiting_result">Esperando el resultado…</string>
     <string name="nearby_rival_aiming">%1$s está apuntando…</string>
     <string name="nearby_abandon_text">Le vamos a avisar a %1$s, que gana por abandono.</string>
+    <string name="nearby_abandon_offline_text">Ahora no hay conexión con %1$s, así que no se va a enterar del abandono: la partida va a terminar sin ganador.</string>
 
     <string name="nearby_reconnecting">Conexión perdida, reconectando…</string>
     <string name="nearby_reconnecting_left">La partida está en pausa. Quedan %1$d s.</string>

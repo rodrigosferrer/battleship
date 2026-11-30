@@ -170,7 +170,11 @@ internal fun RemoteGame(
     if (abandoning && inGame) {
         ConfirmDialog(
             title = stringResource(R.string.abandon_title),
-            text = stringResource(R.string.nearby_abandon_text, rival),
+            // Sin enlace el aviso de abandono no puede salir: el otro no gana, la partida queda sin ganador.
+            text = stringResource(
+                if (state.link == Link.CONNECTED) R.string.nearby_abandon_text else R.string.nearby_abandon_offline_text,
+                rival,
+            ),
             confirm = stringResource(R.string.abandon),
             onConfirm = {
                 abandoning = false
