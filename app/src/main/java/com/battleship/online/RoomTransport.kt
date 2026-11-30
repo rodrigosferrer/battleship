@@ -48,12 +48,19 @@ import kotlinx.coroutines.withTimeoutOrNull
  * clave (los push id de un mismo cliente crecen) y borra cada uno al entregarlo.
  *
  * [stopAll] borra la sala si [deleteRoomOnStop]: al salir o terminar la partida, la sala se borra.
+ *
+ * Al retomar una partida guardada (el proceso anterior murió) se crea un transporte nuevo sobre la
+ * misma sala con [resumedInfo], el nombre y la ficha de la partida, para que el invitado vuelva a
+ * saludar con un `hello` nuevo ya al buscar, como en cualquier reconexión; y con [downForMs], lo
+ * que lleva el otro esperando, para [downWhenClosedMs].
  */
 class RoomTransport(
     private val database: FirebaseDatabase,
     val room: Room,
     private val deleteRoomOnStop: Boolean = true,
     private val clock: () -> Long = SystemClock::elapsedRealtime,
+    resumedInfo: EndpointInfo? = null,
+    downForMs: Long? = null,
 ) : Transport {
     private val roomRef: DatabaseReference = database.reference.child("rooms").child(room.code)
     private val me: String = room.myUid
@@ -79,7 +86,7 @@ class RoomTransport(
 
     /** El `hello` propio, que cambia cada vez que se empieza a anunciar o a buscar. */
     private var myHello: String = newHello()
-    private var myInfo: EndpointInfo? = null
+    private var myInfo: EndpointInfo? = resumedInfo
 
     private var advertising = false
     private var discovering = false
@@ -114,7 +121,7 @@ class RoomTransport(
     val roomClosed: StateFlow<Boolean> = _roomClosed.asStateFlow()
 
     /** Desde cuándo ([clock]) está caído el enlace; null mientras está conectado o antes de conectar. */
-    private var linkDownAt: Long? = null
+    private var linkDownAt: Long? = downForMs?.let { clock() - it }
 
     /**
      * Cuánto llevaba caído el enlace cuando se borró la sala; 0 si estaba conectado. Sirve para
@@ -147,6 +154,8 @@ class RoomTransport(
         watchValue(roomRef.child("host"), onCancelled = { closeRoom() }) { snapshot ->
             if (!snapshot.exists()) closeRoom()
         }
+        // La sala de una partida retomada ya trae al invitado: se lo vigila desde el principio.
+        peerUid?.let(::watchPeer)
         if (room.role == Role.HOST) {
             watchValue(roomRef.child("guest"), onCancelled = { closeRoom() }) { snapshot ->
                 val guest = snapshot.getValue(String::class.java)
@@ -155,7 +164,7 @@ class RoomTransport(
                     watchPeer(guest)
                 }
             }
-        } else peerUid?.let(::watchPeer)
+        }
     }
 
     // ---------------------------------------------------------------- Transport

@@ -30,6 +30,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -65,6 +66,10 @@ import com.battleship.online.OnlineException
 import com.battleship.online.OnlineFirebase
 import com.battleship.online.OnlineGame
 import com.battleship.online.OnlineGames
+import com.battleship.online.OnlineMatchStore
+import com.battleship.online.ResumeStatus
+import com.battleship.online.SavedOnlineMatch
+import com.battleship.online.resumeStatus
 import com.battleship.online.OnlineSetup
 import com.battleship.online.Room
 import com.battleship.online.RoomCode
@@ -106,15 +111,26 @@ private enum class Page { Home, Create, Join }
 fun OnlineScreen(playerName: String, onExit: () -> Unit) {
     val context = LocalContext.current
     val activity = LocalActivity.current
-    // Al salir del modo se cierra la partida y se borra la sala (no al rotar ni recrear la actividad).
+    val store = remember { OnlineMatchStore.get(context) }
+    // Al salir del modo se cierra la partida y se borra la sala. No al rotar, ni cuando el sistema
+    // cierra la actividad (por ejemplo, al quitarla de Recientes): ahí queda guardada para volver.
     DisposableEffect(Unit) {
-        onDispose { if (activity?.isChangingConfigurations != true) OnlineGames.close() }
+        onDispose {
+            val leavingApp = activity?.isFinishing == true || activity?.isDestroyed == true
+            if (activity?.isChangingConfigurations != true && !leavingApp) OnlineGames.close()
+        }
     }
+    // La partida guardada a la que ya no se pudo volver (vencida o sin sala).
+    var ended by rememberSaveable { mutableStateOf(false) }
     when (val setup = remember { OnlineFirebase.setup(context) }) {
         OnlineSetup.NotConfigured -> Notice(R.string.online_not_configured_title, stringResource(R.string.online_not_configured_text), onExit)
         is OnlineSetup.Ready -> {
             val game = OnlineGames.game
-            if (game != null) OnlineMatch(game, onExit) else OnlineLobby(setup, playerName, onExit)
+            when {
+                ended -> Notice(R.string.online_rival_closed_title, stringResource(R.string.online_resume_ended_text), onExit)
+                game != null -> OnlineMatch(game, onExit)
+                else -> OnlineLobby(setup, store, playerName, onEnded = { ended = true }, onExit)
+            }
         }
     }
 }
@@ -122,7 +138,13 @@ fun OnlineScreen(playerName: String, onExit: () -> Unit) {
 // -------------------------------------------------------------------- Antes de la sala
 
 @Composable
-private fun OnlineLobby(setup: OnlineSetup.Ready, playerName: String, onExit: () -> Unit) {
+private fun OnlineLobby(
+    setup: OnlineSetup.Ready,
+    store: OnlineMatchStore,
+    playerName: String,
+    onEnded: () -> Unit,
+    onExit: () -> Unit,
+) {
     val context = LocalContext.current
     val internet = rememberInternet()
     if (!internet) {
@@ -145,10 +167,17 @@ private fun OnlineLobby(setup: OnlineSetup.Ready, playerName: String, onExit: ()
         SignIn(setup, account, onExit)
         return
     }
+    // Hay una partida guardada: se vuelve a ella (una sola partida en línea a la vez). También cuando
+    // el sistema restaura la app directo en esta pantalla, sin pasar por el menú.
+    val saved = store.saved
+    if (saved != null) {
+        ResumeOnline(setup, store, saved, signedIn.uid, onEnded, onExit)
+        return
+    }
     val name = onlineName(playerName, signedIn.googleName, stringResource(R.string.nearby_default_name))
     var page by rememberSaveable { mutableStateOf(Page.Home) }
     val service = remember(setup) { RoomService(setup.database, setup.auth) }
-    val open = { room: Room -> OnlineGames.open(setup.database, room, name); page = Page.Home }
+    val open = { room: Room -> OnlineGames.open(setup.database, room, name, store); page = Page.Home }
     when (page) {
         Page.Home -> Home(
             setup = setup,
@@ -328,6 +357,61 @@ private fun JoinRoom(service: RoomService, onJoined: (Room) -> Unit, onBack: () 
             Text(stringResource(R.string.online_join_button))
         }
         if (busy) CircularProgressIndicator()
+    }
+}
+
+/** Lo que contestó el servidor al buscar la sala: null si ya no existe. */
+private class Fetched(val room: Room?)
+
+/**
+ * Vuelve a la partida guardada [saved]: con la misma cuenta, dentro del plazo y si la sala sigue,
+ * retoma la sesión donde quedó; si no, la partida terminó ([onEnded]) y se descarta.
+ */
+@Composable
+private fun ResumeOnline(
+    setup: OnlineSetup.Ready,
+    store: OnlineMatchStore,
+    saved: SavedOnlineMatch,
+    uid: String?,
+    onEnded: () -> Unit,
+    onExit: () -> Unit,
+) {
+    val service = remember(setup) { RoomService(setup.database, setup.auth) }
+    var failed by remember { mutableStateOf(false) }
+    var attempt by remember { mutableIntStateOf(0) }
+    LaunchedEffect(saved.code, attempt) {
+        failed = false
+        val end = {
+            OnlineGames.discardSaved(store, setup)
+            onEnded()
+        }
+        if (uid != saved.myUid || resumeStatus(saved, System.currentTimeMillis()) == ResumeStatus.Expired) {
+            end()
+            return@LaunchedEffect
+        }
+        val fetched = serverCall { Fetched(service.fetch(saved.code)) }
+        if (fetched == null) {
+            failed = true
+            return@LaunchedEffect
+        }
+        val room = fetched.room
+        // Lo que quedaba se mide recién ahora, después de esperar al servidor.
+        val status = resumeStatus(saved, System.currentTimeMillis())
+        if (room == null || status !is ResumeStatus.Resumable) {
+            end()
+            return@LaunchedEffect
+        }
+        OnlineGames.resume(setup.database, saved, room, status.remainingMs, store)
+    }
+    if (failed) {
+        Screen(R.string.online_title, onExit) {
+            ErrorText(stringResource(R.string.online_server_error))
+            Button(onClick = { attempt++ }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                Text(stringResource(R.string.retry))
+            }
+        }
+    } else {
+        Waiting(R.string.online_title, stringResource(R.string.online_resuming, saved.rivalName), onExit)
     }
 }
 

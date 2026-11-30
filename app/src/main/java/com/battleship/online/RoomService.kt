@@ -101,6 +101,9 @@ class RoomService(
         return if (again?.child("host")?.exists() == true) JoinResult.Full else JoinResult.NotFound
     }
 
+    /** La sala [code], si todavía existe y este usuario es uno de sus jugadores (para retomar). */
+    suspend fun fetch(code: String): Room? = readRoom(code, uid())
+
     /** Borra la sala (al salir o terminar). Si ya no existe, no hace nada. */
     suspend fun delete(code: String) {
         val error = update(mapOf("rooms/$code" to null, "codes/$code" to null))
