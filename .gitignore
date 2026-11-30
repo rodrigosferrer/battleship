@@ -8,3 +8,7 @@ signing.properties
 *.keystore
 *.p12
 *.apk
+
+# Firebase: configuración del proyecto real (ver README) y registros del emulador local
+app/google-services.json
+*-debug.log

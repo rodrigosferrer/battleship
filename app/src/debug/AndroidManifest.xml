@@ -1,0 +1,4 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Solo debug: el emulador local de Firebase habla HTTP sin cifrar con la máquina anfitriona. -->
+    <application android:networkSecurityConfig="@xml/network_security_config" />
+</manifest>

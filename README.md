@@ -1,6 +1,6 @@
 # Batalla Naval
 
-Base del juego para Android, en español, en vertical u horizontal (gira con el dispositivo). Incluye ajustes, tres temas provisorios y una galería para probarlos. Se juega en un solo dispositivo por turnos, contra la computadora o en dos dispositivos cercanos con Nearby Connections.
+Base del juego para Android, en español, en vertical u horizontal (gira con el dispositivo). Incluye ajustes, tres temas provisorios y una galería para probarlos. Se juega en un solo dispositivo por turnos, contra la computadora o en dos dispositivos cercanos con Nearby Connections. La base del modo en línea usa Firebase.
 
 ## Compilar y correr los tests
 
@@ -76,10 +76,80 @@ El protocolo está en `app/src/main/java/com/battleship/nearby/Protocol.kt`. Si 
 
 Los tests de `app/src/test/java/com/battleship/nearby/` juegan partidas completas entre dos sesiones con un transporte falso en memoria.
 
+## Jugar en línea (Firebase)
+
+El modo en línea usa Firebase Authentication (inicio de sesión con Google) y Realtime Database. Alcanza el plan gratuito Spark: no hay Cloud Functions. Sin configurar Firebase, la app compila y funciona igual. En ese caso, «Jugar en línea» muestra que el modo no está configurado.
+
+Por ahora el modo en línea solo permite iniciar y cerrar sesión. El servicio de salas y el transporte de mensajes ya están listos, pero la pantalla de partida en línea todavía no.
+
+### Configurar el proyecto real
+
+1. En la [consola de Firebase](https://console.firebase.google.com/), creá un proyecto. Google Analytics no hace falta.
+2. En **Authentication → Método de acceso**, activá **Google** y elegí un correo de asistencia.
+3. En **Realtime Database**, creá una base en modo bloqueado. Las reglas se publican en el paso 6.
+4. En **Configuración del proyecto → Tus apps**, agregá una app Android con el paquete `com.battleship`. Cargá el SHA‑1 y el SHA‑256 de la clave de debug y de la clave de distribución. Sin el SHA de la clave con la que firmaste el APK, el inicio de sesión con Google falla. Para obtenerlos:
+
+   ```sh
+   ./gradlew :app:signingReport            # clave de debug (y la de distribución si está configurada)
+   keytool -list -v -keystore "$HOME/batalla-naval.p12" -alias battleship   # clave de distribución
+   ```
+
+5. Después de cargar los SHA, descargá `google-services.json` y guardalo en `app/google-services.json`. Si lo descargás antes, falta el ID de cliente web que pide el inicio de sesión. El archivo está en `.gitignore`, así que no lo subas al repo. El build lo lee solo y no usa el plugin de Google Services. Si el archivo no está, el modo en línea queda como «no configurado».
+6. Para publicar las reglas de `database.rules.json`, usá [firebase-tools](https://firebase.google.com/docs/cli). La configuración está en `firebase.json`.
+
+   ```sh
+   firebase login
+   firebase deploy --only database --project <id-del-proyecto>
+   ```
+
+   Con estas reglas, solo los usuarios con sesión pueden usar la base. Cada sala la leen y la escriben únicamente sus dos jugadores, nadie entra a una sala llena y ningún jugador puede escribir como el otro.
+
+### Salas
+
+Cada sala tiene un código de 6 letras, sin caracteres que se confundan (por ejemplo `0/O` o `1/I/L`). Un tercer jugador recibe «sala llena» y un código desconocido, «no existe». La sala se borra cuando un jugador sale o cuando termina la partida. Si una sala no se borra, a las 24 horas deja de bloquear su código.
+
+Los mensajes de la partida usan el mismo protocolo que Nearby (`Wire`, `Envelope` y el enlace confiable). `RoomTransport` implementa el `Transport` de Nearby sobre la sala, y la presencia se basa en `.info/connected` y `onDisconnect`.
+
+### Emulador local
+
+Necesitás firebase-tools y Java 21. El proyecto de demostración `demo-battleship` no requiere una cuenta.
+
+```sh
+firebase emulators:start --project demo-battleship --only auth,database
+adb reverse tcp:9099 tcp:9099
+adb reverse tcp:9000 tcp:9000
+./gradlew :app:installDebug -Pbattleship.firebaseEmulator=127.0.0.1
+```
+
+En lugar del `-P`, también podés poner `battleship.firebaseEmulator=127.0.0.1` en `local.properties`. Solo el build de debug usa el emulador. «Iniciar sesión con Google» usa una credencial falsa que acepta el emulador de Auth («Cuenta de prueba»), sin cuentas reales.
+
+Usá `adb reverse` con `127.0.0.1` y no `10.0.2.2`. El emulador de Realtime Database le indica al cliente que se reconecte a `127.0.0.1:9000`, y con `10.0.2.2` la reconexión falla después de un corte. Con `adb reverse`, además, funciona igual en un dispositivo físico por USB.
+
+### Tests en línea
+
+Los tests instrumentados de `app/src/androidTest/java/com/battleship/online/` corren contra el emulador. Cubren:
+
+- crear una sala y unirse;
+- sala llena y código inexistente;
+- unicidad del código y salas de más de 24 horas;
+- mensajes en orden y presencia al desconectarse;
+- borrado de la sala;
+- las reglas: un tercer usuario y un usuario sin sesión quedan afuera;
+- dos sesiones de juego que se tiran unos tiros por la sala.
+
+Con un emulador de Android o un dispositivo conectado, corré:
+
+```sh
+scripts/online-tests.sh                      # ANDROID_SERIAL=emulator-5554 si hay varios dispositivos
+```
+
+El script hace los `adb reverse`, levanta los emuladores de Firebase, corre los tests y los apaga.
+
 ## Puntos de integración
 
 - `:engine` es Kotlin/JVM puro. El código de producción del motor entra en `engine/src/main/kotlin`.
-- `MainActivity.kt` registra las rutas `local_game`, `computer_game` y `nearby_game`; las partidas de un dispositivo y contra la computadora se juegan en `local_match`.
+- `MainActivity.kt` registra las rutas `local_game`, `computer_game`, `nearby_game` y `online`; las partidas de un dispositivo y contra la computadora se juegan en `local_match`.
+- `com.battleship.online` tiene la configuración de Firebase (`OnlineFirebase`), la cuenta (`OnlineAccount`), las salas (`RoomService`) y el transporte (`RoomTransport`, que se conecta a `NearbySession` con `playInRoom`). La pantalla de cuenta está en `ui/online/`.
 - Cada tema implementa `BattleshipTheme` desde su paquete en `app/src/main/java/com/battleship/theme/`. En ese mismo paquete puede agregar recursos en `res/` con prefijo `naval_`, `minimal_` o `paper_` para evitar colisiones. Cada paquete tiene su propio `CREDITS.md`.
 - `BattleBoard` usa posiciones de base cero (`row`, `column`) y toma las celdas de un proveedor. Las pantallas pueden usar `LocalBattleshipTheme` para renderizar la flota y los efectos, y `LocalFeedback` para reproducir los eventos según los ajustes del jugador. Arriba y a la izquierda están la proa vertical y la horizontal.
 - El build incluye animaciones de Compose y soporte para fuentes descargadas y empaquetadas. Los sonidos cortos usan `SoundPool` de Android.
