@@ -24,6 +24,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.battleship.LocalTopResumed
 import com.battleship.R
 import com.battleship.engine.GameConfig
 import com.battleship.engine.Player
@@ -32,9 +33,10 @@ import com.battleship.theme.BattleOutcome
 import com.battleship.game.LocalMatch
 import com.battleship.game.LocalMatchStore
 import com.battleship.game.MatchPhase
+import com.battleship.game.playWhenWatched
 import kotlin.random.Random
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.combine
 
 /**
  * Tiempo para leer los resultados antes de la pantalla para pasar el dispositivo o la pantalla
@@ -226,11 +228,13 @@ private fun LocalBattle(store: LocalMatchStore, match: LocalMatch, phase: MatchP
 
 /**
  * Batalla contra la computadora, siempre vista por la persona ([Player.ONE]). En el turno de la
- * computadora deja leer el último resultado, muestra que está pensando durante una pausa de
- * [THINK_MIN_MS]–[THINK_MAX_MS] y dispara. Solo dispara con la actividad en primer plano y su
- * ventana con el foco (no en Recientes ni con el diálogo de abandonar abierto), y
- * [LocalMatch.computerTurn] ignora la llamada si el historial ya cambió: ni girar, ni volver de
- * segundo plano, ni restaurar tras un cierre repiten o pierden un tiro.
+ * computadora deja leer el último resultado y, con [playWhenWatched], muestra que está pensando
+ * durante una pausa de [THINK_MIN_MS]–[THINK_MAX_MS] y dispara. Solo cuenta la pausa mientras la
+ * persona mira la partida: actividad RESUMED, al frente ([LocalTopResumed]) y con su ventana con
+ * el foco (no en Recientes, ni en Inicio, ni con el diálogo de abandonar abierto); si deja de
+ * mirar, al volver empieza otra pausa. [LocalMatch.computerTurn] ignora la llamada si el
+ * historial ya cambió: ni girar, ni volver de segundo plano, ni restaurar tras un cierre repiten o
+ * pierden un tiro.
  */
 @Composable
 private fun ComputerBattle(store: LocalMatchStore, match: LocalMatch, phase: MatchPhase.Battle, onAbandon: () -> Unit) {
@@ -240,13 +244,8 @@ private fun ComputerBattle(store: LocalMatchStore, match: LocalMatch, phase: Mat
     val computerTurn = state.currentPlayer == Player.TWO
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val window = LocalWindowInfo.current
+    val topResumed = LocalTopResumed.current
     var thinking by remember { mutableStateOf(false) }
-
-    // En Recientes la ventana sigue RESUMED (miniatura en vivo) pero pierde el foco; con un diálogo abierto, también.
-    suspend fun inFront() {
-        lifecycle.currentStateFlow.first { it.isAtLeast(Lifecycle.State.RESUMED) }
-        snapshotFlow { window.isWindowFocused }.first { it }
-    }
 
     LaunchedEffect(size, computerTurn) {
         thinking = false
@@ -258,11 +257,16 @@ private fun ComputerBattle(store: LocalMatchStore, match: LocalMatch, phase: Mat
             computerTurn -> {
                 // Primero se leen los resultados del último tiro (su efecto no se corta); después piensa.
                 if (report != null) delay(HANDOFF_DELAY_MS)
-                inFront()
-                thinking = true
-                delay(Random.nextLong(THINK_MIN_MS, THINK_MAX_MS + 1))
-                inFront()
-                store.update { it.computerTurn(size).getOrNull() ?: it }
+                val watching = combine(
+                    lifecycle.currentStateFlow,
+                    snapshotFlow { window.isWindowFocused && topResumed.value },
+                ) { life, front -> life.isAtLeast(Lifecycle.State.RESUMED) && front }
+                playWhenWatched(
+                    watching,
+                    pauseMs = { Random.nextLong(THINK_MIN_MS, THINK_MAX_MS + 1) },
+                    onThink = { thinking = true },
+                    fire = { store.update { it.computerTurn(size).getOrNull() ?: it } },
+                )
             }
         }
     }

@@ -49,7 +49,7 @@ También podés transferir el APK, abrirlo desde Archivos y permitir que esa app
 
 ## Jugar contra la computadora
 
-Desde el menú, «Jugar contra la computadora» pide el nivel y las variantes. Se juega con el nombre de Ajustes (o «Jugador» si está vacío). Solo colocás tu flota; la computadora coloca la suya al azar y dispara sola, tras una pausa corta, sobre tu flota. La partida se guarda en cada cambio y es la misma partida guardada que la de un dispositivo: empezar una nueva de cualquier modo pide confirmar el reemplazo. La revancha mantiene el nivel y las variantes y alterna quién empieza.
+Desde el menú, «Jugar contra la computadora» pide el nivel y las variantes. Se juega con el nombre de Ajustes (o «Jugador» si está vacío). Solo colocás tu flota; la computadora coloca la suya al azar y dispara sola, tras una pausa corta, sobre tu flota. Solo piensa y dispara mientras mirás la partida: si abrís Recientes, tocás Inicio o abrís el diálogo de abandonar en su turno, espera, y al volver muestra que está pensando y recién entonces dispara. La partida se guarda en cada cambio y es la misma partida guardada que la de un dispositivo: empezar una nueva de cualquier modo pide confirmar el reemplazo. La revancha mantiene el nivel y las variantes y alterna quién empieza.
 
 | Nivel | Cómo juega |
 |---|---|
