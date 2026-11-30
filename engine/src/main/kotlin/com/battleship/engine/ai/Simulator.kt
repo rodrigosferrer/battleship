@@ -318,9 +318,9 @@ private class Table(val games: Int, val duels: Int, val seed: Long) {
 
         sb.appendLine("## Resumen: niveles")
         sb.appendLine()
-        sb.appendLine("Estrategia asignada a cada nivel en el código (`Difficulty.strategy`) y la mejor de cada combinación según las simulaciones.")
+        sb.appendLine("Estrategia asignada a cada nivel en el código (`Difficulty.strategy`). La última columna es solo una referencia: la que menos tiros necesita en solitario en cada combinación, que no siempre es la que mejor duela.")
         sb.appendLine()
-        sb.appendLine("| Variantes | Fácil | Normal | Difícil | Extremo | Mejor según la simulación |")
+        sb.appendLine("| Variantes | Fácil | Normal | Difícil | Extremo | Referencia: mejor en solitario |")
         sb.appendLine("|---|---|---|---|---|---|")
         for (config in GameConfig.ALL) {
             val levels = Difficulty.entries.joinToString(" | ") { "`${it.strategy(config)}`" }
@@ -341,15 +341,15 @@ private class Table(val games: Int, val duels: Int, val seed: Long) {
         sb.appendLine()
         sb.appendLine("### Duelos entre niveles vecinos ($duels partidas)")
         sb.appendLine()
-        sb.appendLine("| Variantes | Normal vs Fácil | Difícil vs Normal | Extremo vs Difícil | Mejor según la simulación vs Difícil |")
+        sb.appendLine("| Variantes | Normal vs Fácil | Difícil vs Normal | Extremo vs Difícil | Referencia: mejor en solitario vs Difícil |")
         sb.appendLine("|---|---:|---:|---:|---:|")
         fun mark(d: DuelStats) = pct(d.percentA) + if (d.winsA * 2 > d.games) "" else " ⚠️"
         for (config in GameConfig.ALL) {
             val cells = levelDuels.getValue(config).joinToString(" | ") { (_, d) -> mark(d) }
-            sb.appendLine("| ${configLabel(config)} | $cells | ${mark(bestVsHard.getValue(config))} |")
+            sb.appendLine("| ${configLabel(config)} | $cells | ${pct(bestVsHard.getValue(config).percentA)} |")
         }
         sb.appendLine()
-        sb.appendLine("Porcentaje de victorias del nivel más alto. ⚠️ marca los que no superan el 50 %.")
+        sb.appendLine("Porcentaje de victorias del nivel más alto. ⚠️ marca los duelos entre niveles que no superan el 50 %. La columna de referencia no es un nivel y no lleva marca.")
         sb.appendLine()
 
         for (config in GameConfig.ALL) {

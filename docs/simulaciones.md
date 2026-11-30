@@ -16,18 +16,18 @@ Sin persecución, el momento y el reparto no aplican; sin salvas, el reparto no 
 
 ## Resumen: niveles
 
-Estrategia asignada a cada nivel en el código (`Difficulty.strategy`) y la mejor de cada combinación según las simulaciones.
+Estrategia asignada a cada nivel en el código (`Difficulty.strategy`). La última columna es solo una referencia: la que menos tiros necesita en solitario en cada combinación, que no siempre es la que mejor duela.
 
-| Variantes | Fácil | Normal | Difícil | Extremo | Mejor según la simulación |
+| Variantes | Fácil | Normal | Difícil | Extremo | Referencia: mejor en solitario |
 |---|---|---|---|---|---|
-| clásicas | `azar/sin-persecucion/enseguida/todo-perseguir` | `azar/vecinas/enseguida/todo-perseguir` | `damero/vecinas/enseguida/todo-perseguir` | `densidad/densidad/enseguida/todo-perseguir` | `densidad/densidad/enseguida/todo-perseguir` |
-| salvas | `azar/sin-persecucion/enseguida/todo-perseguir` | `azar/vecinas/enseguida/todo-perseguir` | `damero/vecinas/enseguida/todo-perseguir` | `densidad/densidad/enseguida/mitad` | `densidad/densidad/enseguida/mitad` |
-| barcos pegados | `azar/sin-persecucion/enseguida/todo-perseguir` | `azar/vecinas/enseguida/todo-perseguir` | `damero/vecinas/enseguida/todo-perseguir` | `densidad/densidad/enseguida/todo-perseguir` | `densidad/densidad/enseguida/todo-perseguir` |
-| barcos pegados + salvas | `azar/sin-persecucion/enseguida/todo-perseguir` | `azar/vecinas/enseguida/todo-perseguir` | `damero/vecinas/enseguida/todo-perseguir` | `densidad/densidad/tras-tres/todo-perseguir` | `densidad/densidad/tras-tres/todo-perseguir` |
-| repetir turno | `azar/sin-persecucion/enseguida/todo-perseguir` | `azar/vecinas/enseguida/todo-perseguir` | `damero/vecinas/enseguida/todo-perseguir` | `densidad/densidad/enseguida/todo-perseguir` | `densidad/densidad/enseguida/todo-perseguir` |
-| repetir turno + salvas | `azar/sin-persecucion/enseguida/todo-perseguir` | `azar/vecinas/enseguida/todo-perseguir` | `damero/vecinas/enseguida/todo-perseguir` | `densidad/densidad/enseguida/mitad` | `densidad/densidad/enseguida/mitad` |
-| repetir turno + barcos pegados | `azar/sin-persecucion/enseguida/todo-perseguir` | `azar/vecinas/enseguida/todo-perseguir` | `damero/vecinas/enseguida/todo-perseguir` | `densidad/densidad/enseguida/todo-perseguir` | `densidad/densidad/enseguida/todo-perseguir` |
-| repetir turno + barcos pegados + salvas | `azar/sin-persecucion/enseguida/todo-perseguir` | `azar/vecinas/enseguida/todo-perseguir` | `damero/vecinas/enseguida/todo-perseguir` | `densidad/densidad/enseguida/max-prob` | `densidad/densidad/tras-tres/max-prob` |
+| clásicas | `azar/sin-persecucion/enseguida/todo-perseguir` | `azar/vecinas/enseguida/todo-perseguir` | `barrido/vecinas/enseguida/todo-perseguir` | `densidad/densidad/enseguida/todo-perseguir` | `densidad/densidad/enseguida/todo-perseguir` |
+| salvas | `azar/sin-persecucion/enseguida/todo-perseguir` | `azar/vecinas/enseguida/todo-perseguir` | `barrido/vecinas/enseguida/todo-perseguir` | `densidad/densidad/enseguida/mitad` | `densidad/densidad/enseguida/mitad` |
+| barcos pegados | `azar/sin-persecucion/enseguida/todo-perseguir` | `azar/vecinas/enseguida/todo-perseguir` | `barrido/vecinas/enseguida/todo-perseguir` | `densidad/densidad/enseguida/todo-perseguir` | `densidad/densidad/enseguida/todo-perseguir` |
+| barcos pegados + salvas | `azar/sin-persecucion/enseguida/todo-perseguir` | `azar/vecinas/enseguida/todo-perseguir` | `barrido/vecinas/enseguida/todo-perseguir` | `densidad/densidad/tras-tres/todo-perseguir` | `densidad/densidad/tras-tres/todo-perseguir` |
+| repetir turno | `azar/sin-persecucion/enseguida/todo-perseguir` | `azar/vecinas/enseguida/todo-perseguir` | `barrido/vecinas/enseguida/todo-perseguir` | `densidad/densidad/enseguida/todo-perseguir` | `densidad/densidad/enseguida/todo-perseguir` |
+| repetir turno + salvas | `azar/sin-persecucion/enseguida/todo-perseguir` | `azar/vecinas/enseguida/todo-perseguir` | `barrido/vecinas/enseguida/todo-perseguir` | `densidad/densidad/enseguida/mitad` | `densidad/densidad/enseguida/mitad` |
+| repetir turno + barcos pegados | `azar/sin-persecucion/enseguida/todo-perseguir` | `azar/vecinas/enseguida/todo-perseguir` | `barrido/vecinas/enseguida/todo-perseguir` | `densidad/densidad/enseguida/todo-perseguir` | `densidad/densidad/enseguida/todo-perseguir` |
+| repetir turno + barcos pegados + salvas | `azar/sin-persecucion/enseguida/todo-perseguir` | `azar/vecinas/enseguida/todo-perseguir` | `barrido/vecinas/enseguida/todo-perseguir` | `densidad/densidad/enseguida/max-prob` | `densidad/densidad/tras-tres/max-prob` |
 
 ### Tiros promedio por nivel, reglas clásicas (1000 partidas en solitario)
 
@@ -35,25 +35,25 @@ Estrategia asignada a cada nivel en el código (`Difficulty.strategy`) y la mejo
 |---|---|---:|---:|---:|
 | Fácil | `azar/sin-persecucion/enseguida/todo-perseguir` | 95.3 | 97.0 | 100 |
 | Normal | `azar/vecinas/enseguida/todo-perseguir` | 50.1 | 50.0 | 62 |
-| Difícil | `damero/vecinas/enseguida/todo-perseguir` | 43.1 | 43.0 | 51 |
+| Difícil | `barrido/vecinas/enseguida/todo-perseguir` | 42.4 | 43.0 | 50 |
 | Extremo | `densidad/densidad/enseguida/todo-perseguir` | 38.3 | 38.0 | 46 |
 
 Los tiros promedio bajan de nivel en nivel. ✅
 
 ### Duelos entre niveles vecinos (500 partidas)
 
-| Variantes | Normal vs Fácil | Difícil vs Normal | Extremo vs Difícil | Mejor según la simulación vs Difícil |
+| Variantes | Normal vs Fácil | Difícil vs Normal | Extremo vs Difícil | Referencia: mejor en solitario vs Difícil |
 |---|---:|---:|---:|---:|
-| clásicas | 100.0 % | 71.4 % | 72.2 % | 72.2 % |
-| salvas | 100.0 % | 63.8 % | 57.4 % | 57.4 % |
-| barcos pegados | 99.0 % | 70.8 % | 65.2 % | 65.2 % |
-| barcos pegados + salvas | 100.0 % | 60.6 % | 55.8 % | 55.8 % |
-| repetir turno | 100.0 % | 70.6 % | 70.2 % | 70.2 % |
-| repetir turno + salvas | 99.4 % | 53.4 % | 61.6 % | 61.6 % |
-| repetir turno + barcos pegados | 98.2 % | 72.4 % | 66.8 % | 66.8 % |
-| repetir turno + barcos pegados + salvas | 97.6 % | 55.2 % | 58.6 % | 40.4 % ⚠️ |
+| clásicas | 100.0 % | 74.2 % | 68.0 % | 68.0 % |
+| salvas | 100.0 % | 68.6 % | 56.2 % | 56.2 % |
+| barcos pegados | 99.0 % | 70.6 % | 68.8 % | 68.8 % |
+| barcos pegados + salvas | 100.0 % | 61.0 % | 55.8 % | 55.8 % |
+| repetir turno | 100.0 % | 73.4 % | 68.8 % | 68.8 % |
+| repetir turno + salvas | 99.4 % | 59.6 % | 53.0 % | 53.0 % |
+| repetir turno + barcos pegados | 98.2 % | 69.8 % | 64.0 % | 64.0 % |
+| repetir turno + barcos pegados + salvas | 97.6 % | 57.4 % | 59.4 % | 43.4 % |
 
-Porcentaje de victorias del nivel más alto. ⚠️ marca los que no superan el 50 %.
+Porcentaje de victorias del nivel más alto. ⚠️ marca los duelos entre niveles que no superan el 50 %. La columna de referencia no es un nivel y no lleva marca.
 
 ## clásicas
 
@@ -110,14 +110,14 @@ Ordenadas por tiros promedio. ★ la mejor.
 |---|---|---:|---:|---:|
 | Fácil | `azar/sin-persecucion/enseguida/todo-perseguir` | 95.3 | 97.0 | 100 |
 | Normal | `azar/vecinas/enseguida/todo-perseguir` | 50.1 | 50.0 | 62 |
-| Difícil | `damero/vecinas/enseguida/todo-perseguir` | 43.1 | 43.0 | 51 |
+| Difícil | `barrido/vecinas/enseguida/todo-perseguir` | 42.4 | 43.0 | 50 |
 | Extremo | `densidad/densidad/enseguida/todo-perseguir` | 38.3 | 38.0 | 46 |
 
 | Duelo (500 partidas) | Victorias del nivel alto |
 |---|---:|
 | Normal vs Fácil | 500 de 500 (100.0 %) |
-| Difícil vs Normal | 357 de 500 (71.4 %) |
-| Extremo vs Difícil | 361 de 500 (72.2 %) |
+| Difícil vs Normal | 371 de 500 (74.2 %) |
+| Extremo vs Difícil | 340 de 500 (68.0 %) |
 
 ## salvas
 
@@ -247,14 +247,14 @@ Mejor en la liga: `densidad/densidad/enseguida/mitad`.
 |---|---|---:|---:|---:|---:|---:|---:|
 | Fácil | `azar/sin-persecucion/enseguida/todo-perseguir` | 19.4 | 20.0 | 20 | 97.1 | 100.0 | 100 |
 | Normal | `azar/vecinas/enseguida/todo-perseguir` | 12.1 | 12.0 | 15 | 60.4 | 60.0 | 75 |
-| Difícil | `damero/vecinas/enseguida/todo-perseguir` | 10.7 | 11.0 | 12 | 53.5 | 55.0 | 60 |
+| Difícil | `barrido/vecinas/enseguida/todo-perseguir` | 10.6 | 11.0 | 12 | 52.8 | 55.0 | 60 |
 | Extremo | `densidad/densidad/enseguida/mitad` | 10.0 | 10.0 | 11 | 49.9 | 50.0 | 55 |
 
 | Duelo (500 partidas) | Victorias del nivel alto |
 |---|---:|
 | Normal vs Fácil | 500 de 500 (100.0 %) |
-| Difícil vs Normal | 319 de 500 (63.8 %) |
-| Extremo vs Difícil | 287 de 500 (57.4 %) |
+| Difícil vs Normal | 343 de 500 (68.6 %) |
+| Extremo vs Difícil | 281 de 500 (56.2 %) |
 
 ## barcos pegados
 
@@ -311,14 +311,14 @@ Ordenadas por tiros promedio. ★ la mejor.
 |---|---|---:|---:|---:|
 | Fácil | `azar/sin-persecucion/enseguida/todo-perseguir` | 95.4 | 97.0 | 100 |
 | Normal | `azar/vecinas/enseguida/todo-perseguir` | 58.3 | 57.5 | 78 |
-| Difícil | `damero/vecinas/enseguida/todo-perseguir` | 50.2 | 50.0 | 60 |
+| Difícil | `barrido/vecinas/enseguida/todo-perseguir` | 49.9 | 50.0 | 60 |
 | Extremo | `densidad/densidad/enseguida/todo-perseguir` | 44.8 | 45.0 | 58 |
 
 | Duelo (500 partidas) | Victorias del nivel alto |
 |---|---:|
 | Normal vs Fácil | 495 de 500 (99.0 %) |
-| Difícil vs Normal | 354 de 500 (70.8 %) |
-| Extremo vs Difícil | 326 de 500 (65.2 %) |
+| Difícil vs Normal | 353 de 500 (70.6 %) |
+| Extremo vs Difícil | 344 de 500 (68.8 %) |
 
 ## barcos pegados + salvas
 
@@ -448,13 +448,13 @@ Mejor en la liga: `densidad/densidad/tras-tres/todo-perseguir`.
 |---|---|---:|---:|---:|---:|---:|---:|
 | Fácil | `azar/sin-persecucion/enseguida/todo-perseguir` | 19.3 | 20.0 | 20 | 96.7 | 100.0 | 100 |
 | Normal | `azar/vecinas/enseguida/todo-perseguir` | 13.9 | 14.0 | 18 | 69.6 | 70.0 | 90 |
-| Difícil | `damero/vecinas/enseguida/todo-perseguir` | 12.0 | 12.0 | 14 | 60.2 | 60.0 | 70 |
+| Difícil | `barrido/vecinas/enseguida/todo-perseguir` | 12.0 | 12.0 | 14 | 60.1 | 60.0 | 70 |
 | Extremo | `densidad/densidad/tras-tres/todo-perseguir` | 11.1 | 11.0 | 13 | 55.5 | 55.0 | 65 |
 
 | Duelo (500 partidas) | Victorias del nivel alto |
 |---|---:|
 | Normal vs Fácil | 500 de 500 (100.0 %) |
-| Difícil vs Normal | 303 de 500 (60.6 %) |
+| Difícil vs Normal | 305 de 500 (61.0 %) |
 | Extremo vs Difícil | 279 de 500 (55.8 %) |
 
 ## repetir turno
@@ -522,14 +522,14 @@ Mejor en la liga: `densidad/densidad/enseguida/todo-perseguir`.
 |---|---|---:|---:|---:|
 | Fácil | `azar/sin-persecucion/enseguida/todo-perseguir` | 95.3 | 97.0 | 100 |
 | Normal | `azar/vecinas/enseguida/todo-perseguir` | 50.1 | 50.0 | 62 |
-| Difícil | `damero/vecinas/enseguida/todo-perseguir` | 43.1 | 43.0 | 51 |
+| Difícil | `barrido/vecinas/enseguida/todo-perseguir` | 42.4 | 43.0 | 50 |
 | Extremo | `densidad/densidad/enseguida/todo-perseguir` | 38.3 | 38.0 | 46 |
 
 | Duelo (500 partidas) | Victorias del nivel alto |
 |---|---:|
 | Normal vs Fácil | 500 de 500 (100.0 %) |
-| Difícil vs Normal | 353 de 500 (70.6 %) |
-| Extremo vs Difícil | 351 de 500 (70.2 %) |
+| Difícil vs Normal | 367 de 500 (73.4 %) |
+| Extremo vs Difícil | 344 de 500 (68.8 %) |
 
 ## repetir turno + salvas
 
@@ -659,14 +659,14 @@ Mejor en la liga: `densidad/densidad/enseguida/mitad`.
 |---|---|---:|---:|---:|---:|---:|---:|
 | Fácil | `azar/sin-persecucion/enseguida/todo-perseguir` | 19.4 | 20.0 | 20 | 97.1 | 100.0 | 100 |
 | Normal | `azar/vecinas/enseguida/todo-perseguir` | 12.1 | 12.0 | 15 | 60.4 | 60.0 | 75 |
-| Difícil | `damero/vecinas/enseguida/todo-perseguir` | 10.7 | 11.0 | 12 | 53.5 | 55.0 | 60 |
+| Difícil | `barrido/vecinas/enseguida/todo-perseguir` | 10.6 | 11.0 | 12 | 52.8 | 55.0 | 60 |
 | Extremo | `densidad/densidad/enseguida/mitad` | 10.0 | 10.0 | 11 | 49.9 | 50.0 | 55 |
 
 | Duelo (500 partidas) | Victorias del nivel alto |
 |---|---:|
 | Normal vs Fácil | 497 de 500 (99.4 %) |
-| Difícil vs Normal | 267 de 500 (53.4 %) |
-| Extremo vs Difícil | 308 de 500 (61.6 %) |
+| Difícil vs Normal | 298 de 500 (59.6 %) |
+| Extremo vs Difícil | 265 de 500 (53.0 %) |
 
 ## repetir turno + barcos pegados
 
@@ -733,14 +733,14 @@ Mejor en la liga: `densidad/densidad/enseguida/todo-perseguir`.
 |---|---|---:|---:|---:|
 | Fácil | `azar/sin-persecucion/enseguida/todo-perseguir` | 95.4 | 97.0 | 100 |
 | Normal | `azar/vecinas/enseguida/todo-perseguir` | 58.3 | 57.5 | 78 |
-| Difícil | `damero/vecinas/enseguida/todo-perseguir` | 50.2 | 50.0 | 60 |
+| Difícil | `barrido/vecinas/enseguida/todo-perseguir` | 49.9 | 50.0 | 60 |
 | Extremo | `densidad/densidad/enseguida/todo-perseguir` | 44.8 | 45.0 | 58 |
 
 | Duelo (500 partidas) | Victorias del nivel alto |
 |---|---:|
 | Normal vs Fácil | 491 de 500 (98.2 %) |
-| Difícil vs Normal | 362 de 500 (72.4 %) |
-| Extremo vs Difícil | 334 de 500 (66.8 %) |
+| Difícil vs Normal | 349 de 500 (69.8 %) |
+| Extremo vs Difícil | 320 de 500 (64.0 %) |
 
 ## repetir turno + barcos pegados + salvas
 
@@ -870,12 +870,12 @@ Mejor en la liga: `densidad/densidad/tras-tres/max-prob`.
 |---|---|---:|---:|---:|---:|---:|---:|
 | Fácil | `azar/sin-persecucion/enseguida/todo-perseguir` | 19.3 | 20.0 | 20 | 96.7 | 100.0 | 100 |
 | Normal | `azar/vecinas/enseguida/todo-perseguir` | 13.9 | 14.0 | 18 | 69.6 | 70.0 | 90 |
-| Difícil | `damero/vecinas/enseguida/todo-perseguir` | 12.0 | 12.0 | 14 | 60.2 | 60.0 | 70 |
+| Difícil | `barrido/vecinas/enseguida/todo-perseguir` | 12.0 | 12.0 | 14 | 60.1 | 60.0 | 70 |
 | Extremo | `densidad/densidad/enseguida/max-prob` | 11.1 | 11.0 | 13 | 55.6 | 55.0 | 65 |
 
 | Duelo (500 partidas) | Victorias del nivel alto |
 |---|---:|
 | Normal vs Fácil | 488 de 500 (97.6 %) |
-| Difícil vs Normal | 276 de 500 (55.2 %) |
-| Extremo vs Difícil | 293 de 500 (58.6 %) |
+| Difícil vs Normal | 287 de 500 (57.4 %) |
+| Extremo vs Difícil | 297 de 500 (59.4 %) |
 
