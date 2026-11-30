@@ -165,10 +165,24 @@ class ComputerMatchTest {
 
         val started = placing.placed(fleet(config, 3)).getOrNull()!!
         val decoded = LocalMatchCodec.decode(LocalMatchCodec.encode(started)!!)!!
+        assertEquals(started.id, decoded.id)
         assertEquals(started.state(), decoded.state())
         assertEquals(started.computer, decoded.computer)
         assertEquals(started.names, decoded.names)
         assertFalse(decoded.curtain)
+    }
+
+    @Test
+    fun `old saves without id still decode and rematch gets a fresh id`() {
+        val started = battle(level = Difficulty.HARD)
+        val legacyEncoded = LocalMatchCodec.encode(started)!! - "id"
+        val decoded = LocalMatchCodec.decode(legacyEncoded)!!
+        assertTrue(decoded.id.isNotBlank())
+        assertTrue(decoded.countsAsLossOnAbandon)
+
+        val rematch = started.rematch(seed = 8)
+        assertNotEquals(started.id, rematch.id)
+        assertFalse("en colocación no cuenta como derrota al abandonar", rematch.countsAsLossOnAbandon)
     }
 
     @Test

@@ -12,6 +12,7 @@ import com.battleship.engine.SalvoReport
 import com.battleship.engine.ai.ComputerPlayer
 import com.battleship.engine.ai.Difficulty
 import com.battleship.engine.flatMap
+import java.util.UUID
 import kotlin.random.Random
 
 /**
@@ -40,7 +41,13 @@ data class LocalMatch(
      * [Player.ONE], solo ella coloca y nunca se levanta la pantalla para pasar el dispositivo.
      */
     val computer: ComputerOpponent? = null,
+    /** Identificador único de la partida, conservado al guardar/restaurar y renovado en cada revancha. */
+    val id: String = newMatchId(),
 ) {
+    /** Abandonar esta partida ahora cuenta como derrota contra la computadora. */
+    val countsAsLossOnAbandon: Boolean
+        get() = computer != null && phase is MatchPhase.Battle && !phase.state.isOver
+
     fun name(player: Player): String = names[player.ordinal]
 
     /** Jugador cuyos tableros se muestran (o se mostrarán al tocar la pantalla para pasar el dispositivo). */
@@ -186,6 +193,7 @@ object LocalMatchCodec {
     fun encode(match: LocalMatch): Map<String, String>? {
         val base = mapOf(
             "version" to VERSION,
+            "id" to match.id,
             "name_one" to match.names[0],
             "name_two" to match.names[1],
             "repeat_turn" to match.config.repeatTurnOnHit.toString(),
@@ -241,8 +249,11 @@ object LocalMatchCodec {
             }
             else -> return null
         }
-        return LocalMatch(config, names, first, phase, curtain = computer == null, computer = computer)
+        val id = values["id"]?.takeIf { it.isNotBlank() } ?: newMatchId()
+        return LocalMatch(config, names, first, phase, curtain = computer == null, computer = computer, id = id)
     }
 
     private fun player(value: String?): Player? = Player.entries.firstOrNull { it.name == value }
 }
+
+internal fun newMatchId(): String = UUID.randomUUID().toString()

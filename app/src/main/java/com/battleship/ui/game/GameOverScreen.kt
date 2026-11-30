@@ -52,6 +52,7 @@ data class PlayerSummary(val name: String, val stats: PlayerStats, val board: Bo
  *
  * @param rematchLabel reemplaza «Revancha» (por ejemplo, mientras se espera al rival).
  * @param notice aviso sobre los botones (el rival pidió revancha, se fue, etc.).
+ * @param computerRecord línea con el récord contra el nivel de la computadora, o null para partidas que no suman.
  */
 @Composable
 fun GameOverScreen(
@@ -63,6 +64,7 @@ fun GameOverScreen(
     rematchEnabled: Boolean = true,
     rematchLabel: String? = null,
     notice: String? = null,
+    computerRecord: String? = null,
 ) {
     val theme = LocalBattleshipTheme.current
     val feedback = LocalFeedback.current
@@ -99,6 +101,15 @@ fun GameOverScreen(
                     players.map { stringResource(R.string.percent, it.stats.accuracy.roundToInt()) },
                 )
             }
+        }
+        if (computerRecord != null) {
+            Text(
+                computerRecord,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.primary,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
     // Los rótulos van en una fila y los tableros en otra: si un nombre largo ocupa dos líneas,

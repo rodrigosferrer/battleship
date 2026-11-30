@@ -107,6 +107,7 @@
     <string name="start_game">Empezar</string>
     <string name="replace_game_title">¿Empezar otra partida?</string>
     <string name="replace_game_text">Hay una partida en curso entre %1$s y %2$s. Si empezás una nueva, se descarta.</string>
+    <string name="replace_game_text_computer_loss">Hay una partida en curso entre %1$s y %2$s. Si empezás una nueva, se descarta y cuenta como derrota.</string>
     <string name="replace_game_confirm">Empezar nueva</string>
     <string name="cancel">Cancelar</string>
     <!-- Partida contra la computadora -->
@@ -131,6 +132,7 @@
     <string name="discard_game">Descartar</string>
     <string name="discard_game_title">¿Descartar la partida?</string>
     <string name="discard_game_text">Se pierde la partida entre %1$s y %2$s.</string>
+    <string name="discard_game_text_computer_loss">Se pierde la partida entre %1$s y %2$s y cuenta como derrota.</string>
 
     <string name="handoff_title">Pasale el dispositivo a %1$s</string>
     <string name="handoff_place">Le toca ubicar su flota.</string>
@@ -174,9 +176,24 @@
     <string name="abandon">Abandonar</string>
     <string name="abandon_title">¿Abandonar la partida?</string>
     <string name="abandon_text">La partida se termina y no se guarda.</string>
+    <string name="abandon_text_computer_loss">La partida se termina, no se guarda y cuenta como derrota.</string>
 
     <string name="winner">¡Ganó %1$s!</string>
     <string name="stats">Estadísticas</string>
+    <string name="computer_record">Contra %1$s: %2$d–%3$d</string>
+    <string name="stats_empty">Todavía no jugaste contra la computadora.</string>
+    <string name="stats_record">Ganadas – perdidas</string>
+    <string name="stats_record_value">%1$d–%2$d</string>
+    <string name="stats_accuracy">Precisión media</string>
+    <string name="stats_best_win">Mejor victoria</string>
+    <string name="stats_shots_count">%1$d tiros</string>
+    <string name="stats_current_streak">Racha actual</string>
+    <string name="stats_best_streak">Mejor racha</string>
+    <string name="stats_none">—</string>
+    <string name="stats_clear">Borrar estadísticas</string>
+    <string name="stats_clear_title">¿Borrar estadísticas?</string>
+    <string name="stats_clear_text">Se reinician a cero las estadísticas de todos los niveles contra la computadora.</string>
+    <string name="stats_clear_confirm">Borrar</string>
     <string name="stat_shots">Tiros</string>
     <string name="stat_hits">Aciertos</string>
     <string name="stat_accuracy">Precisión</string>
