@@ -97,6 +97,7 @@ internal fun MainMenu(
     onContinue: () -> Unit,
     onDiscard: () -> Unit,
     onLocal: () -> Unit,
+    onComputer: () -> Unit,
     onNearby: () -> Unit,
     onSettings: () -> Unit,
     onRules: () -> Unit,
@@ -121,6 +122,9 @@ internal fun MainMenu(
         }
         Button(onClick = onLocal, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.play_local))
+        }
+        OutlinedButton(onClick = onComputer, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.play_computer))
         }
         OutlinedButton(onClick = onNearby, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.play_nearby))

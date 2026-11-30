@@ -15,9 +15,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -25,10 +27,14 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.battleship.R
 import com.battleship.engine.GameConfig
 import com.battleship.engine.Player
+import com.battleship.engine.ai.Difficulty
+import com.battleship.theme.BattleOutcome
 import com.battleship.game.LocalMatch
 import com.battleship.game.LocalMatchStore
 import com.battleship.game.MatchPhase
+import kotlin.random.Random
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 
 /**
  * Tiempo para leer los resultados antes de la pantalla para pasar el dispositivo o la pantalla
@@ -41,15 +47,31 @@ private const val FINISH_DELAY_MS = 2600L
 /** Configuración de una partida nueva; si hay otra en curso, pide confirmación antes de descartarla. */
 @Composable
 fun LocalSetup(store: LocalMatchStore, onStarted: () -> Unit, onBack: () -> Unit) {
-    var replacing by remember { mutableStateOf<LocalMatch?>(null) }
-    SetupScreen(onStart = { config: GameConfig, names: List<String> ->
-        val next = LocalMatch.start(config, names)
-        if (store.resumable != null) replacing = next
-        else {
-            store.set(next)
-            onStarted()
-        }
+    val start = rememberMatchStarter(store, onStarted)
+    SetupScreen(onStart = { config: GameConfig, names: List<String> -> start(LocalMatch.start(config, names)) }, onBack = onBack)
+}
+
+/**
+ * Configuración de una partida contra la computadora. La persona usa el nombre de Ajustes (o
+ * «Jugador»); si hay otra partida en curso, de cualquier modo, pide confirmar el reemplazo.
+ */
+@Composable
+fun ComputerSetup(store: LocalMatchStore, playerName: String, onStarted: () -> Unit, onBack: () -> Unit) {
+    val start = rememberMatchStarter(store, onStarted)
+    val person = playerName.trim().ifEmpty { stringResource(R.string.player_default) }
+    val levels = Difficulty.entries.associateWith { stringResource(R.string.computer_name, stringResource(it.label)) }
+    ComputerSetupScreen(onStart = { config, level ->
+        start(LocalMatch.startVsComputer(config, listOf(person, levels.getValue(level)), level))
     }, onBack = onBack)
+}
+
+/**
+ * Devuelve la función que empieza una partida: si hay otra guardada (sea por turnos o contra la
+ * computadora, porque hay una sola), muestra el diálogo para confirmar el reemplazo.
+ */
+@Composable
+private fun rememberMatchStarter(store: LocalMatchStore, onStarted: () -> Unit): (LocalMatch) -> Unit {
+    var replacing by remember { mutableStateOf<LocalMatch?>(null) }
     val pending = replacing
     val current = store.resumable
     if (pending != null && current != null) {
@@ -65,6 +87,13 @@ fun LocalSetup(store: LocalMatchStore, onStarted: () -> Unit, onBack: () -> Unit
             onDismiss = { replacing = null },
         )
     }
+    return { next ->
+        if (store.resumable != null) replacing = next
+        else {
+            store.set(next)
+            onStarted()
+        }
+    }
 }
 
 /**
@@ -79,8 +108,11 @@ fun LocalGame(store: LocalMatchStore, onExit: () -> Unit) {
         LaunchedEffect(Unit) { onExit() }
         return
     }
-    HideFromRecents()
-    HideWhenStopped(store)
+    // Contra la computadora no hay nada que esconder: la flota rival nunca se muestra y no se pasa el dispositivo.
+    if (match.computer == null) {
+        HideFromRecents()
+        HideWhenStopped(store)
+    }
 
     var abandoning by rememberSaveable { mutableStateOf(false) }
     BackHandler {
@@ -112,6 +144,7 @@ fun LocalGame(store: LocalMatchStore, onExit: () -> Unit) {
                     onAbandon = { abandoning = true },
                 )
             }
+            phase is MatchPhase.Battle && match.computer != null -> ComputerBattle(store, match, phase) { abandoning = true }
             phase is MatchPhase.Battle -> LocalBattle(store, match, phase) { abandoning = true }
             phase is MatchPhase.Finished -> {
                 val state = phase.state
@@ -126,6 +159,9 @@ fun LocalGame(store: LocalMatchStore, onExit: () -> Unit) {
                         store.discard()
                         onExit()
                     },
+                    // En un dispositivo se celebra al ganador; contra la computadora, la persona ve si perdió.
+                    outcome = if (match.computer != null && state.winner == Player.TWO) BattleOutcome.Defeat
+                    else BattleOutcome.Victory,
                 )
             }
         }
@@ -187,6 +223,77 @@ private fun LocalBattle(store: LocalMatchStore, match: LocalMatch, phase: MatchP
         onAbandon = onAbandon,
     )
 }
+
+/**
+ * Batalla contra la computadora, siempre vista por la persona ([Player.ONE]). En el turno de la
+ * computadora deja leer el último resultado, muestra que está pensando durante una pausa de
+ * [THINK_MIN_MS]–[THINK_MAX_MS] y dispara. Solo dispara con la actividad en primer plano y su
+ * ventana con el foco (no en Recientes ni con el diálogo de abandonar abierto), y
+ * [LocalMatch.computerTurn] ignora la llamada si el historial ya cambió: ni girar, ni volver de
+ * segundo plano, ni restaurar tras un cierre repiten o pierden un tiro.
+ */
+@Composable
+private fun ComputerBattle(store: LocalMatchStore, match: LocalMatch, phase: MatchPhase.Battle, onAbandon: () -> Unit) {
+    val state = phase.state
+    val report = phase.lastReport
+    val size = state.history.size
+    val computerTurn = state.currentPlayer == Player.TWO
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val window = LocalWindowInfo.current
+    var thinking by remember { mutableStateOf(false) }
+
+    // En Recientes la ventana sigue RESUMED (miniatura en vivo) pero pierde el foco; con un diálogo abierto, también.
+    suspend fun inFront() {
+        lifecycle.currentStateFlow.first { it.isAtLeast(Lifecycle.State.RESUMED) }
+        snapshotFlow { window.isWindowFocused }.first { it }
+    }
+
+    LaunchedEffect(size, computerTurn) {
+        thinking = false
+        when {
+            state.isOver -> {
+                if (report != null) delay(FINISH_DELAY_MS)
+                store.update { it.finish() }
+            }
+            computerTurn -> {
+                // Primero se leen los resultados del último tiro (su efecto no se corta); después piensa.
+                if (report != null) delay(HANDOFF_DELAY_MS)
+                inFront()
+                thinking = true
+                delay(Random.nextLong(THINK_MIN_MS, THINK_MAX_MS + 1))
+                inFront()
+                store.update { it.computerTurn(size).getOrNull() ?: it }
+            }
+        }
+    }
+
+    val latest = state.history.lastOrNull()
+    val mine = latest?.shooter == Player.ONE
+    BattleScreen(
+        playerName = match.name(Player.ONE),
+        opponentName = match.name(Player.TWO),
+        target = state.targetBoard(Player.ONE),
+        own = state.ownBoard(Player.ONE).getOrNull()!!,
+        canFire = state.currentPlayer == Player.ONE,
+        salvo = state.config.salvo,
+        shotsAllowed = state.shotsAllowed,
+        rivalAfloat = state.shipsAfloat(Player.TWO),
+        lastReport = report.takeIf { mine },
+        reportKey = size,
+        keepsTurn = report != null && mine && state.currentPlayer == Player.ONE,
+        onFire = { shots -> store.update { it.fire(shots).getOrNull() ?: it } },
+        onPass = null,
+        onAbandon = onAbandon,
+        title = if (computerTurn) stringResource(R.string.computer_turn) else null,
+        incoming = report.takeIf { latest != null && !mine },
+        incomingKey = size,
+        status = if (computerTurn && thinking && !state.isOver) stringResource(R.string.computer_thinking) else null,
+    )
+}
+
+/** Pausa del turno de la computadora, después de leer el resultado anterior. */
+private const val THINK_MIN_MS = 800L
+private const val THINK_MAX_MS = 1200L
 
 /**
  * Sin esto, la captura que Android guarda para «Recientes» (y que muestra al volver, antes del

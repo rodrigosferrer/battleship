@@ -9,7 +9,18 @@ import com.battleship.engine.GameConfig
 import com.battleship.engine.GameState
 import com.battleship.engine.Player
 import com.battleship.engine.SalvoReport
+import com.battleship.engine.ai.ComputerPlayer
+import com.battleship.engine.ai.Difficulty
 import com.battleship.engine.flatMap
+import kotlin.random.Random
+
+/**
+ * Rival de la computadora: siempre es [Player.TWO]. La [seed] fija su flota y sus tiros, y se
+ * guarda con la partida para que, al restaurarla, siga jugando igual.
+ */
+data class ComputerOpponent(val level: Difficulty, val seed: Long) {
+    val player: ComputerPlayer get() = ComputerPlayer(level, seed)
+}
 
 /**
  * Partida en un solo dispositivo. Lo que se ve en pantalla sale siempre de [viewer] y de [curtain],
@@ -24,6 +35,11 @@ data class LocalMatch(
     val phase: MatchPhase,
     /** Pantalla para pasar el dispositivo levantada: no se muestra ningún tablero. */
     val curtain: Boolean,
+    /**
+     * Si no es null, se juega contra la computadora ([Player.TWO]): la persona es siempre
+     * [Player.ONE], solo ella coloca y nunca se levanta la pantalla para pasar el dispositivo.
+     */
+    val computer: ComputerOpponent? = null,
 ) {
     fun name(player: Player): String = names[player.ordinal]
 
@@ -37,7 +53,8 @@ data class LocalMatch(
 
     /** Tras mostrar los resultados de un tiro, el dispositivo tiene que pasar al otro jugador. */
     val needsHandoff: Boolean
-        get() = phase is MatchPhase.Battle && !phase.state.isOver && phase.state.currentPlayer != phase.viewer
+        get() = computer == null && phase is MatchPhase.Battle && !phase.state.isOver &&
+            phase.state.currentPlayer != phase.viewer
 
     /** Baja la pantalla para pasar el dispositivo: el jugador correcto la tocó. */
     fun reveal(): LocalMatch = when {
@@ -47,7 +64,12 @@ data class LocalMatch(
     }
 
     /** Oculta todo hasta que el jugador que tiene que actuar toque la pantalla. */
-    fun hide(): LocalMatch = when (phase) {
+    fun hide(): LocalMatch = when {
+        computer != null -> finish()
+        else -> hideForHandoff()
+    }
+
+    private fun hideForHandoff(): LocalMatch = when (phase) {
         is MatchPhase.Finished -> this
         is MatchPhase.Battle ->
             if (phase.state.isOver) finish() else copy(curtain = true, phase = phase.handedOver())
@@ -57,6 +79,11 @@ data class LocalMatch(
     /** Termina la colocación de [MatchPhase.Placing.player] con [fleet]. */
     fun placed(fleet: Fleet): EngineResult<LocalMatch> {
         val placing = phase as MatchPhase.Placing
+        if (computer != null) {
+            return GameState.start(config, fleet, computer.player.placeFleet(config), firstPlayer).flatMap { state ->
+                EngineResult.Ok(copy(phase = MatchPhase.Battle(state, Player.ONE, null), curtain = false))
+            }
+        }
         if (placing.player == Player.ONE) {
             return EngineResult.Ok(
                 copy(phase = MatchPhase.Placing(Player.TWO, FleetLayout.empty(config), fleet), curtain = true)
@@ -83,10 +110,46 @@ data class LocalMatch(
         return copy(phase = MatchPhase.Finished(battle.state), curtain = false)
     }
 
-    /** Misma configuración y nombres; empieza el que no empezó la partida anterior. */
-    fun rematch(): LocalMatch = start(config, names, firstPlayer.opponent)
+    /**
+     * Juega el turno de la computadora si le toca y el historial todavía tiene [expectedHistory]
+     * salvas; si no, devuelve la misma partida. Así, llamarlo de nuevo con el mismo valor (al
+     * restaurar, al girar o desde una corrutina repetida) nunca dispara dos veces.
+     */
+    fun computerTurn(expectedHistory: Int): EngineResult<LocalMatch> {
+        val opponent = computer ?: return EngineResult.Ok(this)
+        val battle = phase as? MatchPhase.Battle ?: return EngineResult.Ok(this)
+        val state = battle.state
+        if (state.currentPlayer != Player.TWO || state.history.size != expectedHistory) return EngineResult.Ok(this)
+        return opponent.player.chooseShots(state, Player.TWO).flatMap { shots -> state.fire(Player.TWO, shots) }
+            .flatMap { move -> EngineResult.Ok(copy(phase = MatchPhase.Battle(move.state, Player.ONE, move.report))) }
+    }
+
+    /**
+     * Misma configuración y nombres; empieza el que no empezó la partida anterior. Contra la
+     * computadora mantiene el nivel con otra semilla, para que su flota cambie.
+     */
+    fun rematch(seed: Long = Random.nextLong()): LocalMatch = when (computer) {
+        null -> start(config, names, firstPlayer.opponent)
+        else -> startVsComputer(config, names, computer.level, firstPlayer.opponent, seed)
+    }
 
     companion object {
+        /** Partida contra la computadora: [names] son la persona y la computadora, en ese orden. */
+        fun startVsComputer(
+            config: GameConfig,
+            names: List<String>,
+            level: Difficulty,
+            firstPlayer: Player = Player.ONE,
+            seed: Long = Random.nextLong(),
+        ) = LocalMatch(
+            config = config,
+            names = names,
+            firstPlayer = firstPlayer,
+            phase = MatchPhase.Placing(Player.ONE, FleetLayout.empty(config), null),
+            curtain = false,
+            computer = ComputerOpponent(level, seed),
+        )
+
         fun start(config: GameConfig, names: List<String>, firstPlayer: Player = Player.ONE) = LocalMatch(
             config = config,
             names = names,
@@ -114,8 +177,8 @@ sealed interface MatchPhase {
 
 /**
  * Guarda una partida en curso como pares clave-valor de texto. Al restaurarla la pantalla para
- * pasar el dispositivo queda levantada para el jugador que tiene que actuar. Las partidas terminadas
- * no se guardan.
+ * pasar el dispositivo queda levantada para el jugador que tiene que actuar, salvo contra la
+ * computadora, que no la usa. Las partidas terminadas no se guardan.
  */
 object LocalMatchCodec {
     private const val VERSION = "1"
@@ -129,7 +192,9 @@ object LocalMatchCodec {
             "ships_touch" to match.config.shipsCanTouch.toString(),
             "salvo" to match.config.salvo.toString(),
             "first_player" to match.firstPlayer.name,
-        )
+        ) + (match.computer?.let { c ->
+            mapOf("opponent" to "computer", "level" to c.level.name, "seed" to c.seed.toString())
+        } ?: emptyMap())
         return when (val phase = match.phase) {
             is MatchPhase.Placing -> base + buildMap {
                 put("phase", "placing")
@@ -151,11 +216,19 @@ object LocalMatchCodec {
             salvo = values["salvo"].toBoolean(),
         )
         val first = player(values["first_player"]) ?: return null
+        val computer = when (values["opponent"]) {
+            null -> null
+            "computer" -> ComputerOpponent(
+                Difficulty.entries.firstOrNull { it.name == values["level"] } ?: return null,
+                values["seed"]?.toLongOrNull() ?: return null,
+            )
+            else -> return null
+        }
         val phase = when (values["phase"]) {
             "placing" -> {
                 val player = player(values["placing_player"]) ?: return null
                 val fleetOne = values["fleet_one"]?.let { EngineJson.decodeFleet(it, config).getOrNull() ?: return null }
-                if (player == Player.TWO && fleetOne == null) return null
+                if (player == Player.TWO && (fleetOne == null || computer != null)) return null
                 val layout = values["layout"]?.let { EngineJson.decodeLayout(it).getOrNull() }
                     ?.takeIf { it.config == config } ?: FleetLayout.empty(config)
                 MatchPhase.Placing(player, layout, fleetOne)
@@ -163,11 +236,12 @@ object LocalMatchCodec {
             "battle" -> {
                 val state = EngineJson.decodeState(values["state"] ?: return null).getOrNull() ?: return null
                 if (state.config != config || state.isOver) return null
-                MatchPhase.Battle(state, state.currentPlayer ?: return null, null)
+                val viewer = if (computer != null) Player.ONE else state.currentPlayer ?: return null
+                MatchPhase.Battle(state, viewer, null)
             }
             else -> return null
         }
-        return LocalMatch(config, names, first, phase, curtain = true)
+        return LocalMatch(config, names, first, phase, curtain = computer == null, computer = computer)
     }
 
     private fun player(value: String?): Player? = Player.entries.firstOrNull { it.name == value }

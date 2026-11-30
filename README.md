@@ -1,6 +1,6 @@
 # Batalla Naval
 
-Base del juego para Android, en español, en vertical u horizontal (gira con el dispositivo). Incluye ajustes, tres temas provisorios y una galería para probarlos. Se juega en un solo dispositivo por turnos o en dos dispositivos cercanos con Nearby Connections.
+Base del juego para Android, en español, en vertical u horizontal (gira con el dispositivo). Incluye ajustes, tres temas provisorios y una galería para probarlos. Se juega en un solo dispositivo por turnos, contra la computadora o en dos dispositivos cercanos con Nearby Connections.
 
 ## Compilar y correr los tests
 
@@ -47,6 +47,19 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 
 También podés transferir el APK, abrirlo desde Archivos y permitir que esa app instale APKs si Android lo solicita. Si ya existe una instalación firmada con otra clave, desinstalala primero. Al desinstalarla se borran sus ajustes locales.
 
+## Jugar contra la computadora
+
+Desde el menú, «Jugar contra la computadora» pide el nivel y las variantes. Se juega con el nombre de Ajustes (o «Jugador» si está vacío). Solo colocás tu flota; la computadora coloca la suya al azar y dispara sola, tras una pausa corta, sobre tu flota. La partida se guarda en cada cambio y es la misma partida guardada que la de un dispositivo: empezar una nueva de cualquier modo pide confirmar el reemplazo. La revancha mantiene el nivel y las variantes y alterna quién empieza.
+
+| Nivel | Cómo juega |
+|---|---|
+| Fácil | Dispara al azar y no remata lo que toca. |
+| Normal | Dispara al azar; cuando toca un barco, sigue por las casillas vecinas hasta hundirlo. |
+| Difícil | Barre el tablero en damero según tu barco más chico a flote y remata lo que toca. |
+| Extremo | Apunta donde es más probable que haya un barco; con salvas reparte los tiros entre buscar y rematar. |
+
+Las estrategias de cada nivel están en `engine/src/main/kotlin/com/battleship/engine/ai/Computer.kt` (`Difficulty.strategy`) y las simulaciones que las eligieron, en `docs/simulaciones.md`.
+
 ## Jugar en dos dispositivos
 
 Usa Nearby Connections, así que los dos dispositivos necesitan los servicios de Google Play. Sin ellos, el modo muestra que no está disponible. Al entrar, la app explica para qué pide los permisos y después los solicita.
@@ -66,7 +79,7 @@ Los tests de `app/src/test/java/com/battleship/nearby/` juegan partidas completa
 ## Puntos de integración
 
 - `:engine` es Kotlin/JVM puro. El código de producción del motor entra en `engine/src/main/kotlin`.
-- `MainActivity.kt` registra las rutas `local_game` y `nearby_game`.
+- `MainActivity.kt` registra las rutas `local_game`, `computer_game` y `nearby_game`; las partidas de un dispositivo y contra la computadora se juegan en `local_match`.
 - Cada tema implementa `BattleshipTheme` desde su paquete en `app/src/main/java/com/battleship/theme/`. En ese mismo paquete puede agregar recursos en `res/` con prefijo `naval_`, `minimal_` o `paper_` para evitar colisiones. Cada paquete tiene su propio `CREDITS.md`.
 - `BattleBoard` usa posiciones de base cero (`row`, `column`) y toma las celdas de un proveedor. Las pantallas pueden usar `LocalBattleshipTheme` para renderizar la flota y los efectos, y `LocalFeedback` para reproducir los eventos según los ajustes del jugador. Arriba y a la izquierda están la proa vertical y la horizontal.
 - El build incluye animaciones de Compose y soporte para fuentes descargadas y empaquetadas. Los sonidos cortos usan `SoundPool` de Android.

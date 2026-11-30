@@ -2,6 +2,7 @@
     <string name="app_name">Batalla Naval</string>
     <string name="play_local">Jugar en este dispositivo</string>
     <string name="play_nearby">Jugar en dos dispositivos</string>
+    <string name="play_computer">Jugar contra la computadora</string>
     <string name="settings">Ajustes</string>
     <string name="gallery">Galería de temas</string>
     <string name="how_to_play">Cómo se juega</string>
@@ -67,6 +68,21 @@
     <string name="replace_game_text">Hay una partida en curso entre %1$s y %2$s. Si empezás una nueva, se descarta.</string>
     <string name="replace_game_confirm">Empezar nueva</string>
     <string name="cancel">Cancelar</string>
+    <!-- Partida contra la computadora -->
+    <string name="computer_game">Contra la computadora</string>
+    <string name="player_default">Jugador</string>
+    <string name="computer_name">Computadora (%1$s)</string>
+    <string name="computer_level">Nivel</string>
+    <string name="level_easy">Fácil</string>
+    <string name="level_easy_detail">Dispara al azar y no remata los barcos que toca.</string>
+    <string name="level_normal">Normal</string>
+    <string name="level_normal_detail">Dispara al azar; cuando toca un barco, sigue por las casillas vecinas hasta hundirlo.</string>
+    <string name="level_hard">Difícil</string>
+    <string name="level_hard_detail">Barre el tablero en damero según tu barco más chico a flote y remata lo que toca.</string>
+    <string name="level_extreme">Extremo</string>
+    <string name="level_extreme_detail">Calcula dónde es más probable que haya un barco y apunta ahí; con salvas reparte los tiros entre buscar y rematar.</string>
+    <string name="computer_turn">Turno de la computadora</string>
+    <string name="computer_thinking">La computadora está pensando…</string>
 
     <string name="saved_game">Partida en curso</string>
     <string name="saved_game_players">%1$s contra %2$s</string>

@@ -34,6 +34,7 @@ import com.battleship.ui.MainMenu
 import com.battleship.ui.Rules
 import com.battleship.ui.SettingsScreen
 import com.battleship.game.LocalMatchStore
+import com.battleship.ui.game.ComputerSetup
 import com.battleship.ui.game.LocalGame
 import com.battleship.ui.game.LocalSetup
 import com.battleship.ui.nearby.NearbyGame
@@ -89,6 +90,7 @@ private object Route {
     const val Rules = "rules"
     const val LocalGame = "local_game"
     const val LocalMatch = "local_match"
+    const val ComputerGame = "computer_game"
     const val NearbyGame = "nearby_game"
 }
 
@@ -121,6 +123,7 @@ private fun Navigation(settings: Settings, matches: LocalMatchStore, modifier: M
                 onContinue = { go(Route.LocalMatch) },
                 onDiscard = { matches.discard() },
                 onLocal = { go(Route.LocalGame) },
+                onComputer = { go(Route.ComputerGame) },
                 onNearby = { go(Route.NearbyGame) },
                 onSettings = { go(Route.Settings) },
                 onRules = { go(Route.Rules) },
@@ -138,6 +141,11 @@ private fun Navigation(settings: Settings, matches: LocalMatchStore, modifier: M
         composable(Route.Rules) { Rules(back) }
         composable(Route.LocalGame) {
             LocalSetup(matches, onStarted = {
+                nav.navigate(Route.LocalMatch) { popUpTo(Route.Menu) }
+            }, onBack = back)
+        }
+        composable(Route.ComputerGame) {
+            ComputerSetup(matches, settings.current.playerName, onStarted = {
                 nav.navigate(Route.LocalMatch) { popUpTo(Route.Menu) }
             }, onBack = back)
         }
