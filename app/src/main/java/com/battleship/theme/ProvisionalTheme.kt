@@ -19,6 +19,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
@@ -69,6 +70,11 @@ abstract class ProvisionalTheme(
         when (cell.placement) {
             Placement.Normal -> Unit
             Placement.Selected -> drawRect(colors.secondary, style = Stroke(stroke * 2))
+            // Provisorio: borde fino y punteado, más tenue que la selección.
+            Placement.Queued -> drawRect(
+                colors.secondary.copy(alpha = .6f),
+                style = Stroke(stroke, pathEffect = PathEffect.dashPathEffect(floatArrayOf(unit * .12f, unit * .08f))),
+            )
             Placement.Invalid -> {
                 drawRect(damage.copy(alpha = .24f))
                 drawRect(damage, style = Stroke(stroke * 2))

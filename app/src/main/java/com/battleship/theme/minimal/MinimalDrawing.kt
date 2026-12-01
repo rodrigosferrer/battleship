@@ -120,7 +120,34 @@ internal fun DrawScope.drawMinimalCell(cell: BoardCell) {
             drawPath(Path().apply { addRoundRect(outline) }, p.accent, style = Stroke(unit * .06f))
         }
         Placement.Forbidden -> drawForbiddenZone()
+        Placement.Queued -> drawQueued()
     }
+}
+
+/**
+ * Target marked while the rival plays (remote match), fired on the player's own turn. Lighter than
+ * Selected and told apart by shape: four thin corner brackets and a hollow centre ring, no full
+ * outline (Selected is a thick solid frame, Forbidden a dashed one with hatching).
+ */
+private fun DrawScope.drawQueued() {
+    val p = MinimalPalette
+    val unit = size.minDimension
+    val color = p.ink.copy(alpha = .55f)
+    val stroke = max(unit * .045f, 1f)
+    val inset = unit * (TILE_GAP + .06f)
+    val arm = unit * .2f
+    val w = size.width
+    val h = size.height
+    listOf(
+        Offset(inset, inset) to Offset(1f, 1f),
+        Offset(w - inset, inset) to Offset(-1f, 1f),
+        Offset(inset, h - inset) to Offset(1f, -1f),
+        Offset(w - inset, h - inset) to Offset(-1f, -1f),
+    ).forEach { (corner, dir) ->
+        drawLine(color, corner, corner + Offset(arm * dir.x, 0f), stroke, StrokeCap.Round)
+        drawLine(color, corner, corner + Offset(0f, arm * dir.y), stroke, StrokeCap.Round)
+    }
+    drawCircle(color, unit * .11f, Offset(w / 2, h / 2), style = Stroke(stroke))
 }
 
 /**

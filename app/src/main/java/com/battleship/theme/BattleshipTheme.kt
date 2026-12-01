@@ -19,8 +19,10 @@ enum class ShipPart { Bow, Middle, Stern }
  * - [Forbidden]: zona prohibida. Agua vecina (diagonales incluidas) a un barco ya colocado
  *   cuando la variante no permite barcos pegados: ahí no puede ir ningún barco. Debe verse
  *   distinta de [Selected] y de [Invalid], y no taparles el agua de fondo.
+ * - [Queued]: objetivo marcado «en espera» mientras juega el rival (partida remota); se dispara
+ *   en el turno propio. Más tenue que [Selected] y distinguible de ella sin depender del color.
  */
-enum class Placement { Normal, Selected, Invalid, Forbidden }
+enum class Placement { Normal, Selected, Invalid, Forbidden, Queued }
 
 sealed interface CellContent {
     data object Water : CellContent

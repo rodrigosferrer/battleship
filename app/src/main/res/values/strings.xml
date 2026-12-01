@@ -85,6 +85,7 @@
     <string name="cell_selected">%1$s, seleccionada</string>
     <string name="cell_invalid">%1$s, posición inválida</string>
     <string name="cell_forbidden">%1$s, zona prohibida</string>
+    <string name="cell_queued">%1$s, marcada para tu turno</string>
     <string name="cell_description">%1$s%2$s, %3$s</string>
     <string name="row_number">%1$d</string>
     <string-array name="board_columns">
@@ -172,6 +173,14 @@
     <string name="fire_at">Disparar a %1$s</string>
     <string name="fire_salvo">Disparar salva (%1$d/%2$d)</string>
     <string name="keep_firing">¡Acertaste! Volvés a disparar.</string>
+    <string name="queue_pick_one">Podés marcar tu próximo objetivo: se dispara en tu turno</string>
+    <string name="queue_one">Marcaste %1$s · se dispara en tu turno</string>
+    <string name="queue_pick_many">Podés marcar hasta %1$d objetivos: se disparan en tu turno</string>
+    <string name="queue_many">Marcaste %1$d de %2$d · se disparan en tu turno</string>
+    <string name="queue_dropped_one">Se descartó %1$s: %2$s</string>
+    <string name="queue_dropped_many">Se descartaron %1$s: %2$s</string>
+    <string name="queue_left_one">te queda 1 tiro</string>
+    <string name="queue_left_many">te quedan %1$d tiros</string>
     <string name="pass_phone">Pasar el dispositivo</string>
     <string name="result_miss">%1$s: agua</string>
     <string name="result_hit">%1$s: impacto</string>

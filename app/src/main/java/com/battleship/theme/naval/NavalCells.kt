@@ -46,6 +46,7 @@ internal fun DrawScope.drawNavalCell(cell: BoardCell) {
         Placement.Selected -> selected(u)
         Placement.Invalid -> invalid(u)
         Placement.Forbidden -> drawNavalForbidden()
+        Placement.Queued -> queued(u)
     }
 }
 
@@ -104,6 +105,31 @@ private fun DrawScope.sunk(u: Float) {
     drawLine(P.Rust, Offset(size.width - inset, inset), Offset(inset, size.height - inset), u * .13f, StrokeCap.Round)
     drawRect(P.Rust, Offset(u * .03f, u * .03f), Size(size.width - u * .06f, size.height - u * .06f),
         alpha = .75f, style = Stroke(u * .05f))
+}
+
+/**
+ * Objetivo marcado en espera del turno propio: las esquinas de la mira, más finas, cortas y
+ * translúcidas, sin la cruz central y con un punto de sonar hueco. Se lee como «apuntado, todavía
+ * no»: más tenue que [selected] y distinto por forma, no solo por opacidad.
+ */
+private fun DrawScope.queued(u: Float) {
+    drawRect(P.Sonar, alpha = .07f)
+    val color = Color(0xFFDFFFF2).copy(alpha = .7f)
+    val stroke = maxOf(u * .045f, 1f)
+    val inset = u * .12f
+    val arm = u * .18f
+    val w = size.width
+    val h = size.height
+    listOf(
+        Offset(inset, inset) to Offset(1f, 1f),
+        Offset(w - inset, inset) to Offset(-1f, 1f),
+        Offset(inset, h - inset) to Offset(1f, -1f),
+        Offset(w - inset, h - inset) to Offset(-1f, -1f),
+    ).forEach { (corner, dir) ->
+        drawLine(color, corner, corner + Offset(arm * dir.x, 0f), stroke, StrokeCap.Square)
+        drawLine(color, corner, corner + Offset(0f, arm * dir.y), stroke, StrokeCap.Square)
+    }
+    drawCircle(color, u * .1f, center, style = Stroke(stroke))
 }
 
 /** Seleccionada: esquinas de mira y retícula en verde sonar claro. */
