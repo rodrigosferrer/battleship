@@ -98,6 +98,8 @@ internal fun MainMenu(
     onContinue: () -> Unit,
     onDiscard: () -> Unit,
     savedOnline: String? = null,
+    /** Reemplaza el texto del diálogo de abandonar la partida en línea (partida de torneo). */
+    discardOnlineText: String? = null,
     onContinueOnline: () -> Unit = {},
     onDiscardOnline: () -> Unit = {},
     onLocal: () -> Unit,
@@ -217,7 +219,7 @@ internal fun MainMenu(
         AlertDialog(
             onDismissRequest = { discardingOnline = false },
             title = { Text(stringResource(R.string.discard_online_game_title)) },
-            text = { Text(stringResource(R.string.discard_online_game_text, savedOnline)) },
+            text = { Text(discardOnlineText ?: stringResource(R.string.discard_online_game_text, savedOnline)) },
             confirmButton = {
                 TextButton(onClick = {
                     discardingOnline = false

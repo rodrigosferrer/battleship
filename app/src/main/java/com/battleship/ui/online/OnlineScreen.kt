@@ -35,6 +35,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -59,6 +60,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.battleship.R
 import com.battleship.engine.GameConfig
 import com.battleship.nearby.Link
+import com.battleship.nearby.NearbyState
 import com.battleship.nearby.Stage
 import com.battleship.online.JoinResult
 import com.battleship.online.ONLINE_RECONNECT_WINDOW_MS
@@ -76,10 +78,12 @@ import com.battleship.online.Room
 import com.battleship.online.RoomCode
 import com.battleship.online.RoomService
 import com.battleship.online.SignInResult
+import com.battleship.online.TournamentGames
 import com.battleship.online.onlineName
 import com.battleship.ui.Screen
 import com.battleship.ui.game.Variant
 import com.battleship.ui.remote.Notice
+import com.battleship.ui.remote.NoticeText
 import com.battleship.ui.remote.OnLifecycle
 import com.battleship.ui.remote.RemoteGame
 import com.battleship.ui.remote.RemoteMode
@@ -172,7 +176,17 @@ private fun OnlineLobby(
     // el sistema restaura la app directo en esta pantalla, sin pasar por el menú.
     val saved = store.saved
     if (saved != null) {
-        ResumeOnline(setup, store, saved, signedIn.uid, onEnded, onExit)
+        ResumeOnline(
+            setup = setup,
+            saved = saved,
+            uid = signedIn.uid,
+            onResume = { room, remainingMs -> OnlineGames.resume(setup.database, saved, room, remainingMs, store) },
+            onEnded = {
+                OnlineGames.discardSaved(store, setup)
+                onEnded()
+            },
+            onExit = onExit,
+        )
         return
     }
     val name = onlineName(playerName, signedIn.googleName, stringResource(R.string.nearby_default_name))
@@ -374,26 +388,27 @@ private class Fetched(val room: Room?)
 
 /**
  * Vuelve a la partida guardada [saved]: con la misma cuenta, dentro del plazo y si la sala sigue,
- * retoma la sesión donde quedó; si no, la partida terminó ([onEnded]) y se descarta.
+ * retoma la sesión donde quedó ([onResume], con la sala y lo que le queda de espera al otro); si
+ * no, la partida terminó ([onEnded]). La usan el modo en línea y las partidas de torneo.
  */
 @Composable
-private fun ResumeOnline(
+internal fun ResumeOnline(
     setup: OnlineSetup.Ready,
-    store: OnlineMatchStore,
     saved: SavedOnlineMatch,
     uid: String?,
+    onResume: (Room, Long) -> Unit,
     onEnded: () -> Unit,
     onExit: () -> Unit,
+    @StringRes title: Int = R.string.online_title,
 ) {
+    val onResume by rememberUpdatedState(onResume)
+    val onEnded by rememberUpdatedState(onEnded)
     val service = remember(setup) { RoomService(setup.database, setup.auth) }
     var failed by remember { mutableStateOf(false) }
     var attempt by remember { mutableIntStateOf(0) }
     LaunchedEffect(saved.code, attempt) {
         failed = false
-        val end = {
-            OnlineGames.discardSaved(store, setup)
-            onEnded()
-        }
+        val end = { onEnded() }
         if (uid != saved.myUid || resumeStatus(saved, System.currentTimeMillis()) == ResumeStatus.Expired) {
             end()
             return@LaunchedEffect
@@ -410,17 +425,17 @@ private fun ResumeOnline(
             end()
             return@LaunchedEffect
         }
-        OnlineGames.resume(setup.database, saved, room, status.remainingMs, store)
+        onResume(room, status.remainingMs)
     }
     if (failed) {
-        Screen(R.string.online_title, onExit) {
+        Screen(title, onExit) {
             ErrorText(stringResource(R.string.online_server_error))
             Button(onClick = { attempt++ }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
                 Text(stringResource(R.string.retry))
             }
         }
     } else {
-        Waiting(R.string.online_title, stringResource(R.string.online_resuming, saved.rivalName), onExit)
+        Waiting(title, stringResource(R.string.online_resuming, saved.rivalName), onExit)
     }
 }
 
@@ -439,8 +454,20 @@ internal suspend fun <T> serverCall(call: suspend () -> T): T? = try {
 
 // -------------------------------------------------------------------- Partida
 
+/**
+ * La partida en línea abierta. Una partida de torneo es esta misma, con otro [mode] (sin revancha,
+ * con sus avisos), otra sala de espera ([lobby]), [onLobbyBack] para cancelarla y [closedNotice]
+ * para el aviso de la sala borrada sin conexión (gaveUp: el otro esperó todo el plazo).
+ */
 @Composable
-private fun OnlineMatch(game: OnlineGame, onExit: () -> Unit) {
+internal fun OnlineMatch(
+    game: OnlineGame,
+    onExit: () -> Unit,
+    onLobbyBack: () -> Unit = OnlineGames::close,
+    mode: RemoteMode = remember(game) { onlineMode(game) },
+    closedNotice: (@Composable (gaveUp: Boolean, rival: String) -> NoticeText)? = null,
+    lobby: (@Composable (Stage) -> Unit)? = null,
+) {
     val session = game.session
     val state by session.state.collectAsState()
     val roomClosed by game.transport.roomClosed.collectAsState()
@@ -460,41 +487,49 @@ private fun OnlineMatch(game: OnlineGame, onExit: () -> Unit) {
     if (roomClosed && state.link != Link.CONNECTED && !finished) {
         // La sala ya no existe: el otro salió antes de empezar, o se rindió la espera del otro lado.
         if (stage.isLobby() || stage == Stage.AwaitingRules) {
-            Screen(R.string.online_room_closed_title, OnlineGames::close) {
+            Screen(R.string.online_room_closed_title, onLobbyBack) {
                 Text(
-                    stringResource(R.string.online_room_closed_text),
+                    stringResource(if (lobby == null) R.string.online_room_closed_text else R.string.tournament_play_room_closed_text),
                     style = MaterialTheme.typography.bodyLarge,
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 )
-                Button(onClick = OnlineGames::close, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                Button(onClick = onLobbyBack, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
                     Text(stringResource(R.string.back))
                 }
             }
-            BackHandler(onBack = OnlineGames::close)
-        } else if (game.transport.downWhenClosedMs >= ONLINE_RECONNECT_WINDOW_MS - GAVE_UP_MARGIN_MS) {
-            // El otro esperó todo el plazo y se rindió.
-            Notice(R.string.nearby_lost_title, stringResource(R.string.online_lost_text), onExit)
-        } else {
-            // El otro salió antes (por ejemplo, abandonó sin conexión): su aviso no llegó.
-            Notice(
-                R.string.online_rival_closed_title,
-                stringResource(R.string.online_rival_closed_text, state.rivalName.orEmpty()),
-                onExit,
-            )
+            BackHandler(onBack = onLobbyBack)
+            return
         }
+        // El otro esperó todo el plazo y se rindió; o salió antes (por ejemplo, abandonó sin
+        // conexión) y su aviso no llegó.
+        val gaveUp = game.transport.downWhenClosedMs >= ONLINE_RECONNECT_WINDOW_MS - TournamentGames.GAVE_UP_MARGIN_MS
+        val notice = closedNotice?.invoke(gaveUp, state.rivalName.orEmpty())
+            ?: if (gaveUp) NoticeText(R.string.nearby_lost_title, stringResource(R.string.online_lost_text))
+            else NoticeText(R.string.online_rival_closed_title, stringResource(R.string.online_rival_closed_text, state.rivalName.orEmpty()))
+        Notice(notice.title, notice.text, onExit, mode.exitLabel)
         return
     }
-    val mode = remember(game) { onlineMode(game) }
-    RemoteGame(session, state, mode, onLobbyBack = OnlineGames::close, onExit = onExit) { lobby ->
-        if (lobby == Stage.Hosting) HostRoom(game.room, onCancel = OnlineGames::close)
-        else Waiting(R.string.online_title, stringResource(R.string.online_entering, game.room.code), OnlineGames::close)
+    RemoteGame(session, state, mode, onLobbyBack = onLobbyBack, onExit = onExit) { stage ->
+        if (lobby != null) lobby(stage)
+        else if (stage == Stage.Hosting) HostRoom(game.room, onCancel = onLobbyBack)
+        else Waiting(R.string.online_title, stringResource(R.string.online_entering, game.room.code), onLobbyBack)
     }
 }
 
-private fun onlineMode(game: OnlineGame) = RemoteMode(
-    title = R.string.online_title,
+/** El modo en línea de [RemoteGame]; los demás parámetros ajustan lo propio de una partida de torneo. */
+internal fun onlineMode(
+    game: OnlineGame,
+    @StringRes title: Int = R.string.online_title,
+    @StringRes lostText: Int = R.string.online_lost_text,
+    rematch: Boolean = true,
+    @StringRes exitLabel: Int = R.string.back_to_menu,
+    @StringRes overExitLabel: Int = R.string.menu,
+    abandonText: (@Composable (NearbyState) -> String)? = null,
+    rivalAbandoned: (@Composable (NearbyState) -> NoticeText)? = null,
+) = RemoteMode(
+    title = title,
     reconnectWindowMs = ONLINE_RECONNECT_WINDOW_MS,
-    lostText = R.string.online_lost_text,
+    lostText = lostText,
     reconnectTitle = { state ->
         val online by game.transport.online.collectAsState()
         val reachable by game.transport.reachable.collectAsState()
@@ -512,10 +547,12 @@ private fun onlineMode(game: OnlineGame) = RemoteMode(
     reconnectLeft = { seconds -> stringResource(R.string.online_reconnecting_left, "%d:%02d".format(seconds / 60, seconds % 60)) },
     // En línea el transporte no falla al anunciar ni al buscar; queda el texto general.
     failureText = { stringResource(R.string.online_server_error) },
+    rematch = rematch,
+    exitLabel = exitLabel,
+    overExitLabel = overExitLabel,
+    abandonText = abandonText,
+    rivalAbandoned = rivalAbandoned,
 )
-
-/** Margen entre el plazo de reconexión de los dos lados: cada uno nota el corte en otro momento. */
-private const val GAVE_UP_MARGIN_MS = 30_000L
 
 private const val PROBE_EVERY_MS = 3_000L
 

@@ -34,6 +34,17 @@ sealed interface TournamentJoin {
     data object Full : TournamentJoin
 }
 
+sealed interface PlayResult {
+    /** Ya está en la sala de la partida: esperando al rival (si la creó) o entrando a la del rival. */
+    data class Ready(val room: Room) : PlayResult
+
+    /** Está en otra partida del torneo: se juega una a la vez. */
+    data object Busy : PlayResult
+
+    /** La partida ya no está pendiente, o el torneo no está en juego. */
+    data object NotPending : PlayResult
+}
+
 /**
  * Torneos sobre Realtime Database (plan gratuito, sin Cloud Functions). Un torneo es una liga de
  * todos contra todos de 3 a 8 jugadores. Vive en `tournaments/{código}`, un espacio aparte del de
@@ -48,6 +59,12 @@ sealed interface TournamentJoin {
  * - `reports/{uid}/{rival}`: el informe de `uid` sobre su partida contra `rival`: `winner` (uid),
  *   `shots` y `hits` (los propios). Las partidas no se guardan: son todas las parejas de anotados.
  *   Una partida vale cuando los dos informes dicen el mismo ganador ([TournamentMatch]).
+ * - `games/{a}/{b}` (los uid de la pareja, el menor primero): `room` y `host`, la sala del modo en
+ *   línea donde se juega esa partida y quién la creó. Existe mientras uno espera o los dos juegan;
+ *   se crea una sola vez (si los dos tocan «Jugar» a la vez, gana el primero) y la borra cualquiera
+ *   de los dos. La partida en sí va por `rooms/{código}`, igual que cualquier sala.
+ * - `playing/{uid}`: el rival de la partida del torneo en la que está `uid`. Sin borrarlo no puede
+ *   crear ni entrar a otra: una partida del torneo a la vez por jugador.
  *
  * `userTournaments/{uid}/{código}` es el índice de «mis torneos» de cada cuenta.
  *
@@ -250,6 +267,108 @@ class TournamentService(
         }
     }
 
+    // ------------------------------------------------------------------ Partidas
+
+    /**
+     * «Jugar» la partida contra [rival]: si nadie la espera, crea una sala con las reglas del torneo
+     * y la partida queda apuntando a ella; si el rival ya espera, entra a su sala. Si los dos lo
+     * hacen a la vez, el servidor acepta una sola sala y el otro borra la suya y entra a esa.
+     */
+    suspend fun play(code: String, rival: String, rooms: RoomService, attempts: Int = 4): PlayResult {
+        val me = uid()
+        val (a, b) = Tournament.pair(me, rival)
+        val game = "$TOURNAMENTS/$code/games/$a/$b"
+        val marker = "$TOURNAMENTS/$code/playing/$me"
+        repeat(attempts) {
+            val tournament = fetch(code) ?: return PlayResult.NotPending
+            val match = tournament.match(me, rival) ?: return PlayResult.NotPending
+            if (tournament.state != TournamentState.PLAYING || match.status != MatchStatus.PENDING) return PlayResult.NotPending
+            if (tournament.playing[me].let { it != null && it != rival }) return PlayResult.Busy
+            val current = match.game
+            if (current == null) {
+                val room = rooms.create(tournament.config)
+                val error = update(mapOf(game to mapOf("room" to room.code, "host" to me), marker to rival))
+                if (error == null) return PlayResult.Ready(room)
+                rooms.delete(room.code)
+                // El rival llegó primero (o algo cambió mientras tanto): se mira de nuevo.
+                if (error.code != DatabaseError.PERMISSION_DENIED) throw OnlineException("No se pudo crear la partida: ${error.message}", error)
+            } else {
+                val room = if (current.host == me) rooms.fetch(current.room) else (rooms.join(current.room) as? JoinResult.Joined)?.room
+                if (room != null) {
+                    val error = update(mapOf(marker to rival))
+                    if (error == null) return PlayResult.Ready(room)
+                    if (error.code != DatabaseError.PERMISSION_DENIED) throw OnlineException("No se pudo entrar a la partida: ${error.message}", error)
+                } else {
+                    // La sala ya no existe (quien esperaba se fue sin avisar): la partida vuelve a pendiente.
+                    release(code, rival, current.room)
+                }
+            }
+        }
+        throw OnlineException("No se pudo entrar a la partida")
+    }
+
+    /**
+     * Deja la partida contra [rival]: ya no figura jugándola y, si la partida apunta a la sala
+     * [room], deja de apuntar (queda pendiente, o jugada si ya están los informes). Si apunta a
+     * otra sala (el rival ya creó una nueva), esa no se toca.
+     */
+    suspend fun release(code: String, rival: String, room: String) {
+        val me = uid()
+        val (a, b) = Tournament.pair(me, rival)
+        val game = ref(code).child("games").child(a).child(b)
+        val current = try {
+            read(game)?.child("room")?.getValue(String::class.java)
+        } catch (e: OnlineException) {
+            // El torneo se borró o ya no lo puede leer: no queda nada que soltar.
+            if (e.error?.code == DatabaseError.PERMISSION_DENIED) return else throw e
+        }
+        val marker = read(ref(code).child("playing").child(me))?.getValue(String::class.java)
+        val values = buildMap<String, Any?> {
+            if (current == room) put("$TOURNAMENTS/$code/games/$a/$b", null)
+            if (marker == rival) put("$TOURNAMENTS/$code/playing/$me", null)
+        }
+        if (values.isEmpty()) return
+        val error = update(values)
+        if (error != null && error.code != DatabaseError.PERMISSION_DENIED) {
+            throw OnlineException("No se pudo dejar la partida: ${error.message}", error)
+        }
+    }
+
+    /**
+     * Lo que quedó de partidas a las que este dispositivo ya no puede volver ([keep]: el rival de la
+     * partida que sí sigue, si hay): deja de figurar jugando y las salas que creó y nadie espera
+     * dejan de estar apuntadas. Se llama al abrir el torneo.
+     */
+    suspend fun tidy(tournament: Tournament, keep: String? = null, rooms: RoomService? = null) {
+        val me = uid()
+        val abandoned = mutableListOf<String>()
+        val values = buildMap<String, Any?> {
+            tournament.playing[me]?.let { if (it != keep) put("$TOURNAMENTS/${tournament.code}/playing/$me", null) }
+            for ((pair, game) in tournament.games) {
+                val rival = if (pair.first == me) pair.second else pair.first
+                if (game.host != me || rival == keep) continue
+                put("$TOURNAMENTS/${tournament.code}/games/${pair.first}/${pair.second}", null)
+                abandoned += game.room
+            }
+        }
+        if (values.isNotEmpty()) update(values)
+        if (rooms != null) for (room in abandoned) rooms.delete(room)
+    }
+
+    /**
+     * Escribe mi informe de la partida contra [rival]. Devuelve false si el servidor no lo acepta:
+     * el torneo se cerró (ese resultado ya no suma), se borró, o ya hay un informe que coincide con
+     * el del rival.
+     */
+    suspend fun report(code: String, rival: String, report: MatchReport): Boolean {
+        val me = uid()
+        val shots = report.shots.coerceIn(0, Tournament.MAX_SHOTS)
+        val value = mapOf("winner" to report.winner, "shots" to shots, "hits" to report.hits.coerceIn(0, shots))
+        val error = update(mapOf("$TOURNAMENTS/$code/reports/$me/$rival" to value)) ?: return true
+        if (error.code == DatabaseError.PERMISSION_DENIED) return false
+        throw OnlineException("No se pudo anotar el resultado: ${error.message}", error)
+    }
+
     // ------------------------------------------------------------------ Lectura
 
     private fun player(name: String, slot: Int) =
@@ -293,6 +412,16 @@ class TournamentService(
             players = players,
             reports = reports,
             online = snapshot.child("presence").children.mapNotNull { it.key }.toSet(),
+            games = buildMap {
+                for (first in snapshot.child("games").children) for (second in first.children) {
+                    val room = second.child("room").getValue(String::class.java) ?: continue
+                    val host = second.child("host").getValue(String::class.java) ?: continue
+                    put((first.key ?: continue) to (second.key ?: continue), TournamentGame(room, host))
+                }
+            },
+            playing = snapshot.child("playing").children.mapNotNull { child ->
+                child.getValue(String::class.java)?.let { (child.key ?: return@mapNotNull null) to it }
+            }.toMap(),
         )
     }
 
