@@ -104,6 +104,7 @@ internal fun MainMenu(
     onComputer: () -> Unit,
     onNearby: () -> Unit,
     onOnline: () -> Unit,
+    onTournaments: () -> Unit,
     onSettings: () -> Unit,
     onStats: () -> Unit,
     onRules: () -> Unit,
@@ -154,6 +155,9 @@ internal fun MainMenu(
         }
         OutlinedButton(onClick = onOnline, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.play_online))
+        }
+        OutlinedButton(onClick = onTournaments, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.tournaments))
         }
         TextButton(onClick = onSettings, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.settings))
