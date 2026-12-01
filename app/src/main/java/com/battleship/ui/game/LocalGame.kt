@@ -189,9 +189,8 @@ fun LocalGame(store: LocalMatchStore, statsStore: ComputerStatsStore, onExit: ()
                 GameOverScreen(
                     winnerName = match.name(state.winner ?: Player.ONE),
                     players = Player.entries.map { p ->
-                        // El tablero de la computadora es el rival: sus impactos se ven sin casco.
-                        val human = computer == null || p == Player.ONE
-                        PlayerSummary(match.name(p), stats.of(p), state.ownBoard(p).getOrNull()!!, state.fleet(p).takeIf { human })
+                        val shown = FinalBoards.local(state, p, vsComputer = computer != null)
+                        PlayerSummary(match.name(p), stats.of(p), shown.board, shown.fleet)
                     },
                     onRematch = { store.set(match.rematch()) },
                     onMenu = {

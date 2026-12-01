@@ -70,7 +70,7 @@ Usa Nearby Connections, así que los dos dispositivos necesitan los servicios de
 
 No hace falta internet.
 
-Uno toca «Crear partida», elige las variantes y queda visible. El otro toca «Unirse» y elige la partida por el nombre del jugador. Los dos ven el mismo código y aceptan. Cada dispositivo guarda solo su flota. Los tiros viajan como mensajes y el que los recibe los resuelve. Las flotas se intercambian recién al terminar.
+Uno toca «Crear partida», elige las variantes y queda visible. El otro toca «Unirse» y elige la partida por el nombre del jugador. Los dos ven el mismo código y aceptan. Cada dispositivo guarda solo su flota. Los tiros viajan como mensajes y el que los recibe los resuelve. Las flotas se intercambian recién al terminar. Con la variante «Ocultar barcos al final» se siguen intercambiando, pero la pantalla final muestra del rival solo lo que descubriste.
 
 El protocolo está en `app/src/main/java/com/battleship/nearby/Protocol.kt`. Si cambia la forma o el significado de un mensaje, subí `PROTOCOL_VERSION`: dos versiones distintas no juegan entre sí y piden actualizar la app. Si la conexión se corta, la partida queda en pausa y los dispositivos intentan reconectarse durante un minuto.
 

@@ -107,6 +107,8 @@
     <string name="variant_touch_detail">Los barcos pueden quedar pegados, también en diagonal.</string>
     <string name="variant_salvo">Salvas</string>
     <string name="variant_salvo_detail">Disparás un tiro por cada barco que te queda a flote.</string>
+    <string name="variant_hide">Ocultar barcos al final</string>
+    <string name="variant_hide_detail">Al terminar solo se ve lo descubierto en la partida: los barcos que nadie encontró no se muestran.</string>
     <string name="start_game">Empezar</string>
     <string name="replace_game_title">¿Empezar otra partida?</string>
     <string name="replace_game_text">Hay una partida en curso entre %1$s y %2$s. Si empezás una nueva, se descarta.</string>

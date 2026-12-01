@@ -199,6 +199,7 @@ object LocalMatchCodec {
             "repeat_turn" to match.config.repeatTurnOnHit.toString(),
             "ships_touch" to match.config.shipsCanTouch.toString(),
             "salvo" to match.config.salvo.toString(),
+            "hide_unfound" to match.config.hideUnfoundShips.toString(),
             "first_player" to match.firstPlayer.name,
         ) + (match.computer?.let { c ->
             mapOf("opponent" to "computer", "level" to c.level.name, "seed" to c.seed.toString())
@@ -222,6 +223,8 @@ object LocalMatchCodec {
             repeatTurnOnHit = values["repeat_turn"].toBoolean(),
             shipsCanTouch = values["ships_touch"].toBoolean(),
             salvo = values["salvo"].toBoolean(),
+            // Clave nueva sin cambiar VERSION: una partida guardada sin ella queda con la regla apagada.
+            hideUnfoundShips = values["hide_unfound"].toBoolean(),
         )
         val first = player(values["first_player"]) ?: return null
         val computer = when (values["opponent"]) {

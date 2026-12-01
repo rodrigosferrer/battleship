@@ -46,6 +46,7 @@ internal fun SetupScreen(onStart: (GameConfig, List<String>) -> Unit, onBack: ()
     var repeat by rememberSaveable { mutableStateOf(false) }
     var touch by rememberSaveable { mutableStateOf(false) }
     var salvo by rememberSaveable { mutableStateOf(false) }
+    var hide by rememberSaveable { mutableStateOf(false) }
 
     Screen(R.string.new_game, onBack) {
         Text(stringResource(R.string.players), style = MaterialTheme.typography.titleLarge)
@@ -56,13 +57,14 @@ internal fun SetupScreen(onStart: (GameConfig, List<String>) -> Unit, onBack: ()
         Variant(R.string.variant_repeat, R.string.variant_repeat_detail, repeat) { repeat = it }
         Variant(R.string.variant_touch, R.string.variant_touch_detail, touch) { touch = it }
         Variant(R.string.variant_salvo, R.string.variant_salvo_detail, salvo) { salvo = it }
+        Variant(R.string.variant_hide, R.string.variant_hide_detail, hide) { hide = it }
         Button(
             onClick = {
                 val names = listOf(
                     nameOne.trim().ifEmpty { defaultOne },
                     nameTwo.trim().ifEmpty { defaultTwo },
                 )
-                onStart(GameConfig(repeatTurnOnHit = repeat, shipsCanTouch = touch, salvo = salvo), names)
+                onStart(GameConfig(repeatTurnOnHit = repeat, shipsCanTouch = touch, salvo = salvo, hideUnfoundShips = hide), names)
             },
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 52.dp),
         ) {
@@ -78,6 +80,7 @@ internal fun ComputerSetupScreen(onStart: (GameConfig, Difficulty) -> Unit, onBa
     var repeat by rememberSaveable { mutableStateOf(false) }
     var touch by rememberSaveable { mutableStateOf(false) }
     var salvo by rememberSaveable { mutableStateOf(false) }
+    var hide by rememberSaveable { mutableStateOf(false) }
 
     Screen(R.string.computer_game, onBack) {
         Text(stringResource(R.string.computer_level), style = MaterialTheme.typography.titleLarge)
@@ -103,8 +106,9 @@ internal fun ComputerSetupScreen(onStart: (GameConfig, Difficulty) -> Unit, onBa
         Variant(R.string.variant_repeat, R.string.variant_repeat_detail, repeat) { repeat = it }
         Variant(R.string.variant_touch, R.string.variant_touch_detail, touch) { touch = it }
         Variant(R.string.variant_salvo, R.string.variant_salvo_detail, salvo) { salvo = it }
+        Variant(R.string.variant_hide, R.string.variant_hide_detail, hide) { hide = it }
         Button(
-            onClick = { onStart(GameConfig(repeatTurnOnHit = repeat, shipsCanTouch = touch, salvo = salvo), level) },
+            onClick = { onStart(GameConfig(repeatTurnOnHit = repeat, shipsCanTouch = touch, salvo = salvo, hideUnfoundShips = hide), level) },
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 52.dp),
         ) {
             Text(stringResource(R.string.start_game))

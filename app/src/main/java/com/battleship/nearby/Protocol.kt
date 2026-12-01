@@ -15,8 +15,11 @@ import kotlinx.serialization.json.jsonPrimitive
 /**
  * Versión del protocolo entre dispositivos. Cambiala cuando un mensaje cambie de forma o de
  * significado: dos dispositivos con versiones distintas no juegan y piden actualizar la app.
+ *
+ * 2: [GameConfig] suma `hideUnfoundShips`. Una app con la versión 1 ignoraría el campo sin avisar
+ * y mostraría la flota que la regla oculta.
  */
-const val PROTOCOL_VERSION = 1
+const val PROTOCOL_VERSION = 2
 
 /**
  * Mensajes del modo dos dispositivos. Ninguno lleva la flota propia salvo [GameOver], que se envía

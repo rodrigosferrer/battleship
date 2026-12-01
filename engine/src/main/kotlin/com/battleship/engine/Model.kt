@@ -103,17 +103,21 @@ data class ShipPlacement(val type: ShipType, val origin: Coordinate, val orienta
  *   (diagonales incluidas) de otro.
  * - [salvo]: cada turno se disparan tantos tiros como barcos propios a flote, y los resultados
  *   se informan juntos al final de la salva.
+ * - [hideUnfoundShips]: la pantalla final muestra solo lo descubierto durante la partida, sin los
+ *   barcos del ganador que nadie encontró. No cambia la batalla ni cómo juega la computadora;
+ *   solo qué se dibuja al terminar (la flota se sigue enviando al rival en dos dispositivos).
  */
 @Serializable
 data class GameConfig(
     val repeatTurnOnHit: Boolean = false,
     val shipsCanTouch: Boolean = false,
     val salvo: Boolean = false,
+    val hideUnfoundShips: Boolean = false,
 ) {
     companion object {
         val CLASSIC = GameConfig()
 
-        /** Las ocho combinaciones de variantes. */
+        /** Las ocho combinaciones de variantes que cambian el juego; [hideUnfoundShips] queda apagada. */
         val ALL: List<GameConfig> = listOf(false, true).flatMap { r ->
             listOf(false, true).flatMap { t -> listOf(false, true).map { s -> GameConfig(r, t, s) } }
         }

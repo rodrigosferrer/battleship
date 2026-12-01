@@ -177,6 +177,21 @@ class ComputerTest {
     }
 
     @Test
+    fun `ocultar barcos al final no cambia cómo juega la computadora`() {
+        for (config in GameConfig.ALL) for (level in Difficulty.entries) {
+            val hidden = config.copy(hideUnfoundShips = true)
+            assertEquals(level.strategy(config), level.strategy(hidden))
+            assertEquals(ComputerPlayer(level, 7).placeFleet(config), ComputerPlayer(level, 7).placeFleet(hidden))
+            fun shots(c: GameConfig): List<List<Coordinate>> {
+                val all = mutableListOf<List<Coordinate>>()
+                play(c, ComputerPlayer(level, 3), ComputerPlayer(level, 4), 5L) { _, _, chosen -> all += chosen }
+                return all
+            }
+            assertEquals("${configLabel(config)} $level", shots(config), shots(hidden))
+        }
+    }
+
+    @Test
     fun `la flota de la computadora es válida y sale de la semilla`() {
         for (config in GameConfig.ALL) {
             val fleet = ComputerPlayer(Difficulty.EXTREME, 7).placeFleet(config)

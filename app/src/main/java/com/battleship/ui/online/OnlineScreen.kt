@@ -280,6 +280,7 @@ private fun CreateRoom(service: RoomService, onCreated: (Room) -> Unit, onBack: 
     var repeat by rememberSaveable { mutableStateOf(false) }
     var touch by rememberSaveable { mutableStateOf(false) }
     var salvo by rememberSaveable { mutableStateOf(false) }
+    var hide by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf(false) }
     Screen(R.string.online_create, onBack) {
@@ -288,12 +289,13 @@ private fun CreateRoom(service: RoomService, onCreated: (Room) -> Unit, onBack: 
         Variant(R.string.variant_repeat, R.string.variant_repeat_detail, repeat) { repeat = it }
         Variant(R.string.variant_touch, R.string.variant_touch_detail, touch) { touch = it }
         Variant(R.string.variant_salvo, R.string.variant_salvo_detail, salvo) { salvo = it }
+        Variant(R.string.variant_hide, R.string.variant_hide_detail, hide) { hide = it }
         Button(
             onClick = {
                 busy = true
                 error = false
                 scope.launch {
-                    val room = serverCall { service.create(GameConfig(repeatTurnOnHit = repeat, shipsCanTouch = touch, salvo = salvo)) }
+                    val room = serverCall { service.create(GameConfig(repeatTurnOnHit = repeat, shipsCanTouch = touch, salvo = salvo, hideUnfoundShips = hide)) }
                     busy = false
                     if (room != null) onCreated(room) else error = true
                 }

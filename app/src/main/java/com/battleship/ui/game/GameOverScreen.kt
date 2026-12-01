@@ -45,9 +45,10 @@ import com.battleship.ui.isLandscape
 import kotlin.math.roundToInt
 
 /**
- * Lo que se muestra de cada jugador al terminar: su tablero completo y sus tiros. [fleet] es la
- * flota de un jugador de este dispositivo, para dibujar el casco debajo de sus impactos; es null
- * en el tablero de la computadora o del rival remoto.
+ * Lo que se muestra de cada jugador al terminar: su tablero y sus tiros. [fleet] es la flota de un
+ * jugador de este dispositivo, para dibujar el casco debajo de sus impactos; es null en el tablero
+ * de la computadora, del rival remoto o del ganador con la regla «Ocultar barcos al final». Qué
+ * tablero va en cada caso lo decide [FinalBoards].
  */
 data class PlayerSummary(val name: String, val stats: PlayerStats, val board: BoardView, val fleet: Fleet?)
 
