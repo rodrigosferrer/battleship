@@ -52,6 +52,7 @@ import com.battleship.R
 import com.battleship.engine.BoardView
 import com.battleship.engine.CellState
 import com.battleship.engine.Coordinate
+import com.battleship.engine.Fleet
 import com.battleship.engine.SalvoReport
 import com.battleship.theme.FeedbackEvent
 import com.battleship.theme.LocalBattleshipTheme
@@ -82,6 +83,7 @@ fun BattleScreen(
     opponentName: String,
     target: BoardView,
     own: BoardView,
+    ownFleet: Fleet,
     canFire: Boolean,
     salvo: Boolean,
     shotsAllowed: Int,
@@ -175,7 +177,7 @@ fun BattleScreen(
     }
     val ownBoard: @Composable (Modifier) -> Unit = { modifier ->
         BattleBoard(
-            cellAt = own::cellAt,
+            cellAt = { own.cellAt(it, ownFleet) },
             modifier = modifier,
             overlay = {
                 val shown = incomingEffect

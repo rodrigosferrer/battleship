@@ -10,6 +10,7 @@ import com.battleship.R
 import com.battleship.engine.BoardView
 import com.battleship.engine.CellState
 import com.battleship.engine.Coordinate
+import com.battleship.engine.Fleet
 import com.battleship.engine.Orientation
 import com.battleship.engine.SalvoReport
 import com.battleship.engine.ShipSegment
@@ -43,13 +44,23 @@ internal fun CellState.toBoardCell(placement: Placement = Placement.Normal): Boa
         CellState.Water -> CellContent.Water
         is CellState.Ship -> CellContent.Ship(orientation.theme, segment.theme)
         CellState.Miss -> CellContent.Miss
-        CellState.Hit -> CellContent.Hit
+        CellState.Hit -> CellContent.Hit()
         is CellState.Sunk -> CellContent.Sunk
     },
     placement = placement,
 )
 
-internal fun BoardView.cellAt(position: BoardPosition): BoardCell = this[position.row, position.column].toBoardCell()
+/**
+ * La casilla del tablero para el tema. [fleet] es la flota de quien mira su propio tablero: con
+ * ella, un impacto lleva la parte de barco que había ahí, porque el motor no la guarda en
+ * `CellState.Hit` (no cambia el protocolo). En el tablero rival se pasa null: no se conoce la flota.
+ */
+internal fun BoardView.cellAt(position: BoardPosition, fleet: Fleet?): BoardCell {
+    val state = this[position.row, position.column]
+    val ship = if (state == CellState.Hit) fleet?.shipAt(position.coordinate) else null
+    val segment = ship?.segmentAt(position.coordinate) ?: return state.toBoardCell()
+    return BoardCell(CellContent.Hit(CellContent.Ship(ship.orientation.theme, segment.theme)))
+}
 
 @get:StringRes
 internal val ShipType.label: Int

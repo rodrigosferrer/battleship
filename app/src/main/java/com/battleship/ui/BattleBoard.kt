@@ -164,7 +164,7 @@ private fun cellLabel(cell: BoardCell): String {
         CellContent.Water -> R.string.cell_water
         is CellContent.Ship -> R.string.cell_ship
         CellContent.Miss -> R.string.cell_miss
-        CellContent.Hit -> R.string.hit
+        is CellContent.Hit -> R.string.hit
         CellContent.Sunk -> R.string.sunk
     })
     return when (cell.placement) {

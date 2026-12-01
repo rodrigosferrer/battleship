@@ -336,6 +336,7 @@ private fun RemoteBattle(
         opponentName = rival,
         target = game.targetBoard(me),
         own = game.ownBoard(me).getOrNull() ?: return,
+        ownFleet = game.fleet(me) ?: return,
         canFire = myTurn && !pending && connected,
         salvo = game.config.salvo,
         shotsAllowed = game.shotsAllowed,
@@ -381,8 +382,8 @@ private fun RemoteOver(session: NearbySession, state: NearbyState, over: Stage.O
     GameOverScreen(
         winnerName = state.name(winner),
         players = listOf(
-            PlayerSummary(state.myName, stats.of(me), own),
-            PlayerSummary(rival, stats.of(me.opponent), over.rivalBoard ?: over.state.targetBoard(me)),
+            PlayerSummary(state.myName, stats.of(me), own, over.state.fleet(me)),
+            PlayerSummary(rival, stats.of(me.opponent), over.rivalBoard ?: over.state.targetBoard(me), null),
         ),
         onRematch = session::requestRematch,
         onMenu = onMenu,

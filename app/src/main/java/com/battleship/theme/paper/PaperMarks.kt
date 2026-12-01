@@ -91,7 +91,11 @@ internal fun DrawScope.drawPaperCell(cell: BoardCell) {
         CellContent.Water -> Unit
         is CellContent.Ship -> drawShipPart(content.orientation, content.part)
         CellContent.Miss -> missMark(center, unit)
-        CellContent.Hit -> hitCross(center, unit).forEach { pencil(it, PaperInk.ink, w * 1.7f) }
+        is CellContent.Hit -> {
+            // On the own board the pencilled hull stays under the ink cross: the fleet keeps its shape.
+            content.ship?.let { drawShipPart(it.orientation, it.part) }
+            hitCross(center, unit).forEach { pencil(it, PaperInk.ink, w * 1.7f) }
+        }
         CellContent.Sunk -> {
             val block = Rect(Offset(unit * .08f, unit * .08f), Offset(size.width - unit * .08f, size.height - unit * .08f))
             val clip = Path().apply { addRect(block) }

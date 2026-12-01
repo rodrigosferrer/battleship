@@ -57,7 +57,10 @@ abstract class ProvisionalTheme(
             CellContent.Water -> Unit
             is CellContent.Ship -> hull(content.orientation, content.part, colors.primary)
             CellContent.Miss -> drawCircle(colors.onSurface, unit * .11f, style = Stroke(stroke))
-            CellContent.Hit -> markHit(damage, stroke)
+            is CellContent.Hit -> {
+                content.ship?.let { hull(it.orientation, it.part, colors.primary) }
+                markHit(damage, stroke)
+            }
             CellContent.Sunk -> {
                 drawRect(damage, Offset(stroke, stroke), Size(size.width - 2 * stroke, size.height - 2 * stroke))
                 markHit(colors.background, stroke)

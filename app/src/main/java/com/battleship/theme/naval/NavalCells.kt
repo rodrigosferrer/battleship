@@ -29,7 +29,16 @@ internal fun DrawScope.drawNavalCell(cell: BoardCell) {
             drawShipSegment(content.part, frame)
         }
         CellContent.Miss -> miss(u)
-        CellContent.Hit -> hit(u)
+        is CellContent.Hit -> {
+            val ship = content.ship
+            if (ship == null) {
+                hit(u)
+            } else {
+                water(u, P.Water)
+                drawShipSegment(ship.part, HullFrame(Offset.Zero, u, ship.orientation == ShipOrientation.Horizontal))
+                hullHit(u)
+            }
+        }
         CellContent.Sunk -> sunk(u)
     }
     when (cell.placement) {
@@ -64,6 +73,19 @@ private fun DrawScope.hit(u: Float) {
     drawPath(star(center, u * .44f, u * .2f, 8, rotation = PI.toFloat() / 8), P.Flare)
     drawPath(star(center, u * .3f, u * .15f, 8), P.Ember)
     drawCircle(P.Foam, u * .1f, center)
+}
+
+/**
+ * Impacto sobre el casco propio: la misma estrella, más chica y sin fondo oscuro, para que el
+ * segmento del barco se siga viendo alrededor.
+ */
+private fun DrawScope.hullHit(u: Float) {
+    drawCircle(Brush.radialGradient(
+        listOf(P.Blaze.copy(alpha = .7f), Color.Transparent), center, u * .42f,
+    ), u * .42f, center)
+    drawPath(star(center, u * .32f, u * .15f, 8, rotation = PI.toFloat() / 8), P.Flare)
+    drawPath(star(center, u * .22f, u * .11f, 8), P.Ember)
+    drawCircle(P.Foam, u * .075f, center)
 }
 
 /** Hundido: la celda más oscura, rayada y con una cruz roja gruesa. */
