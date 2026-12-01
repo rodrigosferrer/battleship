@@ -97,7 +97,19 @@ internal class RemoteMode(
     val reconnectLeft: @Composable (seconds: Int) -> String,
     /** Texto del final por falla del transporte ([EndReason.TRANSPORT_FAILED]). */
     val failureText: @Composable (TransportEvent.Failure?) -> String,
+    /** Si la pantalla final ofrece la revancha (en una partida de torneo, no). */
+    val rematch: Boolean = true,
+    /** El botón con el que se sale de un aviso y de la pantalla final. */
+    @StringRes val exitLabel: Int = R.string.back_to_menu,
+    @StringRes val overExitLabel: Int = R.string.menu,
+    /** Texto del diálogo de abandono; null: el general. */
+    val abandonText: (@Composable (NearbyState) -> String)? = null,
+    /** El aviso cuando el rival abandona; null: el general («ganaste por abandono»). */
+    val rivalAbandoned: (@Composable (NearbyState) -> NoticeText)? = null,
 )
+
+/** Título y texto de un aviso ([Notice]). */
+internal class NoticeText(@StringRes val title: Int, val text: String)
 
 /** Etapas de la sala, propias de cada modo; el resto de la partida es común. */
 internal fun Stage.isLobby(): Boolean = when (this) {
@@ -158,17 +170,18 @@ internal fun RemoteGame(
                     abandoning = true
                 }
             }
-            is Stage.Over -> key(state.game) { RemoteOver(session, state, stage, onExit) }
-            Stage.RivalAbandoned -> Notice(
-                R.string.nearby_won_abandon_title,
-                stringResource(R.string.nearby_won_abandon_text, rival),
-                onExit,
-            )
+            is Stage.Over -> key(state.game) { RemoteOver(session, state, stage, mode, onExit) }
+            Stage.RivalAbandoned -> {
+                val notice = mode.rivalAbandoned?.invoke(state)
+                    ?: NoticeText(R.string.nearby_won_abandon_title, stringResource(R.string.nearby_won_abandon_text, rival))
+                Notice(notice.title, notice.text, onExit, mode.exitLabel)
+            }
             is Stage.Ended -> when (stage.reason) {
-                EndReason.CONNECTION_LOST -> Notice(R.string.nearby_lost_title, stringResource(mode.lostText), onExit)
-                EndReason.VERSION_MISMATCH -> Notice(R.string.nearby_version_title, stringResource(R.string.nearby_version_text), onExit)
-                EndReason.TRANSPORT_FAILED -> Notice(R.string.nearby_failed_title, mode.failureText(stage.failure), onExit)
-                EndReason.RIVAL_LEFT -> Notice(R.string.nearby_rival_left_title, stringResource(R.string.nearby_rival_left_text, rival), onExit)
+                EndReason.CONNECTION_LOST -> Notice(R.string.nearby_lost_title, stringResource(mode.lostText), onExit, mode.exitLabel)
+                EndReason.VERSION_MISMATCH -> Notice(R.string.nearby_version_title, stringResource(R.string.nearby_version_text), onExit, mode.exitLabel)
+                EndReason.TRANSPORT_FAILED -> Notice(R.string.nearby_failed_title, mode.failureText(stage.failure), onExit, mode.exitLabel)
+                EndReason.RIVAL_LEFT ->
+                    Notice(R.string.nearby_rival_left_title, stringResource(R.string.nearby_rival_left_text, rival), onExit, mode.exitLabel)
             }
         }
         if (state.link == Link.RECONNECTING) {
@@ -184,7 +197,7 @@ internal fun RemoteGame(
         ConfirmDialog(
             title = stringResource(R.string.abandon_title),
             // Sin enlace el aviso de abandono no puede salir: el otro no gana, la partida queda sin ganador.
-            text = stringResource(
+            text = mode.abandonText?.invoke(state) ?: stringResource(
                 if (state.link == Link.CONNECTED) R.string.nearby_abandon_text else R.string.nearby_abandon_offline_text,
                 rival,
             ),
@@ -202,11 +215,11 @@ internal fun RemoteGame(
 
 /** Pantalla final con un mensaje y la vuelta al menú. */
 @Composable
-internal fun Notice(@StringRes title: Int, text: String, onMenu: () -> Unit) {
+internal fun Notice(@StringRes title: Int, text: String, onMenu: () -> Unit, @StringRes button: Int = R.string.back_to_menu) {
     Screen(title, onMenu) {
         Text(text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         Button(onClick = onMenu, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
-            Text(stringResource(R.string.back_to_menu))
+            Text(stringResource(button))
         }
     }
 }
@@ -420,7 +433,7 @@ private fun RemoteBattle(
 }
 
 @Composable
-private fun RemoteOver(session: NearbySession, state: NearbyState, over: Stage.Over, onMenu: () -> Unit) {
+private fun RemoteOver(session: NearbySession, state: NearbyState, over: Stage.Over, mode: RemoteMode, onMenu: () -> Unit) {
     val me = state.me ?: return
     val rival = state.rivalName.orEmpty()
     // Unos segundos con el último tiro a la vista antes de la pantalla final.
@@ -448,11 +461,13 @@ private fun RemoteOver(session: NearbySession, state: NearbyState, over: Stage.O
         rematchEnabled = !over.rematchRequested && !over.rivalLeft && over.rivalBoard != null,
         rematchLabel = if (over.rematchRequested && !over.rivalLeft) stringResource(R.string.nearby_rematch_waiting, rival) else null,
         notice = when {
-            over.rivalLeft -> stringResource(R.string.nearby_rival_left_over, rival)
+            over.rivalLeft -> if (mode.rematch) stringResource(R.string.nearby_rival_left_over, rival) else null
             over.rivalBoard == null -> stringResource(R.string.nearby_waiting_fleet, rival)
-            over.rivalWantsRematch -> stringResource(R.string.nearby_rematch_asked, rival)
+            over.rivalWantsRematch && mode.rematch -> stringResource(R.string.nearby_rematch_asked, rival)
             else -> null
         },
+        showRematch = mode.rematch,
+        menuLabel = mode.overExitLabel,
     )
 }
 

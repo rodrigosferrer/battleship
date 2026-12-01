@@ -166,7 +166,18 @@ Una liga de todos contra todos, de 3 a 8 jugadores, sobre el mismo Firebase que 
 - **Tabla de posiciones:** la ven todos los anotados y se actualiza sola: jugadas, ganadas, perdidas y precisión. Ordena por ganadas. Entre empatados define el resultado entre ellos (si son 3 o más, las ganadas entre ellos), después la precisión en el torneo, y si siguen iguales comparten el puesto. Cada jugador ve además sus partidas, pendientes y jugadas, y quiénes tienen el torneo abierto ahora.
 - **Cerrar:** solo quien organiza, con confirmación. Las partidas sin jugar o sin confirmar no cuentan. El torneo cerrado muestra la tabla final y el campeón, y queda en la lista como historial hasta que quien organiza lo borra.
 
-Por ahora los torneos se crean, se llenan y se cierran; jugar las partidas desde el torneo y anotar el resultado llega en un cambio aparte, que escribe los informes en el formato de abajo. Las capturas están en `docs/capturas/torneos/`.
+Las capturas están en `docs/capturas/torneos/`.
+
+### Jugar las partidas
+
+Con el torneo en juego, cada partida pendiente de «Mis partidas» tiene el botón **«Jugar»**. La partida es la del modo en línea, con las reglas del torneo: ubicar la flota, batalla, final, la espera de 5 minutos si alguien pierde la conexión y volver a la partida si la app se cerró. El protocolo no cambió.
+
+- **Sin código:** quien toca «Jugar» primero crea la sala y espera; puede cancelar, y la partida vuelve a pendiente. El rival, al abrir el torneo, ve «<nombre> te está esperando» y entra con un toque. Si los dos tocan a la vez queda una sola sala y los dos terminan en ella.
+- **Una a la vez:** mientras jugás una partida del torneo no podés empezar otra. Tampoco con una partida en línea sin terminar.
+- **El resultado se anota solo:** al terminar, cada dispositivo escribe su informe (ganador, tiros y aciertos propios) una sola vez. Si la app se cerró antes de escribirlo, se escribe la próxima vez que se abre el torneo. La tabla suma la partida cuando llegaron los dos informes.
+- **Abandonar:** con la batalla empezada es una derrota (el diálogo lo avisa) y los dos informes lo dicen. Abandonar mientras se ubica la flota, o que la partida termine sin ganador porque nadie volvió en 5 minutos, la deja pendiente para jugarla de nuevo.
+- **Final sin revancha:** el botón de la pantalla final vuelve al torneo.
+- **Torneo cerrado a mitad de una partida:** la partida se termina igual, pero su resultado no cuenta.
 
 ### Qué guarda la base
 
@@ -180,30 +191,37 @@ Los torneos viven en `tournaments/{código}`, aparte de las salas (`rooms`) y su
 | `players/{uid}` | `name` y `slot` de cada anotado. |
 | `presence/{uid}` | `true` mientras ese jugador tiene el torneo abierto (`.info/connected` y `onDisconnect`). |
 | `reports/{uid}/{rival}` | El informe de `uid` sobre su partida contra `rival`: `winner` (uid del ganador), `shots` y `hits` propios. |
+| `games/{a}/{b}` | La partida entre `a` y `b` (uids, `a` < `b`) que se está por jugar o se está jugando: `room` (el código de la sala) y `host` (quién la creó y espera). Se borra al terminar o al cancelar. |
+| `playing/{uid}` | El uid del rival contra quien `uid` está jugando ahora. Es lo que impide dos partidas a la vez. |
 
 `userTournaments/{uid}/{código}` es el índice privado de cada jugador para armar «Mis torneos».
 
-Las partidas no se guardan: son todas las parejas de anotados una vez que el torneo empezó. Un resultado entra en la tabla solo cuando los dos informes de la pareja nombran al mismo ganador. Con un solo informe la partida figura «por confirmar» y no cuenta; si los informes no coinciden, tampoco. El código de torneo es único entre los torneos que existen; se libera al borrar el torneo.
+Las partidas no se guardan: son todas las parejas de anotados una vez que el torneo empezó. `games` y `playing` solo dicen cuáles están en juego; la sala es una sala común del modo en línea (`rooms/{código}`). Un resultado entra en la tabla solo cuando los dos informes de la pareja nombran al mismo ganador. Con un solo informe la partida figura «por confirmar» y no cuenta; si los informes no coinciden, tampoco. El código de torneo es único entre los torneos que existen; se libera al borrar el torneo.
 
 ### Reglas de la base
 
-`database.rules.json` suma los bloques `tournaments` y `userTournaments`; las reglas de salas y códigos no cambiaron. **Hay que volver a publicarlas** en el proyecto real (paso 6 de «Configurar el proyecto real») para que los torneos funcionen: con las reglas anteriores, toda lectura o escritura de torneos se rechaza.
+`database.rules.json` suma los bloques `tournaments` y `userTournaments`; las reglas de salas y códigos no cambiaron. **Hay que volver a publicarlas** en el proyecto real (paso 6 de «Configurar el proyecto real») para que los torneos funcionen: con las reglas anteriores, toda lectura o escritura de torneos se rechaza. Jugar las partidas agregó `games` y `playing` dentro de `tournaments/{código}`: con las reglas publicadas antes de ese cambio, «Jugar» se rechaza.
 
 - Sin sesión no se puede hacer nada. Con sesión, cualquiera puede leer solo `state` y `slots` de un torneo (hace falta para anotarse); el resto lo leen únicamente los anotados.
 - Anotarse es ocupar un lugar vacío con el propio uid, solo durante la inscripción; con los 8 ocupados no entra nadie más.
 - Solo quien organiza empieza (con 3 lugares ocupados o más), cierra, saca a otro o borra el torneo. Cada uno puede salir por su cuenta antes de empezar.
-- Cada jugador escribe únicamente su propio informe, de una partida suya, contra otro anotado y con el torneo en juego. Los tiros van de 0 a 100 y los aciertos no superan los tiros. Cuando los dos informes coinciden en el ganador, quedan fijos.
+- Cada jugador escribe únicamente su propio informe, de una partida suya, contra otro anotado y con el torneo en juego. Los tiros van de 0 a 100 y los aciertos no superan los tiros. Cuando los dos informes coinciden en el ganador, quedan fijos. Con el torneo cerrado no entra ningún informe.
+- `games/{a}/{b}` lo crea uno de los dos jugadores de esa partida, una sola vez (quien llega segundo no la pisa), con el torneo en juego, sin informes de esa partida y figurando él mismo en `playing` contra ese rival en la misma escritura. Cualquiera de los dos la borra.
+- `playing/{uid}` lo escribe solo ese jugador, contra un rival cuya partida ya apunta a una sala. Para pasar a otro rival primero tiene que borrarlo: por eso no hay dos partidas a la vez. Borrarlo se puede siempre.
+- Un torneo no puede crearse con `games` ni `playing`.
 
 ### Tests de torneos
 
 - `StandingsTest` (JVM, sin Android): el orden de la tabla. Ganadas, duelo entre dos empatados, triple empate por ganadas entre ellos, precisión, empate total con puesto compartido y partidas sin jugar.
-- `TournamentServiceTest` y `TournamentRulesTest` (instrumentados, contra el emulador): crear y anotarse, código inexistente, torneo empezado, noveno jugador, salir y sacar, empezar con 2 y con 3, presencia, cerrar y borrar; las reglas de arriba, y los informes escritos directo en la base (dos iguales entran en la tabla, uno solo queda por confirmar, dos distintos no cuentan). Corren con `scripts/online-tests.sh`, junto con los del modo en línea.
+- `TournamentTrackerTest` (JVM): el resultado de una partida del torneo, sobre la sesión en línea de verdad con un transporte falso. Los dos informes con el mismo ganador y los tiros de cada uno; el informe decidido una sola vez al girar, al restaurar la pantalla final y al reabrir; abandono en batalla (derrota) y al ubicar la flota (pendiente); 5 minutos sin conexión (pendiente).
+- `TournamentPlayTest` (instrumentado, contra el emulador): el que toca «Jugar» espera y el rival entra sin código; los dos tocan a la vez y terminan en la misma sala; cancelar la espera; no empezar una segunda partida mientras se juega otra; el informe escrito una sola vez y también al reabrir el torneo; el resultado de un torneo cerrado no suma.
+- `TournamentServiceTest` y `TournamentRulesTest` (instrumentados, contra el emulador): crear y anotarse, código inexistente, torneo empezado, noveno jugador, salir y sacar, empezar con 2 y con 3, presencia, cerrar y borrar; las reglas de arriba, y los informes escritos directo en la base (dos iguales entran en la tabla, uno solo queda por confirmar, dos distintos no cuentan), y las reglas de `games` y `playing`, cada rechazo con su control positivo. Corren con `scripts/online-tests.sh`, junto con los del modo en línea.
 
 ## Puntos de integración
 
 - `:engine` es Kotlin/JVM puro. El código de producción del motor entra en `engine/src/main/kotlin`.
 - `MainActivity.kt` registra las rutas `local_game`, `computer_game`, `nearby_game` y `online`; las partidas de un dispositivo y contra la computadora se juegan en `local_match`.
-- `com.battleship.online` tiene la configuración de Firebase (`OnlineFirebase`), la cuenta (`OnlineAccount`), las salas (`RoomService`) y el transporte (`RoomTransport`, que se conecta a `NearbySession` con `playInRoom`), y la partida abierta (`OnlineGames`). Las pantallas del modo están en `ui/online/`. Las de ubicar la flota, batalla y fin que comparten los modos dos dispositivos y en línea están en `ui/remote/RemoteGame.kt`.
+- `com.battleship.online` tiene la configuración de Firebase (`OnlineFirebase`), la cuenta (`OnlineAccount`), las salas (`RoomService`) y el transporte (`RoomTransport`, que se conecta a `NearbySession` con `playInRoom`), y la partida abierta (`OnlineGames`). Los torneos están en `TournamentService`; la partida de un torneo es una partida en línea que `TournamentGames` sigue para anotar el resultado (`TournamentTracker`, `TournamentMatchStore`). Las pantallas del modo están en `ui/online/`. Las de ubicar la flota, batalla y fin que comparten los modos dos dispositivos y en línea están en `ui/remote/RemoteGame.kt`.
 - Cada tema implementa `BattleshipTheme` desde su paquete en `app/src/main/java/com/battleship/theme/`. En ese mismo paquete puede agregar recursos en `res/` con prefijo `naval_`, `minimal_` o `paper_` para evitar colisiones. Cada paquete tiene su propio `CREDITS.md`.
 - `BattleBoard` usa posiciones de base cero (`row`, `column`) y toma las celdas de un proveedor. Las pantallas pueden usar `LocalBattleshipTheme` para renderizar la flota y los efectos, y `LocalFeedback` para reproducir los eventos según los ajustes del jugador. Arriba y a la izquierda están la proa vertical y la horizontal.
 - El build incluye animaciones de Compose y soporte para fuentes descargadas y empaquetadas. Los sonidos cortos usan `SoundPool` de Android.
