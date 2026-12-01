@@ -68,6 +68,9 @@ private val sampleCells = buildMap {
     put(BoardPosition(6, 7), BoardCell(CellContent.Sunk))
     put(BoardPosition(7, 3), BoardCell(placement = Placement.Selected))
     put(BoardPosition(7, 5), BoardCell(placement = Placement.Invalid))
+    // Marcas «en espera» (turno del rival en la partida remota), junto a la selección de 7,3.
+    put(BoardPosition(8, 3), BoardCell(placement = Placement.Queued))
+    put(BoardPosition(8, 4), BoardCell(placement = Placement.Queued))
     // Zona prohibida alrededor del barco horizontal de la fila 2 (B2–D2).
     for (row in 0..2) for (column in 0..4) {
         if (row == 1 && column in 1..3) continue

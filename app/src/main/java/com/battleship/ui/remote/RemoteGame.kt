@@ -8,12 +8,14 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -42,6 +44,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -60,7 +63,10 @@ import com.battleship.nearby.Stage
 import com.battleship.nearby.TransportEvent
 import com.battleship.theme.BattleOutcome
 import com.battleship.ui.Screen
+import com.battleship.ui.isLandscape
 import com.battleship.ui.game.BattleScreen
+import com.battleship.ui.game.markKey
+import com.battleship.ui.game.myShots
 import com.battleship.ui.game.ConfirmDialog
 import com.battleship.ui.game.GameOverScreen
 import com.battleship.ui.game.PlacementScreen
@@ -164,7 +170,13 @@ internal fun RemoteGame(
                 EndReason.RIVAL_LEFT -> Notice(R.string.nearby_rival_left_title, stringResource(R.string.nearby_rival_left_text, rival), onExit)
             }
         }
-        if (state.link == Link.RECONNECTING) Reconnecting(mode, state)
+        if (state.link == Link.RECONNECTING) {
+            // Durante el turno del rival el aviso no tapa el tablero rival: las marcas de los próximos
+            // disparos son locales y se pueden seguir haciendo sin conexión.
+            val marking = stage is Stage.Battle && stage.pending == null &&
+                stage.state.currentPlayer.let { it != null && it != state.me }
+            Reconnecting(mode, state, modal = !marking)
+        }
     }
 
     if (abandoning && inGame) {
@@ -211,9 +223,12 @@ internal fun Waiting(@StringRes title: Int, text: String, onCancel: () -> Unit) 
     }
 }
 
-/** Cubre la pantalla mientras se intenta reconectar: la partida queda en pausa. */
+/**
+ * Cubre la pantalla mientras se intenta reconectar: la partida queda en pausa. Si no es [modal]
+ * (turno del rival), es una tarjeta abajo que deja tocar el tablero rival para marcar.
+ */
 @Composable
-private fun Reconnecting(mode: RemoteMode, state: NearbyState) {
+private fun BoxScope.Reconnecting(mode: RemoteMode, state: NearbyState, modal: Boolean = true) {
     // Una partida retomada espera lo que le quedaba al otro, no el plazo entero.
     val windowS = ((state.reconnectWindowMs ?: mode.reconnectWindowMs) / 1000).toInt()
     val since = remember { SystemClock.elapsedRealtime() }
@@ -223,6 +238,41 @@ private fun Reconnecting(mode: RemoteMode, state: NearbyState) {
             delay(1000)
             left = (windowS - (SystemClock.elapsedRealtime() - since) / 1000).toInt().coerceAtLeast(0)
         }
+    }
+    if (!modal) {
+        // Arriba, sobre el encabezado de la batalla y sin velo: no tapa el tablero rival ni la fila de
+        // mensajes (vertical) ni los mensajes de la columna lateral (horizontal, donde va encima de
+        // «Abandonar» y del título). Dos líneas cortas para que no crezca sobre lo que hay debajo.
+        val landscape = isLandscape()
+        Card(
+            Modifier.align(if (landscape) Alignment.TopEnd else Alignment.TopCenter)
+                .padding(horizontal = 12.dp, vertical = 2.dp)
+                .then(if (landscape) Modifier.widthIn(max = 200.dp) else Modifier.widthIn(max = 520.dp).fillMaxWidth()),
+        ) {
+            Row(
+                Modifier.padding(horizontal = 12.dp, vertical = 6.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.5.dp)
+                Column {
+                    Text(
+                        mode.reconnectTitle(state),
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                    Text(
+                        mode.reconnectLeft(left),
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+        return
     }
     Box(
         Modifier.fillMaxSize()
@@ -359,6 +409,11 @@ private fun RemoteBattle(
             !myTurn && !finished -> stringResource(R.string.nearby_rival_aiming, rival)
             else -> null
         },
+        // Marcas de los próximos disparos: locales, se borran solo cuando se resuelve un disparo
+        // propio y se pueden hacer durante el turno del rival aunque se haya caído la conexión.
+        selectionKey = markKey(game.history, me),
+        canQueue = !myTurn && !pending && !finished && game.currentPlayer != null,
+        myShots = game.myShots(me),
     )
 }
 

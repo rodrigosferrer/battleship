@@ -125,5 +125,10 @@ internal fun DrawScope.drawPaperCell(cell: BoardCell) {
         }
         // Graphite back-slash hatching with no fill: the water shows through. Invalid is red; Selected is a loop.
         Placement.Forbidden -> forbiddenHatch(unit, (w * .55f).coerceAtLeast(1f))
+        // Pencilled in for later: a light graphite loop left open, where Selected is a closed ink loop.
+        Placement.Queued -> pencil(
+            handPath(ellipse(center, unit * .4f, unit * .38f, -1.9f, 1.55f * PI.toFloat(), 37, 32), 38, unit * .018f, pinEnds = false),
+            PaperInk.graphite.copy(alpha = .6f), w * .7f,
+        )
     }
 }

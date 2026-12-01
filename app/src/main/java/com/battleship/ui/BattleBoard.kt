@@ -172,5 +172,6 @@ private fun cellLabel(cell: BoardCell): String {
         Placement.Selected -> stringResource(R.string.cell_selected, content)
         Placement.Invalid -> stringResource(R.string.cell_invalid, content)
         Placement.Forbidden -> stringResource(R.string.cell_forbidden, content)
+        Placement.Queued -> stringResource(R.string.cell_queued, content)
     }
 }
