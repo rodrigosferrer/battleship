@@ -70,7 +70,17 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.battleship.R
 import com.battleship.engine.GameConfig
+import com.battleship.nearby.Stage
 import com.battleship.online.MatchStatus
+import com.battleship.online.OnlineGames
+import com.battleship.online.OnlineMatchStore
+import com.battleship.online.PlayResult
+import com.battleship.online.Room
+import com.battleship.online.RoomService
+import com.battleship.online.TournamentEnd
+import com.battleship.online.TournamentGames
+import com.battleship.online.TournamentMatchStore
+import com.battleship.online.TournamentPlay
 import com.battleship.online.OnlineFirebase
 import com.battleship.online.OnlineSetup
 import com.battleship.online.RoomCode
@@ -88,10 +98,14 @@ import com.battleship.ui.isLandscape
 import com.battleship.ui.online.EmulatorNote
 import com.battleship.ui.online.ErrorText
 import com.battleship.ui.online.OnlineAccounts
+import com.battleship.ui.online.OnlineMatch
+import com.battleship.ui.online.ResumeOnline
+import com.battleship.ui.online.onlineMode
 import com.battleship.ui.online.SignIn
 import com.battleship.ui.online.rememberInternet
 import com.battleship.ui.online.serverCall
 import com.battleship.ui.remote.Notice
+import com.battleship.ui.remote.NoticeText
 import com.battleship.ui.remote.OnLifecycle
 import com.battleship.ui.remote.RulesCard
 import com.battleship.ui.remote.Waiting
@@ -110,12 +124,35 @@ private enum class Page { List, Create, Join, Detail }
 @Composable
 fun TournamentsScreen(playerName: String, onExit: () -> Unit) {
     val context = LocalContext.current
+    val activity = LocalActivity.current
     var page by rememberSaveable { mutableStateOf(Page.List) }
     var code by rememberSaveable { mutableStateOf<String?>(null) }
+    // La partida guardada a la que ya no se pudo volver: se avisa en el torneo.
+    var resumeEnded by rememberSaveable { mutableStateOf(false) }
+    val online = remember { OnlineMatchStore.get(context) }
+    val matchStore = remember { TournamentMatchStore.get(context) }
+    // Como en «Jugar en línea»: al salir de la pantalla se cierra la partida; no al rotar ni cuando
+    // el sistema cierra la actividad (ahí queda guardada para volver).
+    DisposableEffect(Unit) {
+        onDispose {
+            val leavingApp = activity?.isFinishing == true || activity?.isDestroyed == true
+            if (activity?.isChangingConfigurations != true && !leavingApp) TournamentGames.leave()
+        }
+    }
     when (val setup = remember { OnlineFirebase.setup(context) }) {
         OnlineSetup.NotConfigured ->
             Notice(R.string.online_not_configured_title, stringResource(R.string.tournaments_not_configured_text), onExit)
         is OnlineSetup.Ready -> {
+            // La partida del torneo abierta va antes que todo: sin internet se sigue viendo (en pausa).
+            val play = TournamentGames.playing
+            if (play != null) {
+                TournamentMatchScreen(play) {
+                    code = play.tournament
+                    page = Page.Detail
+                    TournamentGames.leave()
+                }
+                return
+            }
             if (!rememberInternet()) {
                 Notice(R.string.online_offline_title, stringResource(R.string.tournaments_offline_text), onExit)
                 return
@@ -129,7 +166,32 @@ fun TournamentsScreen(playerName: String, onExit: () -> Unit) {
             }
             val name = onlineName(playerName, signedIn.googleName, stringResource(R.string.nearby_default_name))
             val service = remember(setup) { TournamentService(setup.database, setup.auth) }
-            val toList = { page = Page.List }
+            val rooms = remember(setup) { RoomService(setup.database, setup.auth) }
+            // La app se cerró con una partida del torneo en curso: se vuelve a ella.
+            val saved = online.saved
+            val linked = TournamentGames.active(matchStore, online)
+            if (linked != null && saved != null && saved.code == linked.room) {
+                ResumeOnline(
+                    setup = setup,
+                    saved = saved,
+                    uid = signedIn.uid,
+                    onResume = { room, remainingMs -> TournamentGames.resume(setup, service, matchStore, online, saved, room, remainingMs) },
+                    onEnded = {
+                        // Lo que se le debe al torneo por esa partida se resuelve al abrirlo.
+                        OnlineGames.discardSaved(online, setup)
+                        code = linked.tournament
+                        page = Page.Detail
+                        resumeEnded = true
+                    },
+                    onExit = onExit,
+                    title = R.string.tournament_play_title,
+                )
+                return
+            }
+            val toList = {
+                page = Page.List
+                resumeEnded = false
+            }
             val open = { opened: String ->
                 code = opened
                 page = Page.Detail
@@ -146,7 +208,11 @@ fun TournamentsScreen(playerName: String, onExit: () -> Unit) {
                 }
                 page == Page.Detail && opened != null -> {
                     BackHandler(onBack = toList)
-                    TournamentDetail(service, opened, signedIn.uid, onBack = toList)
+                    val play = { rival: TournamentPlayer, room: Room ->
+                        resumeEnded = false
+                        TournamentGames.open(setup, service, matchStore, online, opened, rival, room, name)
+                    }
+                    TournamentDetail(service, rooms, matchStore, online, opened, signedIn.uid, resumeEnded, onOpenMatch = play, onBack = toList)
                 }
                 else -> TournamentList(setup, service, name, onCreate = { page = Page.Create }, onJoin = { page = Page.Join }, onOpen = open, onBack = onExit)
             }
@@ -343,9 +409,30 @@ private sealed interface Watched {
 private enum class Ask { Start, Leave, Delete, Close }
 
 @Composable
-private fun TournamentDetail(service: TournamentService, code: String, myUid: String, onBack: () -> Unit) {
+private fun TournamentDetail(
+    service: TournamentService,
+    rooms: RoomService,
+    matchStore: TournamentMatchStore,
+    online: OnlineMatchStore,
+    code: String,
+    myUid: String,
+    resumeEnded: Boolean,
+    onOpenMatch: (TournamentPlayer, Room) -> Unit,
+    onBack: () -> Unit,
+) {
     val watched by produceState<Watched>(Watched.Loading, service, code) {
         service.watch(code).collect { value = if (it == null) Watched.Gone else Watched.Open(it) }
+    }
+    // Al abrir el torneo se pone al día lo que este dispositivo le debe: el informe que no llegó a
+    // escribirse y lo que haya quedado de una partida a la que ya no se puede volver. Hasta entonces
+    // no se empieza otra partida.
+    var settled by remember(code) { mutableStateOf(false) }
+    val loaded = (watched as? Watched.Open)?.tournament
+    LaunchedEffect(code, loaded != null) {
+        if (loaded != null && !settled) {
+            TournamentGames.settle(service, rooms, matchStore, online, loaded)
+            settled = true
+        }
     }
     // Conectado mientras el torneo está abierto en pantalla; no con la app en segundo plano.
     var presence by remember { mutableStateOf<AutoCloseable?>(null) }
@@ -415,8 +502,22 @@ private fun TournamentDetail(service: TournamentService, code: String, myUid: St
             val tournament = state.tournament
             val owner = tournament.ownerUid == myUid
             val actions = TournamentActions(
-                busy = busy,
-                error = error,
+                busy = busy || !settled,
+                error = error ?: R.string.tournament_resume_ended_text.takeIf { resumeEnded },
+                onPlay = { rival ->
+                    run {
+                        // Una sola partida en línea a la vez: la del torneo no pisa otra sin terminar.
+                        if (online.saved != null || OnlineGames.game != null) return@run R.string.tournament_play_other_online
+                        when (val result = service.play(code, rival.uid, rooms)) {
+                            is PlayResult.Ready -> {
+                                onOpenMatch(rival, result.room)
+                                null
+                            }
+                            PlayResult.Busy -> R.string.tournament_play_busy
+                            PlayResult.NotPending -> R.string.tournament_play_not_pending
+                        }
+                    }
+                },
                 onStart = { ask = Ask.Start },
                 onLeave = { ask = Ask.Leave },
                 onDelete = { ask = Ask.Delete },
@@ -495,6 +596,7 @@ private class TournamentActions(
     val onDelete: () -> Unit,
     val onClose: () -> Unit,
     val onKick: (TournamentPlayer) -> Unit,
+    val onPlay: (TournamentPlayer) -> Unit,
 )
 
 /**
@@ -659,7 +761,15 @@ private fun League(tournament: Tournament, myUid: String, owner: Boolean, action
                     val mine = matches.filter { it.includes(myUid) }
                     mine.forEachIndexed { index, match ->
                         if (index > 0) HorizontalDivider()
-                        MatchRow(match, myUid, closed)
+                        val rival = match.rivalOf(myUid)
+                        MatchRow(
+                            match = match,
+                            myUid = myUid,
+                            closed = closed,
+                            rivalBusy = tournament.playing[rival.uid].let { it != null && it != myUid },
+                            enabled = !actions.busy,
+                            onPlay = { actions.onPlay(rival) },
+                        )
                     }
                 }
             }
@@ -780,11 +890,19 @@ private fun TableRow(
 }
 
 @Composable
-private fun MatchRow(match: TournamentMatch, myUid: String, closed: Boolean) {
+private fun MatchRow(match: TournamentMatch, myUid: String, closed: Boolean, rivalBusy: Boolean, enabled: Boolean, onPlay: () -> Unit) {
     val rival = match.rivalOf(myUid)
     val mine = if (match.a.uid == myUid) match.reportA else match.reportB
+    val playable = !closed && match.status == MatchStatus.PENDING
+    // El rival ya creó la sala y espera: se entra con un toque.
+    val waiting = playable && match.game.let { it != null && it.host != myUid }
     val status = when (match.status) {
-        MatchStatus.PENDING -> stringResource(if (closed) R.string.tournament_match_unplayed else R.string.tournament_match_pending)
+        MatchStatus.PENDING -> when {
+            closed -> stringResource(R.string.tournament_match_unplayed)
+            waiting -> stringResource(R.string.tournament_match_waiting_you, rival.name)
+            rivalBusy -> stringResource(R.string.tournament_match_rival_busy, rival.name)
+            else -> stringResource(R.string.tournament_match_pending)
+        }
         MatchStatus.UNCONFIRMED ->
             if (closed) stringResource(R.string.tournament_match_not_counted)
             else if (mine != null) stringResource(R.string.tournament_match_unconfirmed_rival, rival.name)
@@ -794,19 +912,84 @@ private fun MatchRow(match: TournamentMatch, myUid: String, closed: Boolean) {
             if (match.winner?.uid == myUid) stringResource(R.string.tournament_match_won)
             else stringResource(R.string.tournament_match_lost, rival.name)
     }
-    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp).semantics(mergeDescendants = true) {}) {
-        Text(
-            stringResource(R.string.tournament_match_vs, rival.name),
-            style = MaterialTheme.typography.bodyLarge,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            status,
-            style = MaterialTheme.typography.bodyMedium,
-            color = if (match.status == MatchStatus.CONFIRMED) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
+            Text(
+                stringResource(R.string.tournament_match_vs, rival.name),
+                style = MaterialTheme.typography.bodyLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                status,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = if (waiting) FontWeight.Bold else null,
+                color = if (match.status == MatchStatus.CONFIRMED || waiting) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            )
+        }
+        if (playable) {
+            val label = stringResource(R.string.tournament_play)
+            val description = "$label. ${stringResource(R.string.tournament_match_vs, rival.name)}"
+            if (waiting) Button(onClick = onPlay, enabled = enabled, modifier = Modifier.semantics { contentDescription = description }) { Text(label) }
+            else OutlinedButton(onClick = onPlay, enabled = enabled, modifier = Modifier.semantics { contentDescription = description }) { Text(label) }
+        }
+    }
+}
+
+// -------------------------------------------------------------------- La partida
+
+/**
+ * Una partida del torneo en juego: la partida en vivo del modo en línea ([OnlineMatch]), con lo
+ * propio del torneo: se espera al rival sin código, abandonar con la batalla empezada avisa que se
+ * pierde, y al final no hay revancha sino la vuelta al torneo ([onBack], que también cancela la
+ * espera y abandona).
+ */
+@Composable
+private fun TournamentMatchScreen(play: TournamentPlay, onBack: () -> Unit) {
+    val game = play.game
+    val pendingNotice = @Composable {
+        NoticeText(R.string.tournament_pending_title, stringResource(R.string.tournament_rival_left_early_text, play.rivalName))
+    }
+    val wonNotice = @Composable {
+        NoticeText(R.string.nearby_won_abandon_title, stringResource(R.string.tournament_won_abandon_text, play.rivalName))
+    }
+    val mode = remember(game) {
+        onlineMode(
+            game,
+            title = R.string.tournament_play_title,
+            lostText = R.string.tournament_lost_text,
+            rematch = false,
+            exitLabel = R.string.tournament_back,
+            overExitLabel = R.string.tournament_back,
+            abandonText = { state ->
+                stringResource(
+                    if (state.stage is Stage.Battle) R.string.tournament_abandon_battle_text else R.string.tournament_abandon_early_text,
+                    play.rivalName,
+                )
+            },
+            rivalAbandoned = { if (play.end is TournamentEnd.Counted) wonNotice() else pendingNotice() },
         )
     }
+    OnlineMatch(
+        game = game,
+        onExit = onBack,
+        onLobbyBack = onBack,
+        mode = mode,
+        closedNotice = { gaveUp, _ ->
+            when {
+                play.end is TournamentEnd.Counted -> wonNotice()
+                gaveUp -> NoticeText(R.string.nearby_lost_title, stringResource(R.string.tournament_lost_text))
+                else -> pendingNotice()
+            }
+        },
+        lobby = { stage ->
+            Waiting(
+                R.string.tournament_play_title,
+                stringResource(if (stage == Stage.Hosting) R.string.tournament_play_wait_text else R.string.tournament_play_entering, play.rivalName),
+                onBack,
+            )
+        },
+    )
 }
 
 // -------------------------------------------------------------------- Detalles

@@ -325,4 +325,172 @@ class TournamentRulesTest {
         assertEquals(MatchStatus.CONFIRMED, fixed.matches.single { it.includes(anaUid) && it.includes(betoUid) }.status)
         assertEquals(listOf(1, 0, 0), fixed.standings.map { it.won })
     }
+
+    // ------------------------------------------------------------ Jugar las partidas
+
+    private fun game(app: FirebaseApp, x: String, y: String) =
+        Tournament.pair(x, y).let { (a, b) -> tournament(app).child("games/$a/$b") }
+
+    private fun marker(app: FirebaseApp, uid: String) = tournament(app).child("playing/$uid")
+
+    /** Lo que hace TournamentService.play al crear la sala: la partida apunta a [room] y [host] figura jugándola. */
+    private suspend fun hostByHand(app: FirebaseApp, host: String, rival: String, room: String = "QQQQQQ", claimed: String = host): DatabaseError? {
+        val (a, b) = Tournament.pair(host, rival)
+        return db(app).tryUpdate(
+            mapOf(
+                "tournaments/$code/games/$a/$b" to mapOf("room" to room, "host" to claimed),
+                "tournaments/$code/playing/$host" to rival,
+            ),
+        )
+    }
+
+    @Test
+    fun onlyThePlayersOfAPendingMatchPointItAtARoom(): Unit = runBlocking {
+        // En inscripción todavía no hay partidas.
+        assertDenied(hostByHand(ana, anaUid, betoUid))
+        start()
+
+        // Un tercero no arma la partida de otros dos, ni la organizadora la de Beto y Caro.
+        assertDenied(game(caro, anaUid, betoUid).trySet(mapOf("room" to "QQQQQQ", "host" to anaUid)))
+        assertDenied(hostByHand(ana, betoUid, caroUid))
+        assertDenied(game(dani, anaUid, betoUid).trySet(mapOf("room" to "QQQQQQ", "host" to anaUid)))
+        assertDenied(game(nadie, anaUid, betoUid).trySet(mapOf("room" to "QQQQQQ", "host" to anaUid)))
+        // No hay partida contra quien no está anotado.
+        assertDenied(hostByHand(ana, anaUid, daniUid))
+        assertDenied(hostByHand(dani, daniUid, anaUid))
+        // Quien la crea es quien figura esperando: no se la adjudica al rival.
+        assertDenied(hostByHand(ana, anaUid, betoUid, claimed = betoUid))
+        assertDenied(hostByHand(ana, anaUid, betoUid, claimed = caroUid))
+        // La partida no apunta a una sala sin que quien la crea figure jugándola.
+        assertDenied(game(ana, anaUid, betoUid).trySet(mapOf("room" to "QQQQQQ", "host" to anaUid)))
+        // El par va siempre en el mismo orden: no hay dos punteros para la misma partida.
+        val (a, b) = Tournament.pair(anaUid, betoUid)
+        assertDenied(
+            db(ana).tryUpdate(
+                mapOf(
+                    "tournaments/$code/games/$b/$a" to mapOf("room" to "QQQQQQ", "host" to anaUid),
+                    "tournaments/$code/playing/$anaUid" to betoUid,
+                ),
+            ),
+        )
+        // Formato: la sala es un código, y nada de más ni de menos.
+        assertDenied(hostByHand(ana, anaUid, betoUid, room = "qqqqqq"))
+        assertDenied(hostByHand(ana, anaUid, betoUid, room = "QQQQQ"))
+        assertDenied(hostByHand(ana, anaUid, betoUid, room = "QQQQQ1"))
+        assertDenied(
+            db(ana).tryUpdate(
+                mapOf("tournaments/$code/games/$a/$b" to mapOf("host" to anaUid), "tournaments/$code/playing/$anaUid" to betoUid),
+            ),
+        )
+        assertDenied(
+            db(ana).tryUpdate(
+                mapOf(
+                    "tournaments/$code/games/$a/$b" to mapOf("room" to "QQQQQQ", "host" to anaUid, "extra" to true),
+                    "tournaments/$code/playing/$anaUid" to betoUid,
+                ),
+            ),
+        )
+        assertEquals("null", FirebaseEmulator.ownerGet("tournaments/$code/games"))
+
+        // Control: así sí.
+        assertNull(hostByHand(ana, anaUid, betoUid))
+        // Quien llega segundo no pisa la sala del primero, ni el primero la cambia.
+        assertDenied(hostByHand(beto, betoUid, anaUid, room = "RRRRRR"))
+        assertDenied(game(ana, anaUid, betoUid).child("room").trySet("RRRRRR"))
+        assertDenied(game(beto, anaUid, betoUid).child("host").trySet(betoUid))
+        assertEquals("QQQQQQ", game(caro, anaUid, betoUid).child("room").tryRead().getOrThrow().value)
+
+        // Un tercero no la suelta; cualquiera de los dos sí, y entonces la puede crear el otro.
+        assertDenied(game(caro, anaUid, betoUid).trySet(null))
+        assertDenied(game(dani, anaUid, betoUid).trySet(null))
+        assertNull(game(beto, anaUid, betoUid).trySet(null))
+        assertNull(hostByHand(beto, betoUid, anaUid, room = "RRRRRR"))
+        assertNull(game(ana, anaUid, betoUid).trySet(null))
+    }
+
+    @Test
+    fun aMatchWithAReportIsNotPlayedAgain(): Unit = runBlocking {
+        start()
+        // Con el informe de cualquiera de los dos, la partida ya no está pendiente.
+        assertNull(report(ana, anaUid, betoUid).trySet(result(anaUid)))
+        assertDenied(hostByHand(ana, anaUid, betoUid))
+        assertDenied(hostByHand(beto, betoUid, anaUid))
+        assertNull(report(caro, caroUid, betoUid).trySet(result(caroUid)))
+        assertDenied(hostByHand(beto, betoUid, caroUid))
+        // Control: la que no tiene informes sí.
+        assertNull(hostByHand(ana, anaUid, caroUid))
+    }
+
+    @Test
+    fun eachPlayerMarksOnlyThemselvesAndOneMatchAtATime(): Unit = runBlocking {
+        // En inscripción nadie figura jugando.
+        assertDenied(marker(beto, betoUid).trySet(anaUid))
+        start()
+        // Sin una partida que apunte a una sala no hay nada que jugar.
+        assertDenied(marker(beto, betoUid).trySet(anaUid))
+        assertNull(hostByHand(ana, anaUid, betoUid))
+
+        // Nadie marca (ni desmarca) a otro: ni el rival, ni la organizadora, ni quien no está.
+        assertDenied(marker(ana, betoUid).trySet(anaUid))
+        assertDenied(marker(caro, betoUid).trySet(anaUid))
+        assertDenied(marker(dani, daniUid).trySet(anaUid))
+        assertDenied(marker(nadie, betoUid).trySet(anaUid))
+        assertDenied(marker(beto, anaUid).trySet(null))
+        assertDenied(tournament(beto).child("playing").trySet(null))
+        // Contra uno mismo, contra quien no tiene partida armada, o algo que no es un jugador.
+        assertDenied(marker(beto, betoUid).trySet(betoUid))
+        assertDenied(marker(beto, betoUid).trySet(caroUid))
+        assertDenied(marker(beto, betoUid).trySet(true))
+        assertDenied(marker(beto, betoUid).trySet(mapOf("rival" to anaUid)))
+        // Control: Beto entra a la partida que armó Ana (y repetirlo no molesta).
+        assertNull(marker(beto, betoUid).trySet(anaUid))
+        assertNull(marker(beto, betoUid).trySet(anaUid))
+
+        // Una a la vez: con otra partida armada contra Caro, ni Ana ni Beto pasan a jugarla.
+        assertNull(hostByHand(caro, caroUid, anaUid, room = "RRRRRR"))
+        assertDenied(marker(ana, anaUid).trySet(caroUid))
+        assertDenied(hostByHand(beto, betoUid, caroUid, room = "SSSSSS"))
+        assertDenied(hostByHand(ana, anaUid, caroUid, room = "SSSSSS"))
+        // Ni soltando y marcando en la misma escritura la partida de otro par sin sala.
+        assertDenied(marker(beto, betoUid).trySet(caroUid))
+
+        // Control: Ana deja de figurar en la primera y entonces entra a la de Caro.
+        assertNull(marker(ana, anaUid).trySet(null))
+        assertNull(marker(ana, anaUid).trySet(caroUid))
+        assertEquals(
+            mapOf(anaUid to caroUid, betoUid to anaUid, caroUid to anaUid),
+            service(caro).fetch(code)!!.playing,
+        )
+    }
+
+    @Test
+    fun aClosedTournamentOnlyLetsGoOfWhatWasBeingPlayed(): Unit = runBlocking {
+        start()
+        assertNull(hostByHand(ana, anaUid, betoUid))
+        assertNull(marker(beto, betoUid).trySet(anaUid))
+        service(ana).close(code)
+
+        // Cerrado: no se arma otra partida ni se entra a una.
+        assertDenied(hostByHand(caro, caroUid, anaUid, room = "RRRRRR"))
+        assertDenied(marker(caro, caroUid).trySet(anaUid))
+        // Lo que estaba en juego se suelta.
+        assertNull(marker(beto, betoUid).trySet(null))
+        assertNull(game(beto, anaUid, betoUid).trySet(null))
+        assertNull(marker(ana, anaUid).trySet(null))
+        assertDenied(hostByHand(ana, anaUid, betoUid))
+    }
+
+    @Test
+    fun aTournamentIsNotBornWithMatchesBeingPlayed(): Unit = runBlocking {
+        fun fresh(extra: Map<String, Any>) = mapOf(
+            "owner" to daniUid, "name" to "Trampa", "createdAt" to ServerValue.TIMESTAMP, "config" to "{}", "state" to "signup",
+            "slots" to mapOf("0" to daniUid),
+            "players" to mapOf(daniUid to mapOf("name" to "X", "slot" to "0")),
+        ) + extra
+        val other = db(dani).getReference("tournaments/ZZZZZZ")
+        val (a, b) = Tournament.pair(daniUid, betoUid)
+        assertDenied(other.trySet(fresh(mapOf("games" to mapOf(a to mapOf(b to mapOf("room" to "QQQQQQ", "host" to daniUid)))))))
+        assertDenied(other.trySet(fresh(mapOf("playing" to mapOf(daniUid to betoUid)))))
+        assertNull(other.trySet(fresh(emptyMap())))
+    }
 }

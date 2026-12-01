@@ -36,12 +36,22 @@ enum class MatchStatus {
     CONFIRMED,
 }
 
-/** La partida entre [a] y [b] (una por pareja) con el informe de cada uno, si ya lo escribió. */
+/**
+ * La sala en la que se juega (o se espera para jugar) una partida del torneo: [room] es el código de
+ * la sala del modo en línea y [host] el uid del que la creó y espera al otro.
+ */
+data class TournamentGame(val room: String, val host: String)
+
+/**
+ * La partida entre [a] y [b] (una por pareja) con el informe de cada uno, si ya lo escribió, y la
+ * sala [game] mientras se juega.
+ */
 data class TournamentMatch(
     val a: TournamentPlayer,
     val b: TournamentPlayer,
     val reportA: MatchReport?,
     val reportB: MatchReport?,
+    val game: TournamentGame? = null,
 ) {
     val status: MatchStatus
         get() = when {
@@ -89,8 +99,16 @@ data class Tournament(
     val reports: Map<String, Map<String, MatchReport>> = emptyMap(),
     /** Los anotados con el torneo abierto en este momento. */
     val online: Set<String> = emptySet(),
+    /** La sala de cada partida que se está jugando o esperando, por pareja ([pair]). */
+    val games: Map<Pair<String, String>, TournamentGame> = emptyMap(),
+    /** Por jugador, el rival de la partida del torneo en la que está (esperando o jugando). */
+    val playing: Map<String, String> = emptyMap(),
 ) {
     fun player(uid: String): TournamentPlayer? = players.firstOrNull { it.uid == uid }
+
+    /** La partida entre [uid] y [rival], o null si no son dos anotados de un torneo empezado. */
+    fun match(uid: String, rival: String): TournamentMatch? =
+        matches.firstOrNull { it.includes(uid) && it.includes(rival) && uid != rival }
 
     /** Una partida por pareja; vacío mientras dura la inscripción. */
     val matches: List<TournamentMatch>
@@ -98,7 +116,7 @@ data class Tournament(
             for (i in players.indices) for (j in i + 1 until players.size) {
                 val a = players[i]
                 val b = players[j]
-                add(TournamentMatch(a, b, reports[a.uid]?.get(b.uid), reports[b.uid]?.get(a.uid)))
+                add(TournamentMatch(a, b, reports[a.uid]?.get(b.uid), reports[b.uid]?.get(a.uid), games[pair(a.uid, b.uid)]))
             }
         }
 
@@ -125,5 +143,8 @@ data class Tournament(
 
         /** Tope de tiros de un informe: no se puede tirar más que las celdas del tablero. */
         const val MAX_SHOTS = 100
+
+        /** La pareja [x]–[y] en el orden en que se guarda su sala: el uid menor primero. */
+        fun pair(x: String, y: String): Pair<String, String> = if (x < y) x to y else y to x
     }
 }

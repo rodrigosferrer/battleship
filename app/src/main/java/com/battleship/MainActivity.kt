@@ -25,6 +25,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -47,6 +48,8 @@ import com.battleship.ui.online.OnlineScreen
 import com.battleship.ui.tournament.TournamentsScreen
 import com.battleship.online.OnlineFirebase
 import com.battleship.online.OnlineGames
+import com.battleship.online.TournamentGames
+import com.battleship.online.TournamentMatchStore
 import com.battleship.online.OnlineMatchStore
 import com.battleship.online.OnlineSetup
 import androidx.compose.ui.platform.LocalContext
@@ -152,6 +155,9 @@ private fun Navigation(settings: Settings, matches: LocalMatchStore, statsStore:
             val context = LocalContext.current
             val online = remember { OnlineMatchStore.get(context) }
             val saved = matches.resumable
+            // La partida en línea guardada puede ser de un torneo: se vuelve a ella desde el torneo.
+            val tournamentMatch = remember { TournamentMatchStore.get(context) }
+            val linked = TournamentGames.active(tournamentMatch, online)
             MainMenu(
                 saved = saved?.let { it.names[0] to it.names[1] },
                 savedCountsAsLoss = saved?.countsAsLossOnAbandon == true,
@@ -166,11 +172,14 @@ private fun Navigation(settings: Settings, matches: LocalMatchStore, statsStore:
                 onComputer = { go(Route.ComputerGame) },
                 onNearby = { go(Route.NearbyGame) },
                 savedOnline = online.saved?.rivalName,
-                onContinueOnline = { go(Route.Online) },
+                discardOnlineText = linked?.takeIf { it.battle && !it.reported }
+                    ?.let { stringResource(R.string.discard_tournament_game_text, it.rivalName) },
+                onContinueOnline = { go(if (linked != null) Route.Tournaments else Route.Online) },
                 onDiscardOnline = {
-                    OnlineGames.discardSaved(online, OnlineFirebase.setup(context) as? OnlineSetup.Ready)
+                    val setup = OnlineFirebase.setup(context) as? OnlineSetup.Ready
+                    if (!TournamentGames.discardSaved(tournamentMatch, online, setup)) OnlineGames.discardSaved(online, setup)
                 },
-                onOnline = { go(Route.Online) },
+                onOnline = { go(if (linked != null) Route.Tournaments else Route.Online) },
                 onTournaments = { go(Route.Tournaments) },
                 onSettings = { go(Route.Settings) },
                 onStats = { go(Route.Stats) },

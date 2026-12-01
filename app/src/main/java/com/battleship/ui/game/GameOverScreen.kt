@@ -1,5 +1,6 @@
 package com.battleship.ui.game
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -58,6 +59,8 @@ data class PlayerSummary(val name: String, val stats: PlayerStats, val board: Bo
  *
  * @param rematchLabel reemplaza «Revancha» (por ejemplo, mientras se espera al rival).
  * @param notice aviso sobre los botones (el rival pidió revancha, se fue, etc.).
+ * @param showRematch false quita el botón de revancha (partida de torneo): queda solo la salida.
+ * @param menuLabel el texto del botón de salida.
  * @param computerRecord línea con el récord contra el nivel de la computadora, o null para partidas que no suman.
  */
 @Composable
@@ -71,6 +74,8 @@ fun GameOverScreen(
     rematchLabel: String? = null,
     notice: String? = null,
     computerRecord: String? = null,
+    showRematch: Boolean = true,
+    @StringRes menuLabel: Int = R.string.menu,
 ) {
     val theme = LocalBattleshipTheme.current
     val feedback = LocalFeedback.current
@@ -156,15 +161,21 @@ fun GameOverScreen(
         if (notice != null) {
             Text(notice, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.primary)
         }
-        Button(
-            onClick = onRematch,
-            enabled = rematchEnabled,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-        ) {
-            Text(rematchLabel ?: stringResource(R.string.rematch))
-        }
-        OutlinedButton(onClick = onMenu, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-            Text(stringResource(R.string.menu))
+        if (showRematch) {
+            Button(
+                onClick = onRematch,
+                enabled = rematchEnabled,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+            ) {
+                Text(rematchLabel ?: stringResource(R.string.rematch))
+            }
+            OutlinedButton(onClick = onMenu, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                Text(stringResource(menuLabel))
+            }
+        } else {
+            Button(onClick = onMenu, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                Text(stringResource(menuLabel))
+            }
         }
     }
 

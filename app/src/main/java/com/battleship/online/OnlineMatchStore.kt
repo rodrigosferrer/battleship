@@ -136,8 +136,8 @@ class OnlineMatchStore internal constructor(private val storage: Storage) {
             instance ?: OnlineMatchStore(preferences(context.applicationContext)).also { instance = it }
         }
 
-        private fun preferences(context: Context): Storage {
-            val prefs = context.getSharedPreferences("online_match", Context.MODE_PRIVATE)
+        internal fun preferences(context: Context, name: String = "online_match"): Storage {
+            val prefs = context.getSharedPreferences(name, Context.MODE_PRIVATE)
             return object : Storage {
                 override fun read(key: String): String? = prefs.getString(key, null)
 
