@@ -76,6 +76,12 @@ private const val RESULT_DELAY_MS = 280L
  * @param incoming tiros recibidos del rival (modo dos dispositivos): su efecto se muestra sobre la
  *   flota propia una vez por cada [incomingKey].
  * @param status texto en lugar del botón de disparo cuando no se puede disparar.
+ * @param selectionKey las celdas elegidas se borran cuando cambia. Por defecto [reportKey]: con
+ *   cada jugada, para que en un solo dispositivo el otro jugador no vea la selección.
+ * @param canQueue si se pueden marcar los próximos disparos aunque no se pueda disparar (partida
+ *   remota, durante el turno del rival). Las marcas se ven «en espera» hasta que se pueda disparar.
+ * @param myShots tiros que le tocarían a este jugador en su turno: es el tope de las marcas. Si
+ *   baja de las marcas hechas, valen las primeras y se avisa cuáles se descartaron.
  */
 @Composable
 fun BattleScreen(
@@ -98,11 +104,28 @@ fun BattleScreen(
     incoming: SalvoReport? = null,
     incomingKey: Int = -1,
     status: String? = null,
+    selectionKey: Int = reportKey,
+    canQueue: Boolean = false,
+    myShots: Int = shotsAllowed,
 ) {
     val feedback = LocalFeedback.current
     val landscape = isLandscape()
     val currentLandscape by rememberUpdatedState(landscape)
-    var selection by remember(reportKey) { mutableStateOf(listOf<Coordinate>()) }
+    var selection by remember(selectionKey) { mutableStateOf(listOf<Coordinate>()) }
+    // Marcas descartadas porque al jugador le quedaron menos tiros, y cuántos le quedan.
+    var dropped by remember(selectionKey) { mutableStateOf<Pair<List<Coordinate>, Int>?>(null) }
+    // Si el tope baja (el rival me hundió barcos, también con la salva que me pasa el turno), valen
+    // las primeras marcas y se avisa cuáles se descartaron. En un solo dispositivo nunca pasa: la
+    // selección se borra con cada jugada.
+    val canMark = canQueue || canFire
+    val cap = if (canFire) shotsAllowed else myShots
+    LaunchedEffect(cap, canMark, selectionKey) {
+        if (!canMark || cap <= 0 || selection.size <= cap) return@LaunchedEffect
+        val trimmed = trimMarks(selection, cap)
+        selection = trimmed.kept
+        dropped = trimmed.dropped to cap
+    }
+    val queued = canQueue && !canFire
     // Cada efecto recuerda en qué distribución empezó: al girar se corta en lugar de repetirse,
     // porque los tableros de la otra distribución son otros y lo arrancarían de cero.
     var effect by remember { mutableStateOf<EffectRun?>(null) }
@@ -153,18 +176,19 @@ fun BattleScreen(
         BattleBoard(
             cellAt = { position ->
                 val c = position.coordinate
-                target[c].toBoardCell(if (c in selection) Placement.Selected else Placement.Normal)
+                val placement = when {
+                    c !in selection -> Placement.Normal
+                    queued -> Placement.Queued
+                    else -> Placement.Selected
+                }
+                target[c].toBoardCell(placement)
             },
             modifier = modifier,
             onCellClick = { position ->
                 val c = position.coordinate
-                if (!canFire || target[c] != CellState.Water) return@BattleBoard
-                selection = when {
-                    c in selection -> selection - c
-                    !salvo -> listOf(c)
-                    selection.size < shotsAllowed -> selection + c
-                    else -> return@BattleBoard
-                }
+                if (!canMark || target[c] != CellState.Water) return@BattleBoard
+                selection = toggleMark(selection, c, salvo, cap) ?: return@BattleBoard
+                dropped = null
                 feedback.play(FeedbackEvent.Button)
             },
             overlay = {
@@ -196,6 +220,12 @@ fun BattleScreen(
         ) {
             if (incoming != null) {
                 Text(compactLines(incomingLines(incoming)), style = MaterialTheme.typography.bodyMedium)
+            }
+            dropped?.let { (cells, left) ->
+                Text(droppedText(cells, left), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+            }
+            if (queued) {
+                Text(queuedText(salvo, selection, myShots), style = MaterialTheme.typography.bodyMedium)
             }
             if (lastReport != null) {
                 Text(compactLines(reportLines(lastReport)), style = MaterialTheme.typography.bodyMedium)
@@ -283,6 +313,24 @@ fun BattleScreen(
             }
         }
     }
+}
+
+/** «Marcaste 2 de 3 · se disparan en tu turno», o su equivalente sin salvas. */
+@Composable
+private fun queuedText(salvo: Boolean, marks: List<Coordinate>, cap: Int): String = when {
+    !salvo && marks.isEmpty() -> stringResource(R.string.queue_pick_one)
+    !salvo -> stringResource(R.string.queue_one, marks.first().label)
+    marks.isEmpty() -> stringResource(R.string.queue_pick_many, cap)
+    else -> stringResource(R.string.queue_many, marks.size, cap)
+}
+
+/** «Se descartó C7: te quedan 2 tiros». */
+@Composable
+private fun droppedText(cells: List<Coordinate>, left: Int): String {
+    val names = cells.joinToString(", ") { it.label }
+    val shots = if (left == 1) stringResource(R.string.queue_left_one) else stringResource(R.string.queue_left_many, left)
+    return if (cells.size == 1) stringResource(R.string.queue_dropped_one, names, shots)
+    else stringResource(R.string.queue_dropped_many, names, shots)
 }
 
 /** Vertical: la fila de la flota propia, los mensajes y el botón, debajo del tablero rival. */
