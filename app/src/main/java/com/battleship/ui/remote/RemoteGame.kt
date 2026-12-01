@@ -62,6 +62,7 @@ import com.battleship.theme.BattleOutcome
 import com.battleship.ui.Screen
 import com.battleship.ui.game.BattleScreen
 import com.battleship.ui.game.ConfirmDialog
+import com.battleship.ui.game.FinalBoards
 import com.battleship.ui.game.GameOverScreen
 import com.battleship.ui.game.PlacementScreen
 import com.battleship.ui.game.PlayerSummary
@@ -263,6 +264,7 @@ internal fun RulesCard(config: GameConfig) {
             RuleRow(R.string.variant_repeat, config.repeatTurnOnHit)
             RuleRow(R.string.variant_touch, config.shipsCanTouch)
             RuleRow(R.string.variant_salvo, config.salvo)
+            RuleRow(R.string.variant_hide, config.hideUnfoundShips)
         }
     }
 }
@@ -383,7 +385,7 @@ private fun RemoteOver(session: NearbySession, state: NearbyState, over: Stage.O
         winnerName = state.name(winner),
         players = listOf(
             PlayerSummary(state.myName, stats.of(me), own, over.state.fleet(me)),
-            PlayerSummary(rival, stats.of(me.opponent), over.rivalBoard ?: over.state.targetBoard(me), null),
+            PlayerSummary(rival, stats.of(me.opponent), FinalBoards.remoteRival(over.state, me, over.rivalBoard), null),
         ),
         onRematch = session::requestRematch,
         onMenu = onMenu,

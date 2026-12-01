@@ -167,6 +167,36 @@ class LocalMatchTest {
     }
 
     @Test
+    fun `the hide ships rule is saved and restored in placement and battle`() {
+        val config = GameConfig(hideUnfoundShips = true)
+        val placing = LocalMatch.start(config, names).reveal()
+        assertEquals("true", LocalMatchCodec.encode(placing)!!["hide_unfound"])
+        assertEquals(config, LocalMatchCodec.decode(LocalMatchCodec.encode(placing)!!)!!.config)
+
+        val match = battle(config).let { it.fire(listOf(it.water())).getOrNull()!! }
+        val restored = LocalMatchCodec.decode(LocalMatchCodec.encode(match)!!)!!
+        assertTrue(restored.config.hideUnfoundShips)
+        assertEquals(match.battleState(), (restored.phase as MatchPhase.Battle).state)
+
+        val off = LocalMatchCodec.encode(battle())!!
+        assertEquals("false", off["hide_unfound"])
+        assertFalse(LocalMatchCodec.decode(off)!!.config.hideUnfoundShips)
+    }
+
+    @Test
+    fun `a save from before the hide ships rule restores with the rule off`() {
+        for (config in listOf(GameConfig.CLASSIC, GameConfig(repeatTurnOnHit = true, shipsCanTouch = true, salvo = true))) {
+            val match = battle(config)
+            val legacy = LocalMatchCodec.encode(match)!! - "hide_unfound"
+            assertFalse("el estado guardado tampoco nombra la regla", legacy.getValue("state").contains("hideUnfoundShips"))
+            val restored = LocalMatchCodec.decode(legacy)!!
+            assertEquals(config, restored.config)
+            assertFalse(restored.config.hideUnfoundShips)
+            assertEquals(match.battleState(), (restored.phase as MatchPhase.Battle).state)
+        }
+    }
+
+    @Test
     fun `corrupt saves are ignored`() {
         val good = LocalMatchCodec.encode(battle())!!
         assertNull(LocalMatchCodec.decode(emptyMap()))

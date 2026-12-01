@@ -328,6 +328,7 @@ private fun Lobby(session: NearbySession, onBack: () -> Unit) {
     var repeat by rememberSaveable { mutableStateOf(false) }
     var touch by rememberSaveable { mutableStateOf(false) }
     var salvo by rememberSaveable { mutableStateOf(false) }
+    var hide by rememberSaveable { mutableStateOf(false) }
     if (creating) {
         BackHandler { creating = false }
         Screen(R.string.nearby_create, onBack = { creating = false }) {
@@ -336,8 +337,9 @@ private fun Lobby(session: NearbySession, onBack: () -> Unit) {
             Variant(R.string.variant_repeat, R.string.variant_repeat_detail, repeat) { repeat = it }
             Variant(R.string.variant_touch, R.string.variant_touch_detail, touch) { touch = it }
             Variant(R.string.variant_salvo, R.string.variant_salvo_detail, salvo) { salvo = it }
+            Variant(R.string.variant_hide, R.string.variant_hide_detail, hide) { hide = it }
             Button(
-                onClick = { session.host(GameConfig(repeatTurnOnHit = repeat, shipsCanTouch = touch, salvo = salvo)) },
+                onClick = { session.host(GameConfig(repeatTurnOnHit = repeat, shipsCanTouch = touch, salvo = salvo, hideUnfoundShips = hide)) },
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 52.dp),
             ) { Text(stringResource(R.string.nearby_create_button)) }
         }
