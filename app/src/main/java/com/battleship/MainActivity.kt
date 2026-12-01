@@ -44,6 +44,7 @@ import com.battleship.ui.game.LocalGame
 import com.battleship.ui.game.LocalSetup
 import com.battleship.ui.nearby.NearbyGame
 import com.battleship.ui.online.OnlineScreen
+import com.battleship.ui.tournament.TournamentsScreen
 import com.battleship.online.OnlineFirebase
 import com.battleship.online.OnlineGames
 import com.battleship.online.OnlineMatchStore
@@ -122,6 +123,7 @@ private object Route {
     const val Stats = "stats"
     const val NearbyGame = "nearby_game"
     const val Online = "online"
+    const val Tournaments = "tournaments"
 }
 
 @Composable
@@ -169,6 +171,7 @@ private fun Navigation(settings: Settings, matches: LocalMatchStore, statsStore:
                     OnlineGames.discardSaved(online, OnlineFirebase.setup(context) as? OnlineSetup.Ready)
                 },
                 onOnline = { go(Route.Online) },
+                onTournaments = { go(Route.Tournaments) },
                 onSettings = { go(Route.Settings) },
                 onStats = { go(Route.Stats) },
                 onRules = { go(Route.Rules) },
@@ -210,6 +213,13 @@ private fun Navigation(settings: Settings, matches: LocalMatchStore, statsStore:
         }
         composable(Route.Online) {
             OnlineScreen(settings.current.playerName, onExit = {
+                if (!nav.popBackStack(Route.Menu, inclusive = false)) {
+                    nav.navigate(Route.Menu) { popUpTo(0) }
+                }
+            })
+        }
+        composable(Route.Tournaments) {
+            TournamentsScreen(settings.current.playerName, onExit = {
                 if (!nav.popBackStack(Route.Menu, inclusive = false)) {
                     nav.navigate(Route.Menu) { popUpTo(0) }
                 }

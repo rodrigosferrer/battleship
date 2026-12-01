@@ -6,6 +6,7 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.util.Log
+import androidx.annotation.StringRes
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
@@ -93,7 +94,7 @@ import kotlinx.coroutines.launch
 private const val TAG = "BattleshipOnline"
 
 /** Cuentas de los modos en línea, una por app de Firebase; viven lo que vive el proceso. */
-private object OnlineAccounts {
+internal object OnlineAccounts {
     private var account: OnlineAccount? = null
 
     fun get(setup: OnlineSetup.Ready): OnlineAccount = account ?: OnlineAccount(setup).also { account = it }
@@ -200,14 +201,20 @@ private fun OnlineLobby(
 }
 
 @Composable
-private fun SignIn(setup: OnlineSetup.Ready, account: OnlineAccount, onBack: () -> Unit) {
+internal fun SignIn(
+    setup: OnlineSetup.Ready,
+    account: OnlineAccount,
+    onBack: () -> Unit,
+    @StringRes title: Int = R.string.online_title,
+    @StringRes text: Int = R.string.online_sign_in_text,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<Int?>(null) }
-    Screen(R.string.online_title, onBack) {
+    Screen(title, onBack) {
         EmulatorNote(setup)
-        Text(stringResource(R.string.online_sign_in_text), style = MaterialTheme.typography.bodyLarge)
+        Text(stringResource(text), style = MaterialTheme.typography.bodyLarge)
         Button(
             onClick = {
                 busy = true
@@ -418,7 +425,7 @@ private fun ResumeOnline(
 }
 
 /** Una llamada al servidor; null si no respondió o falló (sin internet, servidor caído). */
-private suspend fun <T> serverCall(call: suspend () -> T): T? = try {
+internal suspend fun <T> serverCall(call: suspend () -> T): T? = try {
     call()
 } catch (e: TimeoutCancellationException) {
     Log.w(TAG, "El servidor no respondió", e)
@@ -577,14 +584,14 @@ private fun shareCode(context: Context, code: String) {
 // -------------------------------------------------------------------- Detalles
 
 @Composable
-private fun EmulatorNote(setup: OnlineSetup.Ready) {
+internal fun EmulatorNote(setup: OnlineSetup.Ready) {
     setup.emulatorHost?.let {
         Text(stringResource(R.string.online_emulator, it), style = MaterialTheme.typography.bodySmall)
     }
 }
 
 @Composable
-private fun ErrorText(text: String) {
+internal fun ErrorText(text: String) {
     Text(
         text,
         style = MaterialTheme.typography.bodyLarge,
@@ -595,7 +602,7 @@ private fun ErrorText(text: String) {
 
 /** Si hay una red con internet, al día con los cambios de red. */
 @Composable
-private fun rememberInternet(): Boolean {
+internal fun rememberInternet(): Boolean {
     val context = LocalContext.current
     var internet by remember { mutableStateOf(hasInternet(context)) }
     DisposableEffect(context) {
