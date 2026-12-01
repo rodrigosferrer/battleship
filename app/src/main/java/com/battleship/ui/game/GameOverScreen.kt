@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import com.battleship.LocalFeedback
 import com.battleship.R
 import com.battleship.engine.BoardView
+import com.battleship.engine.Fleet
 import com.battleship.engine.PlayerStats
 import com.battleship.theme.BattleOutcome
 import com.battleship.theme.FeedbackEvent
@@ -43,8 +44,12 @@ import com.battleship.ui.BattleBoard
 import com.battleship.ui.isLandscape
 import kotlin.math.roundToInt
 
-/** Lo que se muestra de cada jugador al terminar: su tablero completo y sus tiros. */
-data class PlayerSummary(val name: String, val stats: PlayerStats, val board: BoardView)
+/**
+ * Lo que se muestra de cada jugador al terminar: su tablero completo y sus tiros. [fleet] es la
+ * flota de un jugador de este dispositivo, para dibujar el casco debajo de sus impactos; es null
+ * en el tablero de la computadora o del rival remoto.
+ */
+data class PlayerSummary(val name: String, val stats: PlayerStats, val board: BoardView, val fleet: Fleet?)
 
 /**
  * Fin de partida. [outcome] es el efecto para quien mira esta pantalla: en un dispositivo siempre
@@ -141,7 +146,7 @@ fun GameOverScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 players.forEach { player ->
-                    BattleBoard(cellAt = player.board::cellAt, modifier = Modifier.weight(1f).aspectRatio(1f))
+                    BattleBoard(cellAt = { player.board.cellAt(it, player.fleet) }, modifier = Modifier.weight(1f).aspectRatio(1f))
                 }
             }
         }

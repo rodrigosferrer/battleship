@@ -60,7 +60,10 @@ private val sampleCells = buildMap {
         put(BoardPosition(1, index + 1), BoardCell(CellContent.Ship(ShipOrientation.Horizontal, part)))
         put(BoardPosition(index + 2, 7), BoardCell(CellContent.Ship(ShipOrientation.Vertical, part)))
     }
-    put(BoardPosition(4, 2), BoardCell(CellContent.Hit))
+    // Impacto sobre un barco propio (el medio de cada barco) y, aparte, un impacto suelto como en el tablero rival.
+    put(BoardPosition(1, 2), BoardCell(CellContent.Hit(CellContent.Ship(ShipOrientation.Horizontal, ShipPart.Middle))))
+    put(BoardPosition(3, 7), BoardCell(CellContent.Hit(CellContent.Ship(ShipOrientation.Vertical, ShipPart.Middle))))
+    put(BoardPosition(4, 2), BoardCell(CellContent.Hit()))
     put(BoardPosition(5, 4), BoardCell(CellContent.Miss))
     put(BoardPosition(6, 7), BoardCell(CellContent.Sunk))
     put(BoardPosition(7, 3), BoardCell(placement = Placement.Selected))

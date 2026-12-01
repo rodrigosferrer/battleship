@@ -25,6 +25,8 @@ internal const val TILE_CORNER = .2f
 private const val HULL_HALF_WIDTH = .27f
 private const val STERN_CORNER = .09f
 private const val PORTHOLE = .075f
+// Hit mark over a hull: just inside the hull's beam, so the hull's outline still shows around it.
+private const val HULL_HIT_RADIUS = .24f
 
 private fun DrawScope.tile(): RoundRect {
     val unit = size.minDimension
@@ -41,7 +43,8 @@ private fun DrawScope.fillTile(color: androidx.compose.ui.graphics.Color) {
 
 /**
  * Each state has its own shape, not just its own colour:
- * water = empty tile, miss = small grey dot, hit = coral disc with a white cross,
+ * water = empty tile, miss = small grey dot, hit = coral disc with a white cross (a smaller one over
+ * the hull on the own board),
  * sunk = full ink square with a coral cross, ship = rounded hull with a porthole,
  * selected = thick ink ring around the tile, invalid = diagonal coral hatching,
  * forbidden = sparse grey "\" hatching with a dashed outline (see [drawForbiddenZone]).
@@ -61,10 +64,18 @@ internal fun DrawScope.drawMinimalCell(cell: BoardCell) {
             // Floor so the dot still reads on ~12 dp fleet cells; capped at 0.2 of the cell.
             drawCircle(p.dot, max(unit * .12f, minOf(2.dp.toPx(), unit * .2f)), center)
         }
-        CellContent.Hit -> {
+        is CellContent.Hit -> {
             fillTile(p.water)
-            drawCircle(p.accent, unit * .37f, center)
-            cross(p.white, unit * .15f, unit * .085f)
+            val ship = content.ship
+            if (ship == null) {
+                drawCircle(p.accent, unit * .37f, center)
+                cross(p.white, unit * .15f, unit * .085f)
+            } else {
+                // Own board: the hull stays visible and a smaller hit mark sits inside its beam.
+                hullSegment(ship.orientation, ship.part)
+                drawCircle(p.accent, unit * HULL_HIT_RADIUS, center)
+                cross(p.white, unit * .1f, unit * .065f)
+            }
         }
         CellContent.Sunk -> {
             fillTile(p.ink)

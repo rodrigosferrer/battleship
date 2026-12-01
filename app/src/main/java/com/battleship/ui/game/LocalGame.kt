@@ -189,7 +189,9 @@ fun LocalGame(store: LocalMatchStore, statsStore: ComputerStatsStore, onExit: ()
                 GameOverScreen(
                     winnerName = match.name(state.winner ?: Player.ONE),
                     players = Player.entries.map { p ->
-                        PlayerSummary(match.name(p), stats.of(p), state.ownBoard(p).getOrNull()!!)
+                        // El tablero de la computadora es el rival: sus impactos se ven sin casco.
+                        val human = computer == null || p == Player.ONE
+                        PlayerSummary(match.name(p), stats.of(p), state.ownBoard(p).getOrNull()!!, state.fleet(p).takeIf { human })
                     },
                     onRematch = { store.set(match.rematch()) },
                     onMenu = {
@@ -249,6 +251,7 @@ private fun LocalBattle(store: LocalMatchStore, match: LocalMatch, phase: MatchP
         opponentName = match.name(viewer.opponent),
         target = state.targetBoard(viewer),
         own = state.ownBoard(viewer).getOrNull()!!,
+        ownFleet = state.fleet(viewer)!!,
         canFire = state.currentPlayer == viewer,
         salvo = state.config.salvo,
         shotsAllowed = state.shotsAllowed,
@@ -323,6 +326,7 @@ private fun ComputerBattle(
         opponentName = match.name(Player.TWO),
         target = state.targetBoard(Player.ONE),
         own = state.ownBoard(Player.ONE).getOrNull()!!,
+        ownFleet = state.fleet(Player.ONE)!!,
         canFire = state.currentPlayer == Player.ONE,
         salvo = state.config.salvo,
         shotsAllowed = state.shotsAllowed,

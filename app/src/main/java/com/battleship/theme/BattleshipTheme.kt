@@ -26,7 +26,11 @@ sealed interface CellContent {
     data object Water : CellContent
     data class Ship(val orientation: ShipOrientation, val part: ShipPart) : CellContent
     data object Miss : CellContent
-    data object Hit : CellContent
+    /**
+     * Impacto. [ship] es la parte de barco que había en la casilla: solo la llena el tablero propio,
+     * que conoce su flota. En el tablero rival es null y el impacto se dibuja sin casco.
+     */
+    data class Hit(val ship: Ship? = null) : CellContent
     data object Sunk : CellContent
 }
 
