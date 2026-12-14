@@ -104,6 +104,7 @@ internal fun MainMenu(
     onDiscardOnline: () -> Unit = {},
     onLocal: () -> Unit,
     onComputer: () -> Unit,
+    onCampaign: () -> Unit,
     onNearby: () -> Unit,
     onOnline: () -> Unit,
     onTournaments: () -> Unit,
@@ -151,6 +152,9 @@ internal fun MainMenu(
         }
         OutlinedButton(onClick = onComputer, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.play_computer))
+        }
+        OutlinedButton(onClick = onCampaign, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.campaign))
         }
         OutlinedButton(onClick = onNearby, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.play_nearby))
