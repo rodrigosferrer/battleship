@@ -33,32 +33,31 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.battleship.R
+import com.battleship.engine.BoardSize
 import com.battleship.theme.BoardCell
 import com.battleship.theme.BoardPosition
 import com.battleship.theme.CellContent
 import com.battleship.theme.LocalBattleshipTheme
 import com.battleship.theme.Placement
 
-const val BOARD_SIZE = 10
-
 /** Rótulos: proporción del lado de la celda, con tope para el tablero grande. */
 private const val LABEL_SCALE = .62f
 private val LABEL_MAX = 13.dp
 
 /** Geometría del tablero en pantalla, para traducir posiciones de un gesto a celdas. */
-class BoardGrid(private val coordinates: LayoutCoordinates, val cellPx: Float) {
+class BoardGrid(private val coordinates: LayoutCoordinates, val cellPx: Float, private val size: Int) {
     /** Celda bajo [position] (relativa a [source]), o null si cae fuera del tablero. */
     fun cellAt(source: LayoutCoordinates, position: Offset): BoardPosition? {
         if (!coordinates.isAttached || !source.isAttached) return null
         val local = coordinates.localPositionOf(source, position)
         val row = kotlin.math.floor(local.y / cellPx).toInt() - 1
         val column = kotlin.math.floor(local.x / cellPx).toInt() - 1
-        return if (row in 0 until BOARD_SIZE && column in 0 until BOARD_SIZE) BoardPosition(row, column) else null
+        return if (row in 0 until size && column in 0 until size) BoardPosition(row, column) else null
     }
 }
 
 /** Geometría disponible para lo que se dibuja encima del tablero (efectos de tiro y de partida). */
-class BoardOverlayScope internal constructor(private val unit: Dp) {
+class BoardOverlayScope internal constructor(private val unit: Dp, private val side: Int) {
     /**
      * Área de un efecto de tiro según el contrato de temas: un cuadrado de 3×3 celdas cuyo centro
      * es el centro de la celda [position]. En los bordes se recorta a las celdas del tablero, para
@@ -71,8 +70,8 @@ class BoardOverlayScope internal constructor(private val unit: Dp) {
                 clipRect(
                     left = cell * (1 - position.column),
                     top = cell * (1 - position.row),
-                    right = cell * (BOARD_SIZE + 1 - position.column),
-                    bottom = cell * (BOARD_SIZE + 1 - position.row),
+                    right = cell * (side + 1 - position.column),
+                    bottom = cell * (side + 1 - position.row),
                 ) { this@drawWithContent.drawContent() }
             }
 
@@ -80,8 +79,10 @@ class BoardOverlayScope internal constructor(private val unit: Dp) {
     fun Modifier.wholeBoard(): Modifier = fillMaxSize()
 }
 
+/** Tablero de [boardSize] con rótulos A… y 1…; las celdas se achican para que entre en el espacio. */
 @Composable
 fun BattleBoard(
+    boardSize: BoardSize,
     cellAt: (BoardPosition) -> BoardCell,
     modifier: Modifier = Modifier,
     onCellClick: ((BoardPosition) -> Unit)? = null,
@@ -89,14 +90,15 @@ fun BattleBoard(
     onGrid: ((BoardGrid) -> Unit)? = null,
 ) {
     val theme = LocalBattleshipTheme.current
-    val columns = stringArrayResource(R.array.board_columns)
+    val size = boardSize.cells
+    val columns = stringArrayResource(R.array.board_columns).take(size)
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
         val unit = with(LocalDensity.current) {
-            (minOf(maxWidth, maxHeight).roundToPx() / (BOARD_SIZE + 1)).toDp()
+            (minOf(maxWidth, maxHeight).roundToPx() / (size + 1)).toDp()
         }
         val unitPx = with(LocalDensity.current) { unit.toPx() }
         val gridModifier = if (onGrid != null) {
-            Modifier.onGloballyPositioned { onGrid(BoardGrid(it, unitPx)) }
+            Modifier.onGloballyPositioned { onGrid(BoardGrid(it, unitPx, size)) }
         } else Modifier
         Box(contentAlignment = Alignment.Center) {
             Column(gridModifier) {
@@ -104,11 +106,11 @@ fun BattleBoard(
                     Box(Modifier.size(unit))
                     columns.forEach { AxisLabel(it, unit) }
                 }
-                repeat(BOARD_SIZE) { row ->
+                repeat(size) { row ->
                     Row {
                         val rowLabel = stringResource(R.string.row_number, row + 1)
                         AxisLabel(rowLabel, unit)
-                        repeat(BOARD_SIZE) { column ->
+                        repeat(size) { column ->
                             val position = BoardPosition(row, column)
                             val cell = cellAt(position)
                             val state = cellLabel(cell)
@@ -129,7 +131,7 @@ fun BattleBoard(
                     }
                 }
             }
-            val scope = remember(unit) { BoardOverlayScope(unit) }
+            val scope = remember(unit, size) { BoardOverlayScope(unit, size) }
             Box(Modifier.matchParentSize()) { scope.overlay() }
         }
     }

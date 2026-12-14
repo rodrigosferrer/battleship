@@ -58,7 +58,7 @@ class ComputerPlayer(val level: Difficulty, val seed: Long = Random.nextLong()) 
     fun chooseShots(state: GameState, me: Player): EngineResult<List<Coordinate>> {
         val current = state.currentPlayer ?: return EngineResult.Err(GameError.GameAlreadyOver)
         if (current != me) return EngineResult.Err(GameError.NotYourTurn(me, current))
-        val brain = synchronized(brains) { brains.getOrPut(state.config) { Brain(level.strategy(state.config), seed) } }
+        val brain = synchronized(brains) { brains.getOrPut(state.config) { Brain(level.strategy(state.config), seed, state.config.boardSize) } }
         return EngineResult.Ok(brain.choose(Knowledge.of(state, me), state.history.size))
     }
 

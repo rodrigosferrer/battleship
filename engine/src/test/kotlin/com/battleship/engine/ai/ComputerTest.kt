@@ -1,5 +1,6 @@
 package com.battleship.engine.ai
 
+import com.battleship.engine.BoardSize
 import com.battleship.engine.Coordinate
 import com.battleship.engine.EngineResult
 import com.battleship.engine.FleetLayout
@@ -47,9 +48,10 @@ class ComputerTest {
 
     @Test
     fun `el barrido sin giro empieza como el método de la persona`() {
-        val first = sweepOrder(0).take(8).map { cellAt(it).label }
+        val grid = Grid.of(BoardSize.CLASSIC)
+        val first = sweepOrder(0, grid).take(8).map { grid.cellAt(it).label }
         assertEquals(listOf("D3", "G4", "F7", "C6", "F1", "I2", "H5", "E4"), first)
-        assertEquals(100, sweepOrder(0).toSet().size)
+        assertEquals(100, sweepOrder(0, grid).toSet().size)
     }
 
     @Test
@@ -66,7 +68,7 @@ class ComputerTest {
                     assertEquals("celdas repetidas en $where", shots.size, shots.toSet().size)
                     assertTrue("repite una celda de un turno anterior en $where", shots.none { it in previous })
                     if (!config.shipsCanTouch && level >= Difficulty.HARD) {
-                        val halo = before.sunkShips(shooter.opponent).flatMap { PlacementRules.contactZone(it) }.toSet()
+                        val halo = before.sunkShips(shooter.opponent).flatMap { PlacementRules.contactZone(it, config.boardSize) }.toSet()
                         assertTrue("tiro junto a un hundido en $where: $shots", shots.none { it in halo })
                     }
                 }
@@ -77,8 +79,24 @@ class ComputerTest {
     }
 
     @Test
+    fun `en los tableros chico y grande todos los niveles juegan partidas completas y válidas`() {
+        for (size in listOf(BoardSize.SMALL, BoardSize.LARGE)) for (config in GameConfig.ALL.map { it.copy(boardSize = size) }) {
+            for (level in Difficulty.entries) repeat(20) { game ->
+                val seed = game * 7919L + level.ordinal * 31L + config.hashCode()
+                val final = play(config, ComputerPlayer(level, seed), ComputerPlayer(level, seed + 1), seed) { before, shooter, shots ->
+                    val where = "${configLabel(config)} / $level / partida $game"
+                    assertEquals("cantidad de tiros en $where", before.shotsAllowed, shots.size)
+                    assertTrue("salva rechazada en $where", before.validateSalvo(shooter, shots) is EngineResult.Ok)
+                }
+                assertTrue(final.isOver)
+                assertEquals(size.fleet.size, final.sunkShips(final.winner!!.opponent).size)
+            }
+        }
+    }
+
+    @Test
     fun `elige tiros válidos sin conocer la flota rival`() {
-        for (config in GameConfig.ALL) for (level in Difficulty.entries) {
+        for (size in BoardSize.entries) for (config in GameConfig.ALL.map { it.copy(boardSize = size) }) for (level in Difficulty.entries) {
             val random = Random(level.ordinal + 10L)
             val fleetOne = FleetLayout.random(config, random).toFleet().value()
             val fleetTwo = FleetLayout.random(config, random).toFleet().value()

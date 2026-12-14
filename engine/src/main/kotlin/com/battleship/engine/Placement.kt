@@ -22,9 +22,9 @@ object PlacementRules {
      * Celdas libres vecinas a [ship] (diagonales incluidas): con `shipsCanTouch == false` ningún
      * otro barco puede ocuparlas. Es la regla de contacto que usa [check].
      */
-    fun contactZone(ship: ShipPlacement): Set<Coordinate> {
+    fun contactZone(ship: ShipPlacement, size: BoardSize): Set<Coordinate> {
         val cells = ship.cells.toSet()
-        return cells.flatMap { it.neighbors() }.filterTo(mutableSetOf()) { it !in cells }
+        return cells.flatMap { it.neighbors(size) }.filterTo(mutableSetOf()) { it !in cells }
     }
 
     /** Evalúa [candidate] frente a [others] (que no deben incluir un barco del mismo tipo). */
@@ -32,7 +32,7 @@ object PlacementRules {
         val errors = mutableListOf<GameError>()
         val invalid = mutableSetOf<Coordinate>()
         val cells = candidate.cells
-        val onBoard = cells.filter { it.isOnBoard }
+        val onBoard = cells.filter { it.isOn(config.boardSize) }
         if (onBoard.size != cells.size) {
             errors += GameError.ShipOutOfBounds(candidate.type)
             invalid += onBoard
@@ -45,7 +45,7 @@ object PlacementRules {
                 invalid += overlap
             }
             if (!config.shipsCanTouch) {
-                val zone = contactZone(other)
+                val zone = contactZone(other, config.boardSize)
                 val touching = onBoard.filter { it in zone }
                 if (touching.isNotEmpty()) {
                     errors += GameError.ShipsTouching(candidate.type, other.type)
@@ -65,7 +65,7 @@ object PlacementRules {
 data class FleetLayout(val config: GameConfig, val ships: List<ShipPlacement> = emptyList()) {
     fun ship(type: ShipType): ShipPlacement? = ships.firstOrNull { it.type == type }
 
-    val missing: Set<ShipType> get() = ShipType.entries.toSet() - ships.map { it.type }.toSet()
+    val missing: Set<ShipType> get() = config.boardSize.fleet.toSet() - ships.map { it.type }.toSet()
     val isComplete: Boolean get() = missing.isEmpty()
 
     /** Evalúa una posición tentativa, ignorando la posición actual del mismo barco. */
@@ -95,24 +95,24 @@ data class FleetLayout(val config: GameConfig, val ships: List<ShipPlacement> = 
         if (config.shipsCanTouch) return emptySet()
         val others = ships.filter { it.type != except }
         val occupied = others.flatMap { it.cells }.toSet()
-        return others.flatMapTo(mutableSetOf()) { PlacementRules.contactZone(it) } - occupied
+        return others.flatMapTo(mutableSetOf()) { PlacementRules.contactZone(it, config.boardSize) } - occupied
     }
 
     fun toFleet(): EngineResult<Fleet> = Fleet.validate(config, ships)
 
     /** Tablero propio con los barcos colocados hasta ahora. */
-    fun board(): BoardView = BoardView.build(ships, emptyList(), emptyList())
+    fun board(): BoardView = BoardView.build(config.boardSize, ships, emptyList(), emptyList())
 
     companion object {
         fun empty(config: GameConfig): FleetLayout = FleetLayout(config)
 
         /** Una flota completa elegida al azar entre las colocaciones válidas para [config]. */
         fun random(config: GameConfig, random: Random = Random.Default): FleetLayout {
-            val types = ShipType.entries.sortedByDescending { it.length }
+            val types = config.boardSize.fleet.sortedByDescending { it.length }
             while (true) {
                 var layout = empty(config)
                 for (type in types) {
-                    val options = Coordinate.all.flatMap { origin ->
+                    val options = config.boardSize.coordinates.flatMap { origin ->
                         Orientation.entries.map { ShipPlacement(type, origin, it) }
                     }.filter { layout.check(it).isValid }
                     if (options.isEmpty()) break

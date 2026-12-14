@@ -1,5 +1,6 @@
 package com.battleship.ui.game
 
+import com.battleship.engine.BoardSize
 import com.battleship.engine.Coordinate
 import com.battleship.engine.FleetLayout
 import com.battleship.engine.GameConfig
@@ -96,7 +97,7 @@ class PlacementCellsTest {
                 ShipPlacement(type, Coordinate(cell.row, cell.column - offset), Orientation.HORIZONTAL),
                 ShipPlacement(type, Coordinate(cell.row - offset, cell.column), Orientation.VERTICAL),
             )
-        }.filter { p -> p.cells.all { it.isOnBoard } }
+        }.filter { p -> p.cells.all { it.isOn(BoardSize.CLASSIC) } }
         return options.firstOrNull { p -> p.cells.none { it in occupied } } ?: options.first()
     }
 }

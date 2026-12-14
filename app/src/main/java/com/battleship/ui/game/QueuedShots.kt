@@ -1,6 +1,5 @@
 package com.battleship.ui.game
 
-import com.battleship.engine.BOARD_SIZE
 import com.battleship.engine.Coordinate
 import com.battleship.engine.GameState
 import com.battleship.engine.Player
@@ -22,7 +21,7 @@ fun queuedCap(salvo: Boolean, myAfloat: Int, unshot: Int): Int =
 /** [queuedCap] de [me] en [this]. 0 si la partida terminó. */
 fun GameState.myShots(me: Player): Int {
     if (currentPlayer == null) return 0
-    return queuedCap(config.salvo, shipsAfloat(me), BOARD_SIZE * BOARD_SIZE - shotsReceived(me.opponent).size)
+    return queuedCap(config.salvo, shipsAfloat(me), config.boardSize.area - shotsReceived(me.opponent).size)
 }
 
 /**

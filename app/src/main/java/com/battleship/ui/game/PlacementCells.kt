@@ -37,7 +37,7 @@ internal fun placementCells(
     for (ship in floating) {
         val check = draft.check(ship)
         for (c in ship.cells) {
-            if (!c.isOnBoard) continue
+            if (!c.isOn(draft.layout.config.boardSize)) continue
             val placement = if (c in check.invalidCells) Placement.Invalid else Placement.Selected
             cells[c] = BoardCell(CellContent.Ship(ship.orientation.theme, ship.segmentAt(c)!!.theme), placement)
         }

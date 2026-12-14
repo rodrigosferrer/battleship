@@ -22,7 +22,7 @@ data class AvailableRules(
     )
 
     companion object {
-        /** Lo que ofrece la app hoy: todo apagado. */
-        val CURRENT = AvailableRules()
+        /** Lo que ofrece la app hoy: el tamaño del tablero. */
+        val CURRENT = AvailableRules(boardSize = true)
     }
 }

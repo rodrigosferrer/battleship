@@ -3,7 +3,7 @@ package com.battleship.engine
 import kotlin.random.Random
 import org.junit.Assert.fail
 
-fun c(label: String): Coordinate = Coordinate.parse(label) ?: error("celda inválida $label")
+fun c(label: String): Coordinate = Coordinate.parse(label, BoardSize.LARGE) ?: error("celda inválida $label")
 
 fun <T> EngineResult<T>.ok(): T = when (this) {
     is EngineResult.Ok -> value
@@ -34,7 +34,7 @@ fun standardFleet(config: GameConfig = GameConfig.CLASSIC): Fleet = Fleet.create
 val STANDARD_SHIP_CELLS: List<Coordinate> = STANDARD_SHIPS.flatMap { it.cells }
 
 /** Celdas de agua de la flota estándar (columnas F–J), por columnas. */
-val STANDARD_WATER: List<Coordinate> = (9 downTo 5).flatMap { col -> (0 until BOARD_SIZE).map { Coordinate(it, col) } }
+val STANDARD_WATER: List<Coordinate> = (9 downTo 5).flatMap { col -> (0 until BoardSize.CLASSIC.cells).map { Coordinate(it, col) } }
 
 fun localGame(config: GameConfig = GameConfig.CLASSIC, first: Player = Player.ONE): GameState =
     GameState.start(config, standardFleet(config), standardFleet(config), first).ok()

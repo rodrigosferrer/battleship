@@ -50,11 +50,11 @@ class RulesStoreTest {
         val everything = chosen.copy(boardSize = BoardSize.LARGE, specialShots = true, turnTimer = TurnTimer.SECONDS_30)
         // Escrito a mano, como si lo hubiera guardado una versión que ya ofrecía los controles.
         storage.values["rules_tournament"] = RulesStore.encode(everything)
-        assertEquals(chosen, RulesStore(storage).load(RulesMode.TOURNAMENT))
+        assertEquals(chosen, RulesStore(storage, AvailableRules()).load(RulesMode.TOURNAMENT))
         // Y con los controles disponibles, vuelven tal cual.
         assertEquals(everything, RulesStore(storage, AvailableRules(true, true, true)).load(RulesMode.TOURNAMENT))
         // Guardar tampoco deja pasar lo no disponible.
-        RulesStore(storage).save(RulesMode.NEARBY, everything)
+        RulesStore(storage, AvailableRules()).save(RulesMode.NEARBY, everything)
         assertEquals(chosen, RulesStore(storage, AvailableRules(true, true, true)).load(RulesMode.NEARBY))
     }
 }
