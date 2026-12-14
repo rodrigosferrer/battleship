@@ -19,6 +19,7 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -56,9 +57,12 @@ import com.battleship.engine.CellState
 import com.battleship.engine.Coordinate
 import com.battleship.engine.Fleet
 import com.battleship.engine.SalvoReport
+import com.battleship.engine.Special
+import com.battleship.engine.SpecialShot
 import com.battleship.theme.FeedbackEvent
 import com.battleship.theme.LocalBattleshipTheme
 import com.battleship.theme.Placement
+import com.battleship.theme.SpecialKind
 import com.battleship.ui.BattleBoard
 import com.battleship.ui.BoardOverlayScope
 import com.battleship.ui.isLandscape
@@ -88,6 +92,9 @@ private const val RESULT_DELAY_MS = 280L
  *   Se ve grande si [ownClock] (el turno es de este jugador) y discreto si no.
  * @param notice aviso que se agrega a los mensajes (por ejemplo, que el tiro salió por tiempo).
  * @param onSelection recibe las celdas elegidas o marcadas cada vez que cambian.
+ * @param specials los tiros especiales que le quedan a este jugador; null si la regla está
+ *   apagada. Con la regla se ve el kit, y en el turno propio se elige uno y su centro.
+ * @param onSpecial usa el tiro especial elegido.
  */
 @Composable
 fun BattleScreen(
@@ -117,6 +124,8 @@ fun BattleScreen(
     ownClock: Boolean = false,
     notice: String? = null,
     onSelection: ((List<Coordinate>) -> Unit)? = null,
+    specials: List<Special>? = null,
+    onSpecial: (SpecialShot) -> Unit = {},
 ) {
     val feedback = LocalFeedback.current
     val landscape = isLandscape()
@@ -136,6 +145,11 @@ fun BattleScreen(
         dropped = trimmed.dropped to cap
     }
     val queued = canQueue && !canFire
+    // Tiro especial elegido en el kit y su centro; las celdas que alcanzaría se ven seleccionadas.
+    var special by remember(selectionKey) { mutableStateOf<Special?>(null) }
+    var centre by remember(selectionKey) { mutableStateOf<Coordinate?>(null) }
+    fun reach(kind: Special, c: Coordinate) = SpecialShot(kind, c).cells(target.size).filter { target[it].unshot }
+    val specialCells = special?.let { kind -> centre?.let { reach(kind, it) } }.orEmpty()
     val selectionSink by rememberUpdatedState(onSelection)
     LaunchedEffect(selection) { selectionSink?.invoke(selection) }
     // Cada efecto recuerda en qué distribución empezó: al girar se corta en lugar de repetirse,
@@ -195,6 +209,7 @@ fun BattleScreen(
             cellAt = { position ->
                 val c = position.coordinate
                 val placement = when {
+                    special != null -> if (c in specialCells) Placement.Selected else Placement.Normal
                     c !in selection -> Placement.Normal
                     queued -> Placement.Queued
                     else -> Placement.Selected
@@ -204,7 +219,14 @@ fun BattleScreen(
             modifier = modifier,
             onCellClick = { position ->
                 val c = position.coordinate
-                if (!canMark || target[c] != CellState.Water) return@BattleBoard
+                val kind = special
+                if (kind != null) {
+                    if (!canFire || reach(kind, c).isEmpty()) return@BattleBoard
+                    centre = c
+                    feedback.play(FeedbackEvent.Button)
+                    return@BattleBoard
+                }
+                if (!canMark || !target[c].unshot) return@BattleBoard
                 selection = toggleMark(selection, c, salvo, cap) ?: return@BattleBoard
                 dropped = null
                 feedback.play(FeedbackEvent.Button)
@@ -267,6 +289,24 @@ fun BattleScreen(
                 onClick = onPass,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
             ) { Text(stringResource(R.string.pass_phone)) }
+            canFire && special != null -> {
+                val kind = special!!
+                val at = centre
+                val label = when {
+                    at == null && kind == Special.SONAR -> stringResource(R.string.pick_sonar)
+                    at == null -> stringResource(R.string.pick_bomb)
+                    kind == Special.SONAR -> stringResource(R.string.fire_sonar, at.label)
+                    else -> stringResource(R.string.fire_bomb, at.label)
+                }
+                Button(
+                    onClick = {
+                        feedback.play(FeedbackEvent.Shot)
+                        onSpecial(SpecialShot(kind, at ?: return@Button))
+                    },
+                    enabled = specialCells.isNotEmpty(),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                ) { Text(label, maxLines = 2) }
+            }
             canFire -> {
                 val ready = selection.size == shotsAllowed
                 val label = when {
@@ -293,8 +333,35 @@ fun BattleScreen(
         }
     }
 
+    // El kit: cuántos quedan de cada uno; en el turno propio, tocar uno lo elige o lo suelta.
+    val kit: @Composable () -> Unit = {
+        if (specials != null && onPass == null) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Special.entries.forEach { kind ->
+                    val left = specials.count { it == kind }
+                    FilterChip(
+                        selected = special == kind,
+                        onClick = {
+                            special = if (special == kind) null else kind
+                            centre = null
+                            feedback.play(FeedbackEvent.Button)
+                        },
+                        enabled = canFire && left > 0,
+                        label = {
+                            Text(stringResource(if (kind == Special.SONAR) R.string.special_sonar else R.string.special_bomb, left))
+                        },
+                    )
+                }
+            }
+        }
+    }
+    val kitAndAction: @Composable () -> Unit = {
+        kit()
+        action()
+    }
+
     if (landscape) {
-        LandscapeBattle(header, abandon, rivalTitle, rivalBoard, ownBoard, messages, action)
+        LandscapeBattle(header, abandon, rivalTitle, rivalBoard, ownBoard, messages, kitAndAction)
         return
     }
 
@@ -329,7 +396,7 @@ fun BattleScreen(
                         verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.Bottom),
                     ) {
                         messages(Modifier.weight(1f, fill = false))
-                        action()
+                        kitAndAction()
                     }
                 }
             }
@@ -485,7 +552,22 @@ private fun Modifier.scrollFade(scroll: ScrollState): Modifier = this
 private fun BoardOverlayScope.ShotEffects(report: SalvoReport, runKey: Int, onFinished: () -> Unit) {
     val theme = LocalBattleshipTheme.current
     val finish by rememberUpdatedState(onFinished)
-    val pending = remember(runKey) { report.shots.map { it.target }.toMutableSet() }
+    // Cada efecto en curso; el del tiro especial, con la clave null.
+    val pending = remember(runKey) {
+        mutableSetOf<Coordinate?>().apply {
+            report.shots.mapTo(this) { it.target }
+            if (report.special != null) add(null)
+        }
+    }
+    report.special?.let { special ->
+        key(runKey, special) {
+            val kind = if (special.kind == Special.SONAR) SpecialKind.Sonar else SpecialKind.Bomb
+            theme.SpecialEffect(kind, Modifier.shotEffectArea(special.centre.position)) {
+                pending -= null
+                if (pending.isEmpty()) finish()
+            }
+        }
+    }
     report.shots.forEach { shot ->
         key(runKey, shot.target) {
             theme.ShotEffect(shot.result.outcome, Modifier.shotEffectArea(shot.target.position)) {
@@ -495,3 +577,6 @@ private fun BoardOverlayScope.ShotEffects(report: SalvoReport, runKey: Int, onFi
         }
     }
 }
+
+/** Celda todavía sin disparar: agua sin tocar o barrida por el sonar. */
+private val CellState.unshot: Boolean get() = this == CellState.Water || this is CellState.Scanned

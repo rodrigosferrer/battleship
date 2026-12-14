@@ -263,6 +263,8 @@ private fun LocalBattle(store: LocalMatchStore, match: LocalMatch, phase: MatchP
             { store.update { m -> if ((m.phase as? MatchPhase.Battle)?.lastReport === report) m.hide() else m } }
         } else null,
         onAbandon = onAbandon,
+        specials = state.specialsLeft(viewer).takeIf { state.config.specialShots },
+        onSpecial = { special -> store.update { it.fire(special).getOrNull() ?: it } },
     )
 }
 
@@ -340,6 +342,8 @@ private fun ComputerBattle(
         incoming = report.takeIf { latest != null && !mine },
         incomingKey = size,
         status = if (computerTurn && thinking && !state.isOver) stringResource(R.string.computer_thinking) else null,
+        specials = state.specialsLeft(Player.ONE).takeIf { state.config.specialShots },
+        onSpecial = { special -> store.update { it.fire(special).getOrNull() ?: it } },
     )
 }
 

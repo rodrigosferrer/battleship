@@ -4,6 +4,8 @@ import com.battleship.engine.CellState
 import com.battleship.engine.Coordinate
 import com.battleship.engine.FleetLayout
 import com.battleship.engine.GameConfig
+import com.battleship.engine.Special
+import com.battleship.engine.SpecialShot
 import com.battleship.nearby.FakeNetwork
 import com.battleship.nearby.NearbySession
 import com.battleship.nearby.Role
@@ -37,14 +39,14 @@ class TournamentTrackerTest {
     }
 
     /** Una partida del torneo entre Ana (anfitriona) y Beto, con lo que guarda cada dispositivo. */
-    private class Match(val test: TestScope, seed: Int) {
+    private class Match(val test: TestScope, seed: Int, config: GameConfig = GameConfig.CLASSIC) {
         val network = FakeNetwork()
         val hostDevice = network.device("host")
         val guestDevice = network.device("guest")
         val host: NearbySession =
-            onlineSession(hostDevice, Room(ROOM, Role.HOST, ANA, null, GameConfig.CLASSIC), test.backgroundScope, "Ana", Random(seed)).first
+            onlineSession(hostDevice, Room(ROOM, Role.HOST, ANA, null, config), test.backgroundScope, "Ana", Random(seed)).first
         val guest: NearbySession =
-            onlineSession(guestDevice, Room(ROOM, Role.GUEST, ANA, BETO, GameConfig.CLASSIC), test.backgroundScope, "Beto", Random(seed + 1)).first
+            onlineSession(guestDevice, Room(ROOM, Role.GUEST, ANA, BETO, config), test.backgroundScope, "Beto", Random(seed + 1)).first
         val random = Random(seed + 2)
         val hostStorage = MemoryStorage()
         val guestStorage = MemoryStorage()
@@ -77,8 +79,15 @@ class TournamentTrackerTest {
                 battle.pending == null && battle.state.currentPlayer == session.state.value.me
             }
             val state = (shooter.state.value.stage as Stage.Battle).state
-            val open = Coordinate.all.filter { state.targetBoard(shooter.state.value.me!!)[it] == CellState.Water }
-            shooter.fire(open.shuffled(random).take(state.shotsAllowed))
+            val me = shooter.state.value.me!!
+            // Con tiros especiales, cada uno tira primero la bomba en el medio y después el sonar.
+            val special = state.specialsLeft(me).let { if (Special.BOMB in it) Special.BOMB else it.firstOrNull() }
+            if (special != null) {
+                shooter.fireSpecial(SpecialShot(special, Coordinate(4, 4 + if (special == Special.SONAR) 3 else 0)))
+            } else {
+                val open = Coordinate.all.filter { state.targetBoard(me)[it].let { it == CellState.Water || it is CellState.Scanned } }
+                shooter.fire(open.shuffled(random).take(state.shotsAllowed))
+            }
             settle()
         }
 
@@ -113,6 +122,44 @@ class TournamentTrackerTest {
         }
         assertEquals(ANA to BETO, match.hostEnds.single().let { (it as TournamentEnd.Counted).report.run { myUid to rival } })
         assertEquals(BETO to ANA, match.guestEnds.single().let { (it as TournamentEnd.Counted).report.run { myUid to rival } })
+    }
+
+    @Test
+    fun withSpecialShotsEachBombCellIsAShotAndTheSonarIsNone() = runTest {
+        val match = Match(this, seed = 62, config = GameConfig(specialShots = true))
+        match.settle()
+        match.placeBoth()
+        match.playToEnd()
+        for (session in match.both()) {
+            val me = session.state.value.me!!
+            val state = (session.state.value.stage as Stage.Over).state
+            val mine = state.history.filter { it.shooter == me }
+            val bomb = mine.single { it.special?.kind == Special.BOMB }
+            val sonar = mine.single { it.special?.kind == Special.SONAR }
+            assertEquals(5, bomb.shots.size)
+            assertTrue(sonar.shots.isEmpty())
+            val report = (match.endsOf(session).single() as TournamentEnd.Counted).report
+            assertEquals(mine.sumOf { it.shots.size }, report.shots)
+            assertEquals(mine.sumOf { it.hits }, report.hits)
+            val stats = state.stats().of(me)
+            assertEquals(stats.shots, report.shots)
+            assertEquals(stats.hits, report.hits)
+        }
+        // La precisión de la tabla sale de esos informes: aciertos sobre tiros, con los cinco de la bomba.
+        val reports = match.both().associate { session ->
+            (if (session == match.host) ANA else BETO) to (match.endsOf(session).single() as TournamentEnd.Counted).report
+        }
+        val winner = reports.getValue(ANA).winner
+        val loser = if (winner == ANA) BETO else ANA
+        val table = standings(
+            listOf(ANA, BETO),
+            listOf(MatchResult(winner, loser, reports.getValue(winner).shots, reports.getValue(winner).hits,
+                reports.getValue(loser).shots, reports.getValue(loser).hits)),
+        )
+        for (row in table) {
+            val report = reports.getValue(row.uid)
+            assertEquals(report.hits.toDouble() / report.shots, row.accuracy!!, 0.0)
+        }
     }
 
     @Test

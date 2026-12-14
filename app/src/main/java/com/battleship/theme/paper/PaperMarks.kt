@@ -59,6 +59,24 @@ internal fun DrawScope.missMark(center: Offset, cell: Float, alpha: Float = 1f) 
 }
 
 /**
+ * What the sonar found, noted in ink: a small triangle (a buoy) where there is part of a ship, a
+ * wave where there is water. Neither is a dot, a cross or a hatched block, so they never read as a
+ * miss, a hit or a sunk ship.
+ */
+internal fun scanMark(center: Offset, cell: Float, ship: Boolean): List<Path> {
+    val r = cell * .24f
+    val points = if (ship) {
+        listOf(
+            center + Offset(0f, -r), center + Offset(r * .95f, r * .7f),
+            center + Offset(-r * .95f, r * .7f), center + Offset(0f, -r),
+        )
+    } else {
+        (0..16).map { center + Offset(r * (it / 8f - 1f), r * .3f * sin(it / 16f * 3 * PI.toFloat())) }
+    }
+    return listOf(handPath(points, if (ship) 61 else 62, cell * .012f, pinEnds = false))
+}
+
+/**
  * Hatching for the forbidden zone: wobbly graphite lines at the opposite diagonal from the hulls' shading,
  * full bleed and pinned at the cell edges, so they run on across neighbouring forbidden cells.
  */
@@ -105,6 +123,7 @@ internal fun DrawScope.drawPaperCell(cell: BoardCell) {
             // Red pencil: a sunk ship must not read as one more hit, even on the 12 dp fleet board.
             hitCross(center, unit).forEach { pencil(it, PaperInk.redPencil, w * 1.7f) }
         }
+        is CellContent.Scanned -> scanMark(center, unit, content.ship).forEach { pencil(it, PaperInk.ink, w * 1.2f) }
     }
     when (cell.placement) {
         Placement.Normal -> Unit

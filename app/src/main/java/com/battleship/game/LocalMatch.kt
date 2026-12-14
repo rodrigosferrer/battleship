@@ -8,8 +8,10 @@ import com.battleship.engine.Fleet
 import com.battleship.engine.FleetLayout
 import com.battleship.engine.GameConfig
 import com.battleship.engine.GameState
+import com.battleship.engine.Move
 import com.battleship.engine.Player
 import com.battleship.engine.SalvoReport
+import com.battleship.engine.SpecialShot
 import com.battleship.engine.TurnTimer
 import com.battleship.engine.ai.ComputerPlayer
 import com.battleship.engine.ai.Difficulty
@@ -105,9 +107,14 @@ data class LocalMatch(
     }
 
     /** Dispara desde la pantalla del jugador que la está viendo. */
-    fun fire(shots: List<Coordinate>): EngineResult<LocalMatch> {
+    fun fire(shots: List<Coordinate>): EngineResult<LocalMatch> = play { state, viewer -> state.fire(viewer, shots) }
+
+    /** Usa un tiro especial desde la pantalla del jugador que la está viendo. */
+    fun fire(special: SpecialShot): EngineResult<LocalMatch> = play { state, viewer -> state.fire(viewer, special) }
+
+    private fun play(move: (GameState, Player) -> EngineResult<Move>): EngineResult<LocalMatch> {
         val battle = phase as? MatchPhase.Battle ?: return EngineResult.Ok(this)
-        return battle.state.fire(battle.viewer, shots).flatMap { move ->
+        return move(battle.state, battle.viewer).flatMap { move ->
             EngineResult.Ok(copy(phase = MatchPhase.Battle(move.state, battle.viewer, move.report)))
         }
     }
@@ -129,7 +136,7 @@ data class LocalMatch(
         val battle = phase as? MatchPhase.Battle ?: return EngineResult.Ok(this)
         val state = battle.state
         if (state.currentPlayer != Player.TWO || state.history.size != expectedHistory) return EngineResult.Ok(this)
-        return opponent.player.chooseShots(state, Player.TWO).flatMap { shots -> state.fire(Player.TWO, shots) }
+        return opponent.player.chooseTurn(state, Player.TWO).flatMap { salvo -> state.resolve(salvo) }
             .flatMap { move -> EngineResult.Ok(copy(phase = MatchPhase.Battle(move.state, Player.ONE, move.report))) }
     }
 

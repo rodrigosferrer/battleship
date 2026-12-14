@@ -124,8 +124,11 @@ enum class TurnTimer(val seconds: Int) { OFF(0), SECONDS_30(30), SECONDS_60(60) 
  * - [hideUnfoundShips]: la pantalla final muestra solo lo descubierto durante la partida, sin los
  *   barcos del ganador que nadie encontró. No cambia la batalla ni cómo juega la computadora;
  *   solo qué se dibuja al terminar (la flota se sigue enviando al rival en dos dispositivos).
- * - [boardSize], [specialShots] y [turnTimer]: solo se guardan y se envían; cada una cobra
- *   comportamiento con su propia función. Con los valores por defecto el juego es el de siempre.
+ * - [specialShots]: cada jugador tiene un [Special.SONAR] y una [Special.BOMB] por partida; cada
+ *   uno ocupa el turno entero (con [salvo], en lugar de la salva).
+ * - [boardSize]: el lado del tablero y la flota ([BoardSize.fleet]); 10×10 por defecto.
+ * - [turnTimer]: tiempo por turno; solo lo aplican las sesiones de red de la app, el motor no
+ *   lo mira. Con los valores por defecto el juego es el de siempre.
  */
 @Serializable
 data class GameConfig(

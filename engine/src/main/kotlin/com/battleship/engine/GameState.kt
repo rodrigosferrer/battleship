@@ -44,6 +44,43 @@ data class GameState internal constructor(
     /** Barcos de [player] ya hundidos, en el orden en que se hundieron. */
     fun sunkShips(player: Player): List<ShipPlacement> = derived.sunk.getValue(player)
 
+    /** Celdas del tablero de [player] que barrió el sonar del rival, en orden. */
+    fun scansReceived(player: Player): List<ScanRecord> = derived.scans.getValue(player)
+
+    /** Tiros especiales que a [player] le quedan por usar en esta partida. */
+    fun specialsLeft(player: Player): List<Special> =
+        if (!config.specialShots) emptyList()
+        else Special.entries - history.filter { it.shooter == player }.mapNotNull { it.special?.kind }.toSet()
+
+    /** Celdas rivales sin disparar que alcanza [special] de [shooter], en el orden de [SpecialShot.cells]. */
+    fun specialTargets(shooter: Player, special: SpecialShot): List<Coordinate> {
+        val shot = shotsReceived(shooter.opponent).map { it.target }.toSet()
+        return special.cells(config.boardSize).filter { it !in shot }
+    }
+
+    /**
+     * Comprueba que [shooter] puede usar [special] ahora y devuelve su turno: la bomba con sus
+     * celdas como tiros, el sonar sin tiros. No depende de cuántos tiros permite la salva.
+     */
+    fun validateSpecial(shooter: Player, special: SpecialShot): EngineResult<Salvo> {
+        val current = currentPlayer ?: return EngineResult.Err(GameError.GameAlreadyOver)
+        if (shooter != current) return EngineResult.Err(GameError.NotYourTurn(shooter, current))
+        if (special.kind !in specialsLeft(shooter)) return EngineResult.Err(GameError.SpecialUnavailable(special.kind))
+        if (!special.centre.isOn(config.boardSize)) return EngineResult.Err(GameError.ShotOutOfBounds(special.centre))
+        val targets = specialTargets(shooter, special)
+        if (targets.isEmpty()) return EngineResult.Err(GameError.SpecialWithoutTargets(special.centre))
+        return EngineResult.Ok(Salvo(shooter, if (special.kind == Special.BOMB) targets else emptyList(), special))
+    }
+
+    /** Valida un turno normal o especial tal como llega, con las celdas que trae. */
+    private fun validate(salvo: Salvo): EngineResult<Salvo> {
+        val special = salvo.special ?: return validateSalvo(salvo.shooter, salvo.shots)
+        return validateSpecial(salvo.shooter, special).flatMap { valid ->
+            if (valid.shots == salvo.shots) EngineResult.Ok(valid)
+            else EngineResult.Err(GameError.SpecialTargetsMismatch(valid.shots, salvo.shots))
+        }
+    }
+
     fun shipsAfloat(player: Player): Int = config.boardSize.fleet.size - sunkShips(player).size
 
     /**
@@ -76,11 +113,15 @@ data class GameState internal constructor(
     /** Dispara un solo tiro (reglas sin salvas). */
     fun fire(shooter: Player, shot: Coordinate): EngineResult<Move> = fire(shooter, listOf(shot))
 
+    /** Usa un tiro especial y lo resuelve sobre la flota rival, que este dispositivo debe conocer. */
+    fun fire(shooter: Player, special: SpecialShot): EngineResult<Move> =
+        validateSpecial(shooter, special).flatMap { resolve(it) }
+
     /**
      * Valida [salvo] y calcula sus resultados sobre la flota del defensor. En el modo dos
      * dispositivos lo llama el dispositivo que recibe los tiros, sobre su propia flota.
      */
-    fun resolve(salvo: Salvo): EngineResult<Move> = validateSalvo(salvo.shooter, salvo.shots).flatMap { valid ->
+    fun resolve(salvo: Salvo): EngineResult<Move> = validate(salvo).flatMap { valid ->
         val defender = valid.shooter.opponent
         val fleet = fleet(defender) ?: return EngineResult.Err(GameError.FleetUnknown(defender))
         val hits = shotsReceived(defender).filter { it.isHit }.map { it.target }.toMutableSet()
@@ -95,7 +136,10 @@ data class GameState internal constructor(
             }
             ShotRecord(target, result)
         }
-        val report = SalvoReport(valid.shooter, records)
+        val scan = valid.special?.takeIf { it.kind == Special.SONAR }?.let { sonar ->
+            specialTargets(valid.shooter, sonar).map { ScanRecord(it, fleet.shipAt(it) != null) }
+        }.orEmpty()
+        val report = SalvoReport(valid.shooter, records, valid.special, scan)
         EngineResult.Ok(Move(copy(history = history + report), report))
     }
 
@@ -104,13 +148,17 @@ data class GameState internal constructor(
      * reportes que no corresponden a una salva válida ahora o que son incoherentes.
      */
     fun applyReport(report: SalvoReport): EngineResult<GameState> =
-        validateSalvo(report.shooter, report.shots.map { it.target }).flatMap { salvo ->
+        validate(report.salvo).flatMap { salvo ->
             val defender = salvo.shooter.opponent
             if (fleet(defender) != null) {
                 return@flatMap resolve(salvo).flatMap { move ->
                     if (move.report == report) EngineResult.Ok(move.state)
                     else EngineResult.Err(GameError.InvalidReport("los resultados no coinciden con la flota"))
                 }
+            }
+            val scanned = salvo.special?.takeIf { it.kind == Special.SONAR }?.let { specialTargets(salvo.shooter, it) }.orEmpty()
+            if (report.scan.map { it.target } != scanned) {
+                return@flatMap EngineResult.Err(GameError.InvalidReport("el sonar no barrió las celdas que le corresponden"))
             }
             val hits = shotsReceived(defender).filter { it.isHit }.map { it.target }.toMutableSet()
             val sunkTypes = sunkShips(defender).map { it.type }.toMutableSet()
@@ -144,11 +192,12 @@ data class GameState internal constructor(
     }
 
     /**
-     * Lo que [viewer] descubrió del tablero rival: agua, impactos y barcos hundidos. Se arma solo
-     * con los resultados de los tiros, nunca con la flota rival.
+     * Lo que [viewer] descubrió del tablero rival: agua, impactos, barcos hundidos y lo que barrió
+     * su sonar. Se arma solo con los resultados de los tiros, nunca con la flota rival.
      */
-    fun targetBoard(viewer: Player): BoardView =
-        BoardView.build(config.boardSize, emptyList(), shotsReceived(viewer.opponent), sunkShips(viewer.opponent))
+    fun targetBoard(viewer: Player): BoardView = BoardView.build(
+        config.boardSize, emptyList(), shotsReceived(viewer.opponent), sunkShips(viewer.opponent), scansReceived(viewer.opponent),
+    )
 
     fun stats(): GameStats {
         val turns = mutableMapOf(Player.ONE to 0, Player.TWO to 0)
@@ -167,16 +216,19 @@ data class GameState internal constructor(
         val winner: Player?,
         val received: Map<Player, List<ShotRecord>>,
         val sunk: Map<Player, List<ShipPlacement>>,
+        val scans: Map<Player, List<ScanRecord>>,
     )
 
     private fun replay(): Derived {
         val received = Player.entries.associateWith { mutableListOf<ShotRecord>() }
         val sunk = Player.entries.associateWith { mutableListOf<ShipPlacement>() }
+        val scans = Player.entries.associateWith { mutableListOf<ScanRecord>() }
         var current: Player? = firstPlayer
         var winner: Player? = null
         for (report in history) {
             val defender = report.shooter.opponent
             received.getValue(defender) += report.shots
+            scans.getValue(defender) += report.scan
             sunk.getValue(defender) += report.sunk
             if (sunk.getValue(defender).size == config.boardSize.fleet.size) {
                 winner = report.shooter
@@ -185,7 +237,7 @@ data class GameState internal constructor(
             }
             current = if (config.repeatTurnOnHit && report.hits > 0) report.shooter else defender
         }
-        return Derived(current, winner, received, sunk)
+        return Derived(current, winner, received, sunk, scans)
     }
 
     companion object {

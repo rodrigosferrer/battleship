@@ -6,9 +6,11 @@ import com.battleship.engine.GameConfig
 import com.battleship.engine.GameState
 import com.battleship.engine.Player
 import com.battleship.engine.PlacementRules
+import com.battleship.engine.ScanRecord
 import com.battleship.engine.ShipPlacement
 import com.battleship.engine.ShipType
 import com.battleship.engine.ShotRecord
+import com.battleship.engine.Special
 
 /** Celdas de un tablero de [size] como índices por filas, y sus vecinas. Una instancia por tamaño: [of]. */
 internal class Grid private constructor(val size: BoardSize) {
@@ -50,8 +52,9 @@ internal class Grid private constructor(val size: BoardSize) {
 }
 
 /**
- * Lo que un jugador sabe del tablero rival: sus tiros con resultado, los barcos rivales hundidos,
- * la configuración y cuántos tiros le toca disparar. Es todo lo que usa la computadora; nunca
+ * Lo que un jugador sabe del tablero rival: sus tiros con resultado, lo que barrió su sonar, los
+ * barcos rivales hundidos, la configuración, cuántos tiros le toca disparar y qué tiros especiales
+ * le quedan. Es todo lo que usa la computadora; nunca
  * mira la flota rival, así que funciona igual cuando esa flota es desconocida.
  */
 class Knowledge internal constructor(
@@ -65,13 +68,16 @@ class Knowledge internal constructor(
     /** Celdas donde ningún barco que queda puede estar: agua o barco hundido. */
     internal val blocked: BooleanArray,
     /**
-     * Celdas sin disparar que son agua seguro porque los barcos no se pueden tocar: las vecinas
-     * de los hundidos y las diagonales de los impactos sin resolver. Vacío si se pueden tocar.
+     * Celdas sin disparar que son agua seguro: las que el sonar vio sin barco y, si los barcos no
+     * se pueden tocar, las vecinas de los hundidos y las diagonales de los impactos sin resolver.
      */
     internal val excluded: BooleanArray,
     /** Barcos rivales que siguen a flote (puede haber dos del mismo largo). */
     val remaining: List<ShipType>,
     val sunk: List<ShipPlacement>,
+    /** Celdas sin disparar donde el sonar vio parte de un barco. */
+    internal val detected: BooleanArray = BooleanArray(grid.cells),
+    val specialsLeft: List<Special> = emptyList(),
 ) {
     val minLength: Int = remaining.minOfOrNull { it.length } ?: 0
     val maxLength: Int = remaining.maxOfOrNull { it.length } ?: 0
@@ -116,10 +122,19 @@ class Knowledge internal constructor(
 
     companion object {
         /** Lo que [me] sabe en [state] sobre el tablero de su rival. */
-        fun of(state: GameState, me: Player): Knowledge =
-            of(state.config, state.shotsReceived(me.opponent), state.sunkShips(me.opponent), state.shotsAllowed)
+        fun of(state: GameState, me: Player): Knowledge = of(
+            state.config, state.shotsReceived(me.opponent), state.sunkShips(me.opponent), state.shotsAllowed,
+            state.scansReceived(me.opponent), state.specialsLeft(me),
+        )
 
-        fun of(config: GameConfig, records: List<ShotRecord>, sunk: List<ShipPlacement>, shotsAllowed: Int): Knowledge {
+        fun of(
+            config: GameConfig,
+            records: List<ShotRecord>,
+            sunk: List<ShipPlacement>,
+            shotsAllowed: Int,
+            scans: List<ScanRecord> = emptyList(),
+            specialsLeft: List<Special> = emptyList(),
+        ): Knowledge {
             val grid = Grid.of(config.boardSize)
             val shot = BooleanArray(grid.cells)
             val hit = BooleanArray(grid.cells)
@@ -140,8 +155,14 @@ class Knowledge internal constructor(
                 for (i in 0 until grid.cells) if (hit[i]) for (d in grid.diagonal(i)) excluded[d] = true
                 for (i in 0 until grid.cells) if (shot[i]) excluded[i] = false
             }
+            val detected = BooleanArray(grid.cells)
+            for (scan in scans) {
+                val i = grid.indexOf(scan.target)
+                if (shot[i]) continue
+                if (scan.ship) detected[i] = true else { blocked[i] = true; excluded[i] = true }
+            }
             val remaining = config.boardSize.fleet.toMutableList().apply { for (s in sunk) remove(s.type) }
-            return Knowledge(config, grid, shotsAllowed, shot, hit, blocked, excluded, remaining, sunk)
+            return Knowledge(config, grid, shotsAllowed, shot, hit, blocked, excluded, remaining, sunk, detected, specialsLeft)
         }
     }
 }

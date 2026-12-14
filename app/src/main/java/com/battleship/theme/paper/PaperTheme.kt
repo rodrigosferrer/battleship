@@ -28,6 +28,7 @@ import com.battleship.theme.BoardCell
 import com.battleship.theme.FeedbackEvent
 import com.battleship.theme.ShipOrientation
 import com.battleship.theme.ShotOutcome
+import com.battleship.theme.SpecialKind
 
 private val Kalam = FontFamily(Font(R.font.paper_kalam_bold, FontWeight.Bold))
 private val PatrickHand = FontFamily(Font(R.font.paper_patrick_hand, FontWeight.Normal))
@@ -149,6 +150,10 @@ object PaperTheme : BattleshipTheme {
     @Composable
     override fun ShotEffect(outcome: ShotOutcome, modifier: Modifier, onFinished: () -> Unit) =
         PaperShotEffect(outcome, modifier, onFinished)
+
+    @Composable
+    override fun SpecialEffect(kind: SpecialKind, modifier: Modifier, onFinished: () -> Unit) =
+        PaperSpecialEffect(kind == SpecialKind.Bomb, modifier, onFinished)
 
     @Composable
     override fun BattleEffect(outcome: BattleOutcome, modifier: Modifier, onFinished: () -> Unit) =
