@@ -94,6 +94,14 @@ data class ShipPlacement(val type: ShipType, val origin: Coordinate, val orienta
     fun rotated(): ShipPlacement = copy(orientation = orientation.rotated)
 }
 
+/** Tamaño del tablero: Chico 8×8, Clásico 10×10 (el de siempre) y Grande 12×12. */
+@Serializable
+enum class BoardSize(val cells: Int) { SMALL(8), CLASSIC(10), LARGE(12) }
+
+/** Tiempo por turno en los modos de red: sin límite, 30 s o 60 s. */
+@Serializable
+enum class TurnTimer(val seconds: Int) { OFF(0), SECONDS_30(30), SECONDS_60(60) }
+
 /**
  * Configuración de la partida. Todo apagado son las reglas clásicas.
  *
@@ -106,6 +114,8 @@ data class ShipPlacement(val type: ShipType, val origin: Coordinate, val orienta
  * - [hideUnfoundShips]: la pantalla final muestra solo lo descubierto durante la partida, sin los
  *   barcos del ganador que nadie encontró. No cambia la batalla ni cómo juega la computadora;
  *   solo qué se dibuja al terminar (la flota se sigue enviando al rival en dos dispositivos).
+ * - [boardSize], [specialShots] y [turnTimer]: solo se guardan y se envían; cada una cobra
+ *   comportamiento con su propia función. Con los valores por defecto el juego es el de siempre.
  */
 @Serializable
 data class GameConfig(
@@ -113,6 +123,9 @@ data class GameConfig(
     val shipsCanTouch: Boolean = false,
     val salvo: Boolean = false,
     val hideUnfoundShips: Boolean = false,
+    val boardSize: BoardSize = BoardSize.CLASSIC,
+    val specialShots: Boolean = false,
+    val turnTimer: TurnTimer = TurnTimer.OFF,
 ) {
     companion object {
         val CLASSIC = GameConfig()

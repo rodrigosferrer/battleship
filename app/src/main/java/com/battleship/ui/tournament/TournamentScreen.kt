@@ -70,6 +70,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.battleship.R
 import com.battleship.engine.GameConfig
+import com.battleship.game.RulesMode
 import com.battleship.nearby.Stage
 import com.battleship.online.MatchStatus
 import com.battleship.online.OnlineGames
@@ -93,7 +94,9 @@ import com.battleship.online.TournamentState
 import com.battleship.online.onlineName
 import com.battleship.ui.Screen
 import com.battleship.ui.game.ConfirmDialog
-import com.battleship.ui.game.Variant
+import com.battleship.ui.game.RulesPicker
+import com.battleship.ui.game.rememberRules
+import com.battleship.ui.game.rememberRulesStore
 import com.battleship.ui.isLandscape
 import com.battleship.ui.online.EmulatorNote
 import com.battleship.ui.online.ErrorText
@@ -295,10 +298,8 @@ private val TournamentState.label: Int
 private fun CreateTournament(service: TournamentService, playerName: String, onCreated: (String) -> Unit, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     var name by rememberSaveable { mutableStateOf("") }
-    var repeat by rememberSaveable { mutableStateOf(false) }
-    var touch by rememberSaveable { mutableStateOf(false) }
-    var salvo by rememberSaveable { mutableStateOf(false) }
-    var hide by rememberSaveable { mutableStateOf(false) }
+    val store = rememberRulesStore()
+    var rules by rememberRules(RulesMode.TOURNAMENT, store)
     var busy by remember { mutableStateOf(false) }
     var error by rememberSaveable { mutableStateOf<Int?>(null) }
     Screen(R.string.tournaments_create, onBack) {
@@ -316,10 +317,7 @@ private fun CreateTournament(service: TournamentService, playerName: String, onC
         )
         Text(stringResource(R.string.variants), style = MaterialTheme.typography.titleLarge)
         Text(stringResource(R.string.tournament_rules_hint), style = MaterialTheme.typography.bodyMedium)
-        Variant(R.string.variant_repeat, R.string.variant_repeat_detail, repeat) { repeat = it }
-        Variant(R.string.variant_touch, R.string.variant_touch_detail, touch) { touch = it }
-        Variant(R.string.variant_salvo, R.string.variant_salvo_detail, salvo) { salvo = it }
-        Variant(R.string.variant_hide, R.string.variant_hide_detail, hide) { hide = it }
+        RulesPicker(rules, { rules = it }, showTimer = true)
         error?.let { ErrorText(stringResource(it)) }
         Button(
             onClick = {
@@ -327,11 +325,14 @@ private fun CreateTournament(service: TournamentService, playerName: String, onC
                 else {
                     busy = true
                     error = null
-                    val config = GameConfig(repeatTurnOnHit = repeat, shipsCanTouch = touch, salvo = salvo, hideUnfoundShips = hide)
+                    val config = rules
                     scope.launch {
                         val code = serverCall { service.create(name, config, playerName) }
                         busy = false
-                        if (code != null) onCreated(code) else error = R.string.online_server_error
+                        if (code != null) {
+                            store.save(RulesMode.TOURNAMENT, config)
+                            onCreated(code)
+                        } else error = R.string.online_server_error
                     }
                 }
             },

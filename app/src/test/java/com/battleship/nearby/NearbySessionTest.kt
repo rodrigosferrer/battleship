@@ -347,13 +347,25 @@ class NearbySessionTest {
     @Test
     fun aPhoneFromBeforeTheHideShipsRuleAsksToUpdate() = runTest {
         // La versión 1 no conoce GameConfig.hideUnfoundShips y la ignoraría sin avisar.
-        assertEquals(2, PROTOCOL_VERSION)
+        assertEquals(3, PROTOCOL_VERSION)
         val duo = Duo(this, guestVersion = 1)
         duo.connect(GameConfig(hideUnfoundShips = true))
         advanceTimeBy(2_000)
         duo.settle()
         assertEquals(Stage.Ended(EndReason.VERSION_MISMATCH), duo.stageOf(duo.host))
         assertEquals(Stage.Ended(EndReason.VERSION_MISMATCH), duo.stageOf(duo.guest))
+    }
+
+    @Test
+    fun aVersion2PhoneAndAVersion3PhoneAskToUpdateAndDoNotStartAGame() = runTest {
+        // La versión 2 no conoce boardSize, specialShots ni turnTimer y los ignoraría sin avisar.
+        val duo = Duo(this, guestVersion = 2)
+        duo.connect(GameConfig.CLASSIC)
+        advanceTimeBy(2_000)
+        duo.settle()
+        assertEquals(Stage.Ended(EndReason.VERSION_MISMATCH), duo.stageOf(duo.host))
+        assertEquals(Stage.Ended(EndReason.VERSION_MISMATCH), duo.stageOf(duo.guest))
+        assertEquals(0, duo.network.connectedLinks)
     }
 
     @Test

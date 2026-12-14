@@ -59,6 +59,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.battleship.R
 import com.battleship.engine.GameConfig
+import com.battleship.game.RulesMode
 import com.battleship.nearby.Link
 import com.battleship.nearby.NearbyState
 import com.battleship.nearby.Stage
@@ -81,7 +82,9 @@ import com.battleship.online.SignInResult
 import com.battleship.online.TournamentGames
 import com.battleship.online.onlineName
 import com.battleship.ui.Screen
-import com.battleship.ui.game.Variant
+import com.battleship.ui.game.RulesPicker
+import com.battleship.ui.game.rememberRules
+import com.battleship.ui.game.rememberRulesStore
 import com.battleship.ui.remote.Notice
 import com.battleship.ui.remote.NoticeText
 import com.battleship.ui.remote.OnLifecycle
@@ -298,27 +301,25 @@ private fun Home(
 @Composable
 private fun CreateRoom(service: RoomService, onCreated: (Room) -> Unit, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
-    var repeat by rememberSaveable { mutableStateOf(false) }
-    var touch by rememberSaveable { mutableStateOf(false) }
-    var salvo by rememberSaveable { mutableStateOf(false) }
-    var hide by rememberSaveable { mutableStateOf(false) }
+    val store = rememberRulesStore()
+    var rules by rememberRules(RulesMode.ONLINE, store)
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf(false) }
     Screen(R.string.online_create, onBack) {
         Text(stringResource(R.string.variants), style = MaterialTheme.typography.titleLarge)
         Text(stringResource(R.string.variants_hint), style = MaterialTheme.typography.bodyMedium)
-        Variant(R.string.variant_repeat, R.string.variant_repeat_detail, repeat) { repeat = it }
-        Variant(R.string.variant_touch, R.string.variant_touch_detail, touch) { touch = it }
-        Variant(R.string.variant_salvo, R.string.variant_salvo_detail, salvo) { salvo = it }
-        Variant(R.string.variant_hide, R.string.variant_hide_detail, hide) { hide = it }
+        RulesPicker(rules, { rules = it }, showTimer = true)
         Button(
             onClick = {
                 busy = true
                 error = false
                 scope.launch {
-                    val room = serverCall { service.create(GameConfig(repeatTurnOnHit = repeat, shipsCanTouch = touch, salvo = salvo, hideUnfoundShips = hide)) }
+                    val room = serverCall { service.create(rules) }
                     busy = false
-                    if (room != null) onCreated(room) else error = true
+                    if (room != null) {
+                        store.save(RulesMode.ONLINE, rules)
+                        onCreated(room)
+                    } else error = true
                 }
             },
             enabled = !busy,
