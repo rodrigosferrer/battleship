@@ -18,8 +18,10 @@ import kotlinx.serialization.json.jsonPrimitive
  *
  * 2: [GameConfig] suma `hideUnfoundShips`. Una app con la versión 1 ignoraría el campo sin avisar
  * y mostraría la flota que la regla oculta.
+ * 3: [GameConfig] suma `boardSize`, `specialShots` y `turnTimer`. Una app con la versión 2 los
+ * ignoraría sin avisar y jugaría con reglas distintas a las del rival.
  */
-const val PROTOCOL_VERSION = 2
+const val PROTOCOL_VERSION = 3
 
 /**
  * Mensajes del modo dos dispositivos. Ninguno lleva la flota propia salvo [GameOver], que se envía

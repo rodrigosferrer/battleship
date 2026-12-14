@@ -64,6 +64,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.battleship.R
 import com.battleship.engine.GameConfig
+import com.battleship.game.RulesMode
 import com.battleship.engine.GameState
 import com.battleship.engine.Player
 import com.battleship.engine.SalvoReport
@@ -88,7 +89,9 @@ import com.battleship.ui.game.ConfirmDialog
 import com.battleship.ui.game.GameOverScreen
 import com.battleship.ui.game.PlacementScreen
 import com.battleship.ui.game.PlayerSummary
-import com.battleship.ui.game.Variant
+import com.battleship.ui.game.RulesPicker
+import com.battleship.ui.game.rememberRules
+import com.battleship.ui.game.rememberRulesStore
 import com.battleship.ui.remote.Notice
 import com.battleship.ui.remote.OnLifecycle
 import com.battleship.ui.remote.RemoteGame
@@ -325,21 +328,19 @@ private fun LobbyHint(@StringRes text: Int) {
 @Composable
 private fun Lobby(session: NearbySession, onBack: () -> Unit) {
     var creating by rememberSaveable { mutableStateOf(false) }
-    var repeat by rememberSaveable { mutableStateOf(false) }
-    var touch by rememberSaveable { mutableStateOf(false) }
-    var salvo by rememberSaveable { mutableStateOf(false) }
-    var hide by rememberSaveable { mutableStateOf(false) }
+    val store = rememberRulesStore()
+    var rules by rememberRules(RulesMode.NEARBY, store)
     if (creating) {
         BackHandler { creating = false }
         Screen(R.string.nearby_create, onBack = { creating = false }) {
             Text(stringResource(R.string.variants), style = MaterialTheme.typography.titleLarge)
             Text(stringResource(R.string.variants_hint), style = MaterialTheme.typography.bodyMedium)
-            Variant(R.string.variant_repeat, R.string.variant_repeat_detail, repeat) { repeat = it }
-            Variant(R.string.variant_touch, R.string.variant_touch_detail, touch) { touch = it }
-            Variant(R.string.variant_salvo, R.string.variant_salvo_detail, salvo) { salvo = it }
-            Variant(R.string.variant_hide, R.string.variant_hide_detail, hide) { hide = it }
+            RulesPicker(rules, { rules = it }, showTimer = true)
             Button(
-                onClick = { session.host(GameConfig(repeatTurnOnHit = repeat, shipsCanTouch = touch, salvo = salvo, hideUnfoundShips = hide)) },
+                onClick = {
+                    store.save(RulesMode.NEARBY, rules)
+                    session.host(rules)
+                },
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 52.dp),
             ) { Text(stringResource(R.string.nearby_create_button)) }
         }

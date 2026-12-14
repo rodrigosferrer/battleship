@@ -1,5 +1,6 @@
 package com.battleship.game
 
+import com.battleship.engine.BoardSize
 import com.battleship.engine.Coordinate
 import com.battleship.engine.EngineJson
 import com.battleship.engine.EngineResult
@@ -9,6 +10,7 @@ import com.battleship.engine.GameConfig
 import com.battleship.engine.GameState
 import com.battleship.engine.Player
 import com.battleship.engine.SalvoReport
+import com.battleship.engine.TurnTimer
 import com.battleship.engine.ai.ComputerPlayer
 import com.battleship.engine.ai.Difficulty
 import com.battleship.engine.flatMap
@@ -200,6 +202,9 @@ object LocalMatchCodec {
             "ships_touch" to match.config.shipsCanTouch.toString(),
             "salvo" to match.config.salvo.toString(),
             "hide_unfound" to match.config.hideUnfoundShips.toString(),
+            "board_size" to match.config.boardSize.name,
+            "special_shots" to match.config.specialShots.toString(),
+            "turn_timer" to match.config.turnTimer.name,
             "first_player" to match.firstPlayer.name,
         ) + (match.computer?.let { c ->
             mapOf("opponent" to "computer", "level" to c.level.name, "seed" to c.seed.toString())
@@ -225,6 +230,10 @@ object LocalMatchCodec {
             salvo = values["salvo"].toBoolean(),
             // Clave nueva sin cambiar VERSION: una partida guardada sin ella queda con la regla apagada.
             hideUnfoundShips = values["hide_unfound"].toBoolean(),
+            // Igual que arriba: sin la clave, o con un valor que no se entiende, queda el valor por defecto.
+            boardSize = BoardSize.entries.firstOrNull { it.name == values["board_size"] } ?: BoardSize.CLASSIC,
+            specialShots = values["special_shots"].toBoolean(),
+            turnTimer = TurnTimer.entries.firstOrNull { it.name == values["turn_timer"] } ?: TurnTimer.OFF,
         )
         val first = player(values["first_player"]) ?: return null
         val computer = when (values["opponent"]) {

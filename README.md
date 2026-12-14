@@ -47,6 +47,24 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 
 También podés transferir el APK, abrirlo desde Archivos y permitir que esa app instale APKs si Android lo solicita. Si ya existe una instalación firmada con otra clave, desinstalala primero. Al desinstalarla se borran sus ajustes locales.
 
+## Reglas de la partida
+
+Las reglas se eligen en un mismo selector, que usan las cinco pantallas de configuración (un dispositivo, contra la computadora, dos dispositivos, sala en línea y torneo). Hoy son cuatro interruptores: repetir turno al acertar, barcos que pueden tocarse, salvas y ocultar barcos al final.
+
+`GameConfig` ya guarda tres ajustes más, y **cada uno llega con su función**: hasta entonces su control no aparece y el juego no cambia.
+
+| Ajuste | Valores (en negrita, el de siempre) | Dónde se elige |
+|---|---|---|
+| Tamaño del tablero | Chico 8×8, **Clásico 10×10**, Grande 12×12 | Las cinco pantallas |
+| Tiros especiales | **No**, sí | Las cinco pantallas |
+| Tiempo por turno | **Sin límite**, 30 s, 60 s | Dos dispositivos, en línea y torneo |
+
+Qué controles se ven lo decide una lista única en `AvailableRules.kt`; cada función enciende su entrada. Quien se une a una sala, a una partida de dos dispositivos o a un torneo ve las reglas del anfitrión, y una regla nueva que no está en su valor por defecto aparece en ese resumen.
+
+Cada pantalla de configuración abre con las últimas reglas usadas en ese modo (y, contra la computadora, el último nivel). Se guardan en el dispositivo, por separado para cada uno de los cinco modos, al empezar la partida o al crear la sala o el torneo, no al mover un interruptor. Unirse a lo de otro no cambia lo recordado.
+
+El protocolo entre dispositivos pasó a la **versión 3** porque `GameConfig` suma esos campos: un dispositivo con la versión 2 y otro con la 3 no juegan y piden actualizar la app. Las partidas guardadas, salas y torneos anteriores se cargan con 10×10, sin tiros especiales y sin tiempo por turno.
+
 ## Jugar contra la computadora
 
 Desde el menú, «Jugar contra la computadora» pide el nivel y las variantes. Se juega con el nombre de Ajustes (o «Jugador» si está vacío). Solo colocás tu flota; la computadora coloca la suya al azar y dispara sola, tras una pausa corta, sobre tu flota. Solo piensa y dispara mientras mirás la partida: si abrís Recientes, tocás Inicio o abrís el diálogo de abandonar en su turno, espera, y al volver muestra que está pensando y recién entonces dispara. La partida se guarda en cada cambio y es la misma partida guardada que la de un dispositivo: empezar una nueva de cualquier modo pide confirmar el reemplazo. La revancha mantiene el nivel y las variantes y alterna quién empieza.

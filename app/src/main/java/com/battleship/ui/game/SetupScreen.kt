@@ -9,13 +9,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -32,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import com.battleship.R
 import com.battleship.engine.GameConfig
 import com.battleship.engine.ai.Difficulty
+import com.battleship.game.RulesMode
 import com.battleship.ui.Screen
 
 private const val MAX_NAME = 20
@@ -43,10 +42,8 @@ internal fun SetupScreen(onStart: (GameConfig, List<String>) -> Unit, onBack: ()
     val defaultTwo = stringResource(R.string.player_two_default)
     var nameOne by rememberSaveable { mutableStateOf(defaultOne) }
     var nameTwo by rememberSaveable { mutableStateOf(defaultTwo) }
-    var repeat by rememberSaveable { mutableStateOf(false) }
-    var touch by rememberSaveable { mutableStateOf(false) }
-    var salvo by rememberSaveable { mutableStateOf(false) }
-    var hide by rememberSaveable { mutableStateOf(false) }
+    val store = rememberRulesStore()
+    var rules by rememberRules(RulesMode.ONE_DEVICE, store)
 
     Screen(R.string.new_game, onBack) {
         Text(stringResource(R.string.players), style = MaterialTheme.typography.titleLarge)
@@ -54,17 +51,15 @@ internal fun SetupScreen(onStart: (GameConfig, List<String>) -> Unit, onBack: ()
         NameField(nameTwo, R.string.player_two_name) { nameTwo = it }
         Text(stringResource(R.string.variants), style = MaterialTheme.typography.titleLarge)
         Text(stringResource(R.string.variants_hint), style = MaterialTheme.typography.bodyMedium)
-        Variant(R.string.variant_repeat, R.string.variant_repeat_detail, repeat) { repeat = it }
-        Variant(R.string.variant_touch, R.string.variant_touch_detail, touch) { touch = it }
-        Variant(R.string.variant_salvo, R.string.variant_salvo_detail, salvo) { salvo = it }
-        Variant(R.string.variant_hide, R.string.variant_hide_detail, hide) { hide = it }
+        RulesPicker(rules, { rules = it }, showTimer = false)
         Button(
             onClick = {
                 val names = listOf(
                     nameOne.trim().ifEmpty { defaultOne },
                     nameTwo.trim().ifEmpty { defaultTwo },
                 )
-                onStart(GameConfig(repeatTurnOnHit = repeat, shipsCanTouch = touch, salvo = salvo, hideUnfoundShips = hide), names)
+                store.save(RulesMode.ONE_DEVICE, rules)
+                onStart(rules, names)
             },
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 52.dp),
         ) {
@@ -76,11 +71,9 @@ internal fun SetupScreen(onStart: (GameConfig, List<String>) -> Unit, onBack: ()
 /** Nivel de la computadora (Normal por defecto) y variantes de reglas. No pide nombres. */
 @Composable
 internal fun ComputerSetupScreen(onStart: (GameConfig, Difficulty) -> Unit, onBack: () -> Unit) {
-    var level by rememberSaveable { mutableStateOf(Difficulty.NORMAL) }
-    var repeat by rememberSaveable { mutableStateOf(false) }
-    var touch by rememberSaveable { mutableStateOf(false) }
-    var salvo by rememberSaveable { mutableStateOf(false) }
-    var hide by rememberSaveable { mutableStateOf(false) }
+    val store = rememberRulesStore()
+    var level by rememberSaveable { mutableStateOf(store.loadLevel()) }
+    var rules by rememberRules(RulesMode.COMPUTER, store)
 
     Screen(R.string.computer_game, onBack) {
         Text(stringResource(R.string.computer_level), style = MaterialTheme.typography.titleLarge)
@@ -103,12 +96,13 @@ internal fun ComputerSetupScreen(onStart: (GameConfig, Difficulty) -> Unit, onBa
         }
         Text(stringResource(R.string.variants), style = MaterialTheme.typography.titleLarge)
         Text(stringResource(R.string.variants_hint), style = MaterialTheme.typography.bodyMedium)
-        Variant(R.string.variant_repeat, R.string.variant_repeat_detail, repeat) { repeat = it }
-        Variant(R.string.variant_touch, R.string.variant_touch_detail, touch) { touch = it }
-        Variant(R.string.variant_salvo, R.string.variant_salvo_detail, salvo) { salvo = it }
-        Variant(R.string.variant_hide, R.string.variant_hide_detail, hide) { hide = it }
+        RulesPicker(rules, { rules = it }, showTimer = false)
         Button(
-            onClick = { onStart(GameConfig(repeatTurnOnHit = repeat, shipsCanTouch = touch, salvo = salvo, hideUnfoundShips = hide), level) },
+            onClick = {
+                store.save(RulesMode.COMPUTER, rules)
+                store.saveLevel(level)
+                onStart(rules, level)
+            },
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 52.dp),
         ) {
             Text(stringResource(R.string.start_game))
@@ -146,20 +140,4 @@ private fun NameField(value: String, @StringRes label: Int, onChange: (String) -
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
         modifier = Modifier.fillMaxWidth(),
     )
-}
-
-@Composable
-internal fun Variant(@StringRes title: Int, @StringRes detail: Int, checked: Boolean, onChecked: (Boolean) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp)
-            .toggleable(checked, role = Role.Switch, onValueChange = onChecked),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(stringResource(title), style = MaterialTheme.typography.titleMedium)
-            Text(stringResource(detail), style = MaterialTheme.typography.bodyMedium)
-        }
-        Switch(checked = checked, onCheckedChange = null)
-    }
 }

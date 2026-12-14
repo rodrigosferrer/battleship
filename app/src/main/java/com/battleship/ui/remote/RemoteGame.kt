@@ -51,7 +51,9 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.battleship.R
+import com.battleship.engine.BoardSize
 import com.battleship.engine.GameConfig
+import com.battleship.engine.TurnTimer
 import com.battleship.engine.GameState
 import com.battleship.engine.Player
 import com.battleship.engine.SalvoReport
@@ -63,6 +65,7 @@ import com.battleship.nearby.Stage
 import com.battleship.nearby.TransportEvent
 import com.battleship.theme.BattleOutcome
 import com.battleship.ui.Screen
+import com.battleship.ui.game.label
 import com.battleship.ui.isLandscape
 import com.battleship.ui.game.BattleScreen
 import com.battleship.ui.game.markKey
@@ -328,7 +331,19 @@ internal fun RulesCard(config: GameConfig) {
             RuleRow(R.string.variant_touch, config.shipsCanTouch)
             RuleRow(R.string.variant_salvo, config.salvo)
             RuleRow(R.string.variant_hide, config.hideUnfoundShips)
+            // Las reglas nuevas solo se listan cuando no están en su valor por defecto.
+            if (config.boardSize != BoardSize.CLASSIC) RuleValueRow(R.string.rule_board_size, config.boardSize.label)
+            if (config.specialShots) RuleRow(R.string.rule_special_shots, true)
+            if (config.turnTimer != TurnTimer.OFF) RuleValueRow(R.string.rule_turn_timer, config.turnTimer.label)
         }
+    }
+}
+
+@Composable
+private fun RuleValueRow(@StringRes name: Int, @StringRes value: Int) {
+    Row(Modifier.fillMaxWidth()) {
+        Text(stringResource(name), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        Text(stringResource(value), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.primary)
     }
 }
 
