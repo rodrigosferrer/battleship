@@ -62,6 +62,11 @@ abstract class ProvisionalTheme(
                 content.ship?.let { hull(it.orientation, it.part, colors.primary) }
                 markHit(damage, stroke)
             }
+            is CellContent.Scanned -> drawCircle(
+                if (content.ship) colors.primary else colors.onSurface,
+                unit * .2f,
+                style = Stroke(stroke, pathEffect = PathEffect.dashPathEffect(floatArrayOf(unit * .1f, unit * .08f))),
+            )
             CellContent.Sunk -> {
                 drawRect(damage, Offset(stroke, stroke), Size(size.width - 2 * stroke, size.height - 2 * stroke))
                 markHit(colors.background, stroke)

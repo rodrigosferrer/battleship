@@ -6,6 +6,8 @@ import com.battleship.engine.FleetLayout
 import com.battleship.engine.GameConfig
 import com.battleship.engine.Player
 import com.battleship.engine.ShipPlacement
+import com.battleship.engine.Special
+import com.battleship.engine.SpecialShot
 import kotlin.random.Random
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -81,7 +83,7 @@ class NearbySessionTest {
 
         fun randomShots(session: NearbySession): List<Coordinate> {
             val state = battle(session).state
-            val open = Coordinate.all.filter { state.targetBoard(session.state.value.me!!)[it] == CellState.Water }
+            val open = Coordinate.all.filter { state.targetBoard(session.state.value.me!!)[it].let { it == CellState.Water || it is CellState.Scanned } }
             return open.shuffled(random).take(state.shotsAllowed)
         }
 
@@ -211,6 +213,65 @@ class NearbySessionTest {
                 assertFalse("$config: el texto lleva una flota", body is Wire.GameOver)
             }
             assertEquals(setOf(duo.hostDevice, duo.guestDevice), gameOverSent)
+        }
+    }
+
+    @Test
+    fun sonarAndBombLeaveTheSameBoardsOnBothPhonesAndNoFleetTravelsBeforeTheEnd() = runTest {
+        val configs = listOf(
+            GameConfig(specialShots = true),
+            GameConfig(specialShots = true, salvo = true, repeatTurnOnHit = true, hideUnfoundShips = true),
+        )
+        for ((index, config) in configs.withIndex()) {
+            val duo = Duo(this, seed = 70 + index)
+            duo.connect(config)
+            duo.placeBoth()
+            var guard = 0
+            while (duo.stageOf(duo.host) is Stage.Battle || duo.stageOf(duo.guest) is Stage.Battle) {
+                val shooter = duo.shooter()!!
+                val me = shooter.state.value.me!!
+                val state = duo.battle(shooter).state
+                // Cada uno usa primero el sonar y después la bomba, en una celda sin disparar.
+                val kind = state.specialsLeft(me).firstOrNull()
+                if (kind != null) {
+                    val open = Coordinate.all.filter { state.specialTargets(me, SpecialShot(kind, it)).isNotEmpty() }
+                    shooter.fireSpecial(SpecialShot(kind, open.random(duo.random)))
+                } else {
+                    shooter.fire(duo.randomShots(shooter))
+                }
+                duo.settle()
+                val host = duo.stageOf(duo.host) as? Stage.Battle
+                val guest = duo.stageOf(duo.guest) as? Stage.Battle
+                if (host != null && guest != null && host.pending == null && guest.pending == null) {
+                    assertEquals(host.state.history, guest.state.history)
+                    for (player in Player.entries) {
+                        assertEquals(host.state.targetBoard(player), guest.state.targetBoard(player))
+                    }
+                }
+                check(++guard < 500) { "la partida no termina" }
+            }
+            val host = duo.stageOf(duo.host) as Stage.Over
+            val guest = duo.stageOf(duo.guest) as Stage.Over
+            assertEquals(host.state.history, guest.state.history)
+            for (player in Player.entries) {
+                assertEquals(Special.entries.toSet(), host.state.history.filter { it.shooter == player }.mapNotNull { it.special?.kind }.toSet())
+            }
+            // Ningún mensaje antes del final lleva un barco que no esté hundido.
+            val shotAt = mapOf(duo.hostDevice to mutableSetOf<Coordinate>(), duo.guestDevice to mutableSetOf())
+            val gameOverSent = mutableSetOf<FakeTransport>()
+            for ((from, text) in duo.network.wire) {
+                val rival = if (from == duo.hostDevice) duo.guestDevice else duo.hostDevice
+                when (val body = (WireCodec.decode(text) as Decoded.Ok).envelope.body) {
+                    is Wire.Shot -> shotAt.getValue(from) += body.target
+                    is Wire.Salvo -> shotAt.getValue(from) += body.targets
+                    is Wire.GameOver -> gameOverSent += from
+                    else -> Unit
+                }
+                if (from in gameOverSent) continue
+                for (ship in shipsIn(text)) {
+                    assertTrue("$config: ${from.name} envió el ${ship.type} sin estar hundido", ship.cells.all { it in shotAt.getValue(rival) })
+                }
+            }
         }
     }
 

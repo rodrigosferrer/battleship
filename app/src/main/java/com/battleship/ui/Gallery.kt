@@ -25,6 +25,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.battleship.LocalFeedback
 import com.battleship.R
+import com.battleship.engine.BoardSize
 import com.battleship.theme.BattleOutcome
 import com.battleship.theme.BoardCell
 import com.battleship.theme.BoardPosition
@@ -90,6 +91,7 @@ fun Gallery(onBack: () -> Unit) {
         Text(stringResource(theme.name), style = MaterialTheme.typography.titleLarge)
         Text(stringResource(theme.description))
         BattleBoard(
+            BoardSize.CLASSIC,
             cellAt = { position ->
                 val cell = sampleCells[position] ?: BoardCell()
                 if (position == selected && cell.placement != Placement.Invalid) {

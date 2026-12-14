@@ -11,7 +11,8 @@ data class FinalBoard(val board: BoardView, val fleet: Fleet?)
 /**
  * Qué tablero muestra la pantalla final de cada jugador. Con `GameConfig.hideUnfoundShips` el
  * tablero del ganador se muestra como lo descubrió el perdedor ([GameState.targetBoard]): agua,
- * impactos y hundidos, sin los barcos que nadie encontró ni el casco bajo los impactos. El del
+ * impactos, hundidos y lo que barrió su sonar, sin los barcos que nadie encontró ni el casco bajo
+ * los impactos. El del
  * perdedor no cambia: todos sus barcos están hundidos. Con la regla apagada todo queda completo.
  */
 object FinalBoards {

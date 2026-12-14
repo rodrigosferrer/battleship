@@ -6,6 +6,8 @@ import com.battleship.engine.Fleet
 import com.battleship.engine.FleetLayout
 import com.battleship.engine.GameConfig
 import com.battleship.engine.ShipType
+import com.battleship.engine.Special
+import com.battleship.engine.SpecialShot
 import com.battleship.engine.TurnTimer
 import kotlin.random.Random
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -119,6 +121,37 @@ class TurnTimerTest {
         // El dispositivo que esperaba llegó a cero a la vez y no disparó por el otro.
         assertTrue(duo.shotsFrom(waiting).isEmpty())
         assertFalse(duo.battle(waiting).timedOut)
+    }
+
+    @Test
+    fun theTimeoutNeverFiresASpecialAndCanShootCellsTheSonarSwept() = runTest {
+        val duo = Duo(this, seed = 3)
+        duo.start(GameConfig(specialShots = true, turnTimer = TurnTimer.SECONDS_30))
+        val first = duo.shooter()
+        val second = duo.other(first)
+        // El primero barre con el sonar todo lo que puede: el segundo, sin tocar nada, se queda sin tiempo.
+        first.fireSpecial(SpecialShot(Special.SONAR, Coordinate(4, 4)))
+        duo.settle()
+        assertEquals(duo.battle(first).state.history, duo.battle(second).state.history)
+        duo.advance(timing.turnLeadMs + 30_000)
+        assertEquals(2, duo.battle(first).state.history.size)
+        // Y el primero también, con las celdas barridas marcadas: sale como tiro común sobre ellas.
+        val swept = duo.battle(first).state.history.first().scan.map { it.target }
+        first.aim(listOf(swept.first()))
+        duo.advance(timing.turnLeadMs + 30_000)
+        val history = duo.battle(first).state.history
+        assertEquals(3, history.size)
+        assertTrue(history.drop(1).all { it.special == null && it.shots.size == 1 })
+        assertEquals(swept.first(), history.last().shots.single().target)
+        for (session in listOf(first, second)) {
+            val me = session.state.value.me!!
+            val left = duo.battle(session).state.specialsLeft(me)
+            assertEquals(if (session == first) listOf(Special.BOMB) else Special.entries, left)
+        }
+        assertTrue(duo.network.wire.none { (_, text) ->
+            val body = (WireCodec.decode(text) as Decoded.Ok).envelope.body
+            body is Wire.Salvo && body.special != null && body.special.kind == Special.BOMB
+        })
     }
 
     @Test

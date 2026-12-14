@@ -152,6 +152,47 @@ private fun DrawScope.burstCore(burst: Path, center: Offset, scale: Float, alpha
 
 private val smokeAngles = listOf(-1.95f, -.6f, 2.6f, -2.9f, .9f)
 
+private const val SPECIAL_MS = 900
+
+/**
+ * Special shots over their 3×3 area. Sonar: three pencil circles drawn outward from the centre,
+ * then the square they swept is boxed in, and all fades. Bomb: the outline of the five-cell cross
+ * is inked around the centre and fades, while each cell plays its own shot effect.
+ */
+@Composable
+internal fun PaperSpecialEffect(bomb: Boolean, modifier: Modifier, onFinished: () -> Unit) {
+    val progress = rememberProgress(SPECIAL_MS, onFinished)
+    Spacer(modifier.drawWithCache {
+        val cell = size.minDimension / 3f
+        val center = Offset(size.width / 2, size.height / 2)
+        val w = pencilWidth(cell).coerceAtLeast(1.dp.toPx())
+        val strokes = if (bomb) {
+            val a = cell * .42f
+            val b = cell * 1.42f
+            val outline = listOf(
+                Offset(-a, -b), Offset(a, -b), Offset(a, -a), Offset(b, -a), Offset(b, a), Offset(a, a),
+                Offset(a, b), Offset(-a, b), Offset(-a, a), Offset(-b, a), Offset(-b, -a), Offset(-a, -a), Offset(-a, -b),
+            ).map { center + it }
+            listOf(InkStroke(handPath(outline, 81, cell * .015f, pinEnds = false), 0f, .45f, PaperInk.redPencil, w * 1.3f))
+        } else {
+            List(3) { i ->
+                val r = cell * (.5f + i * .45f)
+                InkStroke(handPath(ellipse(center, r, r, -1.6f, 2 * PI.toFloat(), 82 + i, 32), 85 + i, cell * .01f, pinEnds = false),
+                    i * .15f, .3f + i * .15f, PaperInk.graphite, w)
+            } + InkStroke(
+                handPath(listOf(Offset(.08f, .08f), Offset(2.92f, .08f), Offset(2.92f, 2.92f), Offset(.08f, 2.92f), Offset(.08f, .08f))
+                    .map { Offset(it.x * cell, it.y * cell) }, 88, cell * .012f, pinEnds = false),
+                .45f, .7f, PaperInk.ink, w,
+            )
+        }
+        onDrawBehind {
+            val p = progress.value
+            val alpha = fadeOut(p, .7f)
+            strokes.forEach { with(it) { draw(p, alpha) } }
+        }
+    })
+}
+
 /**
  * Hand-drawn shot effects. The area is the contract's 3×3 cells centred on the impact, never clipped, so
  * everything stays within 1.5 cells of the centre. The filled core stays within half a cell, so the effects

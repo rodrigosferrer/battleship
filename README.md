@@ -49,9 +49,9 @@ También podés transferir el APK, abrirlo desde Archivos y permitir que esa app
 
 ## Reglas de la partida
 
-Las reglas se eligen en un mismo selector, que usan las cinco pantallas de configuración (un dispositivo, contra la computadora, dos dispositivos, sala en línea y torneo). Hoy son cuatro interruptores: repetir turno al acertar, barcos que pueden tocarse, salvas y ocultar barcos al final.
+Las reglas se eligen en un mismo selector, que usan las cinco pantallas de configuración (un dispositivo, contra la computadora, dos dispositivos, sala en línea y torneo). Hoy son cinco interruptores (repetir turno al acertar, barcos que pueden tocarse, salvas, ocultar barcos al final y tiros especiales) y el tamaño del tablero.
 
-`GameConfig` ya guarda tres ajustes más, y **cada uno llega con su función**: hasta entonces su control no aparece y el juego no cambia.
+`GameConfig` guarda además otros ajustes, y **cada uno llega con su función**: hasta entonces su control no aparece y el juego no cambia.
 
 | Ajuste | Valores (en negrita, el de siempre) | Dónde se elige |
 |---|---|---|
@@ -59,9 +59,39 @@ Las reglas se eligen en un mismo selector, que usan las cinco pantallas de confi
 | Tiros especiales | **No**, sí | Las cinco pantallas |
 | Tiempo por turno | **Sin límite**, 30 s, 60 s | Dos dispositivos, en línea y torneo |
 
+### Tamaño del tablero
+
+| Tablero | Celdas | Flota |
+|---|---|---|
+| Chico | 8×8, A1…H8 | 4 barcos: acorazado (4), crucero (3), submarino (3) y destructor (2); sin portaaviones |
+| **Clásico** | 10×10, A1…J10 | 5 barcos: portaaviones (5), acorazado (4), crucero (3), submarino (3) y destructor (2) |
+| Grande | 12×12, A1…L12 | Los mismos 5 barcos que el clásico |
+
+Todo lo que cuenta barcos (barcos a flote, fin de la partida, informes del rival) usa la flota del tamaño elegido, y el tope de tiros en cola, las celdas de ese tablero. Los cuatro niveles de la computadora juegan en los tres tamaños con las mismas estrategias: en las simulaciones de `docs/simulaciones.md` (sección «Niveles en el tablero…») el orden Fácil > Normal > Difícil > Extremo en tiros promedio se cumple en los tres tamaños y las ocho variantes. Los torneos aceptan informes de hasta 144 tiros (12×12): **hay que volver a publicar `database.rules.json`** en el proyecto real (paso 6 de «Configurar el proyecto real»); con las reglas anteriores, un informe de más de 100 tiros se rechaza. Las capturas de colocación y batalla en 8×8 y 12×12, con los tres temas, en vertical y horizontal (360×640 dp), están en `docs/capturas/tamanos/`.
+
 Qué controles se ven lo decide una lista única en `AvailableRules.kt`; cada función enciende su entrada. Quien se une a una sala, a una partida de dos dispositivos o a un torneo ve las reglas del anfitrión, y una regla nueva que no está en su valor por defecto aparece en ese resumen.
 
 Cada pantalla de configuración abre con las últimas reglas usadas en ese modo (y, contra la computadora, el último nivel). Se guardan en el dispositivo, por separado para cada uno de los cinco modos, al empezar la partida o al crear la sala o el torneo, no al mover un interruptor. Unirse a lo de otro no cambia lo recordado.
+
+### Tiros especiales
+
+Con «Tiros especiales» (por defecto no, y se juega como siempre) cada jugador, también la computadora, tiene **un sonar y una bomba en cruz por partida**. La batalla muestra cuántos le quedan de cada uno («Sonar ×1», «Bomba ×1»): se toca uno, se elige el centro en el tablero del rival (se marcan las casillas que alcanza) y se confirma. Usar uno ocupa el turno entero.
+
+- **Sonar**: mira el cuadrado de 3×3 alrededor del centro (cortado en los bordes: 4 casillas en una esquina, 6 en un borde, 9 en el medio) y, en cada casilla todavía sin disparar, dice si hay parte de un barco. No hace daño ni hunde nada; esas casillas quedan marcadas (barco o agua, con una marca propia en cada tema) y se pueden disparar después. Nunca repite turno.
+- **Bomba en cruz**: dispara al centro y a sus 4 vecinas (arriba, abajo, izquierda, derecha) que estén en el tablero y sin disparar: 5 casillas en el medio, 4 en un borde, 3 en una esquina. Cada una es un tiro normal: agua, tocado o hundido.
+
+Con las otras reglas:
+
+- **Salvas**: el especial reemplaza la salva entera de ese turno.
+- **Repetir turno al acertar**: si la bomba toca algún barco, se repite el turno; el sonar nunca repite.
+- **Ocultar barcos al final**: las casillas con barco que encontró el sonar cuentan como descubiertas y se ven en el tablero final.
+- **Tiempo por turno**: si se acaba el tiempo, se dispara normal; nunca se usa un especial.
+
+**Estadísticas y torneos**: cada casilla de la bomba cuenta como un tiro (y como un acierto si toca un barco); el sonar no cuenta como tiro. La precisión de los torneos (aciertos/tiros) sale de esos números.
+
+La computadora usa los dos en todos los niveles, con lo mismo que vería una persona. Fácil los usa en momentos y lugares al azar; Normal, Difícil y Extremo usan la bomba para rematar un barco tocado o encontrado por el sonar, centrada donde alcanza más casillas prometedoras y solo si cubre más casillas que los tiros del turno, y el sonar para buscar, centrado donde esperan más barcos, cuando el turno vale 2 tiros o menos (con salvas, recién cuando les quedan 2 barcos a flote o menos; si no llega ese momento, no lo usan). En las simulaciones de `docs/simulaciones.md` (sección «Niveles en el tablero … con tiros especiales») el orden Fácil > Normal > Difícil > Extremo se cumple en los tres tamaños.
+
+En dos dispositivos y en línea, los especiales viajan en el mensaje de salva del protocolo 3: el que recibe responde el sonar y resuelve la bomba sobre su propia flota, como cualquier tiro, y la flota nunca viaja antes del final. Las partidas guardadas (un dispositivo, contra la computadora, en línea) vuelven con los especiales que quedan y las marcas del sonar. Las reglas viven en `engine/src/main/kotlin/com/battleship/engine/Shots.kt` (`SpecialShot`) y `GameState.kt`; los tests, en `engine/src/test/kotlin/com/battleship/engine/SpecialShotsTest.kt`. Capturas: `docs/capturas/tiros-especiales/`.
 
 ### Tiempo por turno
 
@@ -235,7 +265,7 @@ Las partidas no se guardan: son todas las parejas de anotados una vez que el tor
 - Sin sesión no se puede hacer nada. Con sesión, cualquiera puede leer solo `state` y `slots` de un torneo (hace falta para anotarse); el resto lo leen únicamente los anotados.
 - Anotarse es ocupar un lugar vacío con el propio uid, solo durante la inscripción; con los 8 ocupados no entra nadie más.
 - Solo quien organiza empieza (con 3 lugares ocupados o más), cierra, saca a otro o borra el torneo. Cada uno puede salir por su cuenta antes de empezar.
-- Cada jugador escribe únicamente su propio informe, de una partida suya, contra otro anotado y con el torneo en juego. Los tiros van de 0 a 100 y los aciertos no superan los tiros. Cuando los dos informes coinciden en el ganador, quedan fijos. Con el torneo cerrado no entra ningún informe.
+- Cada jugador escribe únicamente su propio informe, de una partida suya, contra otro anotado y con el torneo en juego. Los tiros van de 0 a 144 (las celdas del tablero grande) y los aciertos no superan los tiros. Cuando los dos informes coinciden en el ganador, quedan fijos. Con el torneo cerrado no entra ningún informe.
 - `games/{a}/{b}` lo crea uno de los dos jugadores de esa partida, una sola vez (quien llega segundo no la pisa), con el torneo en juego, sin informes de esa partida y figurando él mismo en `playing` contra ese rival en la misma escritura. Cualquiera de los dos la borra.
 - `playing/{uid}` lo escribe solo ese jugador, contra un rival cuya partida ya apunta a una sala. Para pasar a otro rival primero tiene que borrarlo: por eso no hay dos partidas a la vez. Borrarlo se puede siempre.
 - Un torneo no puede crearse con `games` ni `playing`.

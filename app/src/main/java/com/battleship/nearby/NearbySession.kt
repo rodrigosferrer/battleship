@@ -12,6 +12,7 @@ import com.battleship.engine.GameState
 import com.battleship.engine.Player
 import com.battleship.engine.Salvo
 import com.battleship.engine.SalvoReport
+import com.battleship.engine.SpecialShot
 import com.battleship.engine.flatMap
 import kotlin.random.Random
 import kotlinx.coroutines.CoroutineScope
@@ -385,21 +386,25 @@ class NearbySession(
     /** Dispara en el turno propio. Se ignora fuera de turno, sin conexión o con un tiro pendiente. */
     fun fire(shots: List<Coordinate>) = shoot(shots, timedOut = false)
 
+    /** Usa un tiro especial en el turno propio, con las mismas condiciones que [fire]. */
+    fun fireSpecial(special: SpecialShot) = shoot(emptyList(), timedOut = false, special)
+
     /** Las celdas marcadas o elegidas en el tablero rival, en orden; se disparan primero si se acaba el tiempo. */
     fun aim(cells: List<Coordinate>) {
         marks = cells
     }
 
-    private fun shoot(shots: List<Coordinate>, timedOut: Boolean) {
+    private fun shoot(shots: List<Coordinate>, timedOut: Boolean, special: SpecialShot? = null) {
         val battle = s.stage as? Stage.Battle ?: return
         val me = s.me ?: return
         if (s.link != Link.CONNECTED || battle.pending != null) return
-        val salvo = battle.state.validateSalvo(me, shots).getOrNull() ?: return
+        val valid = if (special == null) battle.state.validateSalvo(me, shots) else battle.state.validateSpecial(me, special)
+        val salvo = valid.getOrNull() ?: return
         val turn = battle.state.history.size
         stopClock()
         s = s.copy(stage = battle.copy(pending = salvo, lastReport = null, timedOut = timedOut))
         send(
-            if (battle.state.config.salvo) Wire.Salvo(s.game, turn, salvo.shots)
+            if (battle.state.config.salvo || salvo.special != null) Wire.Salvo(s.game, turn, salvo.shots, salvo.special)
             else Wire.Shot(s.game, turn, salvo.shots.single())
         )
         flush()
@@ -618,7 +623,7 @@ class NearbySession(
                 startBattle(message.firstPlayer)
             }
             is Wire.Shot -> onShots(message.game, message.turn, listOf(message.target))
-            is Wire.Salvo -> onShots(message.game, message.turn, message.targets)
+            is Wire.Salvo -> onShots(message.game, message.turn, message.targets, message.special)
             is Wire.Result -> onResult(message)
             is Wire.GameOver -> onRivalFleet(message)
             is Wire.Rematch -> {
@@ -651,11 +656,11 @@ class NearbySession(
     }
 
     /** Tiros del rival: se resuelven sobre la flota propia y se devuelve el resultado. */
-    private fun onShots(game: Int, turn: Int, targets: List<Coordinate>) {
+    private fun onShots(game: Int, turn: Int, targets: List<Coordinate>, special: SpecialShot? = null) {
         val battle = s.stage as? Stage.Battle ?: return
         val rival = s.me?.opponent ?: return
         if (game != s.game || turn != battle.state.history.size) return
-        val move = battle.state.resolve(Salvo(rival, targets)).getOrNull() ?: return
+        val move = battle.state.resolve(Salvo(rival, targets, special)).getOrNull() ?: return
         send(Wire.Result(s.game, turn, move.report))
         if (move.state.isOver) finish(move.state, battle.lastReport, move.report)
         else {
@@ -932,7 +937,7 @@ class NearbySession(
     /**
      * Se acabó el tiempo: si el turno es de este dispositivo, dispara por la persona las celdas que
      * había marcado o elegido y, hasta completar los tiros del turno, celdas al azar sin disparar.
-     * El dispositivo que espera nunca dispara por el otro.
+     * Nunca usa un tiro especial. El dispositivo que espera nunca dispara por el otro.
      */
     private fun timeUp() {
         val battle = s.stage as? Stage.Battle ?: return
@@ -941,7 +946,8 @@ class NearbySession(
         val board = battle.state.targetBoard(me)
         // Las celdas libres salen del tablero mismo (rows ya viene cortado por su lado), no de un 10×10 fijo.
         val open = board.rows.flatMapIndexed { r, row ->
-            row.mapIndexedNotNull { c, cell -> if (cell == CellState.Water) Coordinate(r, c) else null }
+            // Las que barrió el sonar tampoco se dispararon todavía.
+            row.mapIndexedNotNull { c, cell -> if (cell == CellState.Water || cell is CellState.Scanned) Coordinate(r, c) else null }
         }
         val allowed = battle.state.shotsAllowed
         val chosen = marks.distinct().filter { it in open }.take(allowed)

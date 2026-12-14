@@ -1,8 +1,10 @@
 package com.battleship.engine.ai
 
-import com.battleship.engine.BOARD_SIZE
+import com.battleship.engine.BoardSize
 import com.battleship.engine.Coordinate
 import com.battleship.engine.GameConfig
+import com.battleship.engine.Special
+import com.battleship.engine.SpecialShot
 import kotlin.random.Random
 
 /** Cómo busca barcos nuevos. */
@@ -110,12 +112,13 @@ internal val Search.isDensity: Boolean get() = this == Search.DENSITY || this ==
  * [seed] y el número de turno. Así, con la misma semilla y el mismo estado elige siempre los
  * mismos tiros, y no guarda nada entre turnos.
  */
-internal class Brain(val spec: StrategySpec, val seed: Long) {
+internal class Brain(val spec: StrategySpec, val seed: Long, size: BoardSize) {
+    private val grid = Grid.of(size)
     private val perGame = Random(seed)
     private val symmetry = perGame.nextInt(8)
     private val mirror = perGame.nextBoolean()
     private val offsets = IntArray(6) { if (it < 2) 0 else perGame.nextInt(it) }
-    private val sweep: IntArray by lazy { sweepOrder(symmetry) }
+    private val sweep: IntArray by lazy { sweepOrder(symmetry, grid) }
 
     /** El azar puro es la única estrategia que no descarta las vecinas de los hundidos. */
     private val usesExclusion = !(spec.search == Search.RANDOM && spec.chase == Chase.NONE)
@@ -123,9 +126,12 @@ internal class Brain(val spec: StrategySpec, val seed: Long) {
     fun choose(k: Knowledge, turn: Int): List<Coordinate> {
         val rng = Random(mix(seed, turn))
         val n = k.shotsAllowed
-        val chosen = BooleanArray(CELLS)
+        val chosen = BooleanArray(grid.cells)
         val out = ArrayList<Int>(n)
         fun take(i: Int) { chosen[i] = true; out += i }
+
+        // Lo que vio el sonar es barco seguro: primero eso, en cualquier nivel.
+        for (i in (0 until grid.cells).filter { k.detected[it] }.shuffled(rng)) { if (out.size >= n) break; take(i) }
 
         val hasHits = k.unresolvedHits.isNotEmpty()
         val chaseNow = spec.chase != Chase.NONE && hasHits && (
@@ -153,29 +159,76 @@ internal class Brain(val spec: StrategySpec, val seed: Long) {
         }
         // Relleno garantizado: celdas sin disparar fuera de las prohibidas, y si no alcanza, cualquiera.
         if (out.size < n) {
-            val free = (0 until CELLS).filter { !k.shot[it] && !chosen[it] && !k.excluded[it] }.shuffled(rng)
+            val free = (0 until grid.cells).filter { !k.shot[it] && !chosen[it] && !k.excluded[it] }.shuffled(rng)
             for (i in free) { if (out.size >= n) break; take(i) }
         }
         if (out.size < n) {
-            val free = (0 until CELLS).filter { !k.shot[it] && !chosen[it] }.shuffled(rng)
+            val free = (0 until grid.cells).filter { !k.shot[it] && !chosen[it] }.shuffled(rng)
             for (i in free) { if (out.size >= n) break; take(i) }
         }
-        return out.map { cellAt(it) }
+        return out.map { grid.cellAt(it) }
+    }
+
+    /**
+     * El tiro especial de este turno, o null para disparar normal. Fácil lo usa en momentos al
+     * azar y en cualquier lugar. Los demás: la bomba para perseguir, centrada donde más celdas
+     * prometedoras alcanza, si cubre más celdas que la salva; el sonar para buscar, solo cuando el
+     * turno vale pocos tiros, centrado donde su búsqueda espera más barcos.
+     */
+    fun special(k: Knowledge, turn: Int): SpecialShot? {
+        if (k.specialsLeft.isEmpty()) return null
+        val rng = Random(mix(seed xor SPECIAL_SALT, turn))
+        val open = (0 until grid.cells).filter { !k.shot[it] }
+        if (!usesExclusion) {
+            if (rng.nextInt(EASY_SPECIAL_ODDS) != 0) return null
+            val centre = open.randomOrNull(rng) ?: return null
+            return SpecialShot(k.specialsLeft.random(rng), grid.cellAt(centre))
+        }
+        val none = BooleanArray(grid.cells)
+        fun targets(kind: Special, centre: Int) =
+            SpecialShot(kind, grid.cellAt(centre)).cells(grid.size).map { grid.indexOf(it) }.filter { !k.shot[it] }
+        fun best(kind: Special, value: (Int) -> Double): Pair<Int, Double>? = (0 until grid.cells)
+            .map { c -> c to targets(kind, c).sumOf { if (k.excluded[it]) 0.0 else value(it) } }
+            .filter { it.second > 0.0 }
+            .shuffled(rng).maxByOrNull { it.second }
+
+        val chasing = k.unresolvedHits.isNotEmpty() || k.detected.any { it }
+        if (chasing && Special.BOMB in k.specialsLeft) {
+            val value: (Int) -> Double = when (spec.chase) {
+                // Relativo a la celda más prometedora, para que valga como en «vecinas»: 1 la mejor.
+                Chase.DENSITY -> Density.maps(k).target.let { map ->
+                    val top = map.max().takeIf { it > 0.0 } ?: 1.0
+                    { i -> if (k.detected[i]) 1.0 else map[i] / top }
+                }
+                else -> adjacentCandidates(k, none, rng).toSet().let { near -> { i -> if (k.detected[i] || i in near) 1.0 else 0.0 } }
+            }
+            val (centre, score) = best(Special.BOMB, value) ?: return null
+            if (score >= BOMB_MIN_SCORE && targets(Special.BOMB, centre).size > k.shotsAllowed) return SpecialShot(Special.BOMB, grid.cellAt(centre))
+        }
+        if (!chasing && Special.SONAR in k.specialsLeft && k.shotsAllowed <= SONAR_MAX_SHOTS) {
+            val value: (Int) -> Double = when {
+                spec.search.isDensity -> Density.maps(k).search.let { map -> { i -> map[i] } }
+                else -> { i -> if (k.fits(i, k.minLength)) 1.0 else 0.0 }
+            }
+            val (centre, _) = best(Special.SONAR, value) ?: return null
+            return SpecialShot(Special.SONAR, grid.cellAt(centre))
+        }
+        return null
     }
 
     private fun eligible(k: Knowledge, chosen: BooleanArray, i: Int): Boolean =
         !k.shot[i] && !chosen[i] && (!usesExclusion || !k.excluded[i])
 
     private fun lattice(i: Int, length: Int): Boolean {
-        val c = if (mirror) BOARD_SIZE - 1 - colOf(i) else colOf(i)
-        return (rowOf(i) + c) % length == offsets[length]
+        val c = if (mirror) grid.side - 1 - grid.colOf(i) else grid.colOf(i)
+        return (grid.rowOf(i) + c) % length == offsets[length]
     }
 
     private fun searchPick(k: Knowledge, chosen: BooleanArray, rng: Random): Int? = when (spec.search) {
-        Search.RANDOM -> (0 until CELLS).filter { eligible(k, chosen, it) }.randomOrNull(rng)
+        Search.RANDOM -> (0 until grid.cells).filter { eligible(k, chosen, it) }.randomOrNull(rng)
 
         Search.PARITY -> {
-            val open = (0 until CELLS).filter { eligible(k, chosen, it) && k.fits(it, k.minLength) }
+            val open = (0 until grid.cells).filter { eligible(k, chosen, it) && k.fits(it, k.minLength) }
             open.filter { lattice(it, k.minLength) }.randomOrNull(rng) ?: open.randomOrNull(rng)
         }
 
@@ -208,22 +261,22 @@ internal class Brain(val spec: StrategySpec, val seed: Long) {
         val around = mutableListOf<Int>()
         val sides = mutableListOf<Int>()
         for (cluster in k.clusters) {
-            val rows = cluster.map { rowOf(it) }.toSet()
-            val cols = cluster.map { colOf(it) }.toSet()
+            val rows = cluster.map { grid.rowOf(it) }.toSet()
+            val cols = cluster.map { grid.colOf(it) }.toSet()
             val linear = cluster.size >= 2 && (rows.size == 1 || cols.size == 1)
             if (linear) {
                 val first = cluster.first()
                 val last = cluster.last()
                 if (rows.size == 1) {
-                    if (colOf(first) > 0) ends += first - 1
-                    if (colOf(last) < BOARD_SIZE - 1) ends += last + 1
+                    if (grid.colOf(first) > 0) ends += first - 1
+                    if (grid.colOf(last) < grid.side - 1) ends += last + 1
                 } else {
-                    if (rowOf(first) > 0) ends += first - BOARD_SIZE
-                    if (rowOf(last) < BOARD_SIZE - 1) ends += last + BOARD_SIZE
+                    if (grid.rowOf(first) > 0) ends += first - grid.side
+                    if (grid.rowOf(last) < grid.side - 1) ends += last + grid.side
                 }
-                for (h in cluster) sides += orthogonal(h)
+                for (h in cluster) sides += grid.orthogonal(h)
             } else {
-                for (h in cluster) around += orthogonal(h)
+                for (h in cluster) around += grid.orthogonal(h)
             }
         }
         return listOf(ends, around, sides).flatMap { tier ->
@@ -234,6 +287,17 @@ internal class Brain(val spec: StrategySpec, val seed: Long) {
     companion object {
         /** Celdas con valor ≥ este factor del máximo se consideran casi igual de probables. */
         const val TIE_TOLERANCE = 0.9
+
+        /** Fácil usa un tiro especial en uno de cada tantos turnos, al azar. */
+        const val EASY_SPECIAL_ODDS = 8
+
+        /** La bomba vale la pena si sus celdas suman al menos esto de barco esperado. */
+        const val BOMB_MIN_SCORE = 2.0
+
+        /** El sonar ocupa el turno: solo se usa si el turno vale como mucho estos tiros. */
+        const val SONAR_MAX_SHOTS = 2
+
+        private const val SPECIAL_SALT = 0x5E7C1A15L
 
         fun mix(seed: Long, turn: Int): Long {
             var z = seed + (turn + 1) * -0x61c8864680b583ebL
@@ -251,10 +315,10 @@ internal class Brain(val spec: StrategySpec, val seed: Long) {
         filter: (Int) -> Boolean = { true },
     ): Int? {
         var max = 0.0
-        for (i in 0 until CELLS) if (map[i] > max && eligible(k, chosen, i) && filter(i)) max = map[i]
+        for (i in 0 until grid.cells) if (map[i] > max && eligible(k, chosen, i) && filter(i)) max = map[i]
         if (max <= 0.0) return null
         val threshold = max * TIE_TOLERANCE
-        val near = (0 until CELLS).filter { map[it] >= threshold && eligible(k, chosen, it) && filter(it) }
+        val near = (0 until grid.cells).filter { map[it] >= threshold && eligible(k, chosen, it) && filter(it) }
         return near[rng.nextInt(near.size)]
     }
 }
@@ -264,14 +328,16 @@ internal class Brain(val spec: StrategySpec, val seed: Long) {
  * (0) empieza en D3 y dibuja el rectángulo D3, G4, F7, C6 (saltos de 3 en una dirección y 1 en
  * la ortogonal, en espiral); después corre el rectángulo 2 casillas en diagonal (F1, I2, H5, E4)
  * y así con las cinco franjas del color. Luego completa cada franja empezando por las celdas
- * más centrales. [symmetry] (0–7) gira o espeja todo el recorrido.
+ * más centrales. [symmetry] (0–7) gira o espeja todo el recorrido. En otros tamaños los
+ * rectángulos se anclan dentro del tablero de [grid] con la misma retícula.
  */
-internal fun sweepOrder(symmetry: Int): IntArray {
+internal fun sweepOrder(symmetry: Int, grid: Grid): IntArray {
+    val n = grid.side
     val order = mutableListOf<Int>()
-    val seen = BooleanArray(CELLS)
+    val seen = BooleanArray(grid.cells)
     fun add(r: Int, c: Int) {
-        if (r !in 0 until BOARD_SIZE || c !in 0 until BOARD_SIZE) return
-        val i = r * BOARD_SIZE + c
+        if (r !in 0 until n || c !in 0 until n) return
+        val i = r * n + c
         if (!seen[i]) { seen[i] = true; order += i }
     }
     // Retícula generada por v1 = (fila +1, columna +3) y v2 = (fila +3, columna −1).
@@ -281,7 +347,7 @@ internal fun sweepOrder(symmetry: Int): IntArray {
             val tr = startR - 2 * j
             val tc = startC + 2 * j
             // Ancla de la franja j: el punto de su retícula donde entra el rectángulo, más cerca del objetivo.
-            (0..5).flatMap { r -> (1..6).map { c -> r to c } }
+            (0..n - 5).flatMap { r -> (1..n - 4).map { c -> r to c } }
                 .filter { (r, c) -> inLattice(r - tr, c - tc) }
                 .minBy { (r, c) -> (r - tr) * (r - tr) + (c - tc) * (c - tc) }
         }
@@ -289,22 +355,23 @@ internal fun sweepOrder(symmetry: Int): IntArray {
             add(r, c); add(r + 1, c + 3); add(r + 4, c + 2); add(r + 3, c - 1)
         }
         for (anchor in anchors) {
-            (0 until CELLS)
-                .filter { inLattice(rowOf(it) - anchor.first, colOf(it) - anchor.second) }
-                .sortedBy { val dr = rowOf(it) - 4.5; val dc = colOf(it) - 4.5; dr * dr + dc * dc }
-                .forEach { add(rowOf(it), colOf(it)) }
+            val centre = (n - 1) / 2.0
+            (0 until grid.cells)
+                .filter { inLattice(grid.rowOf(it) - anchor.first, grid.colOf(it) - anchor.second) }
+                .sortedBy { val dr = grid.rowOf(it) - centre; val dc = grid.colOf(it) - centre; dr * dr + dc * dc }
+                .forEach { add(grid.rowOf(it), grid.colOf(it)) }
         }
     }
-    for (i in 0 until CELLS) add(rowOf(i), colOf(i))
-    return order.map { transform(it, symmetry) }.toIntArray()
+    for (i in 0 until grid.cells) add(grid.rowOf(i), grid.colOf(i))
+    return order.map { transform(it, symmetry, grid) }.toIntArray()
 }
 
-private fun transform(i: Int, symmetry: Int): Int {
-    var r = rowOf(i)
-    var c = colOf(i)
-    val m = BOARD_SIZE - 1
+private fun transform(i: Int, symmetry: Int, grid: Grid): Int {
+    var r = grid.rowOf(i)
+    var c = grid.colOf(i)
+    val m = grid.side - 1
     if (symmetry and 1 != 0) c = m - c
     if (symmetry and 2 != 0) r = m - r
     if (symmetry and 4 != 0) { val t = r; r = c; c = t }
-    return r * BOARD_SIZE + c
+    return r * grid.side + c
 }

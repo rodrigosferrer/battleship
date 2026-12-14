@@ -17,6 +17,7 @@ import com.battleship.theme.CellContent
 import com.battleship.theme.Placement
 import com.battleship.theme.ShipOrientation
 import com.battleship.theme.ShipPart
+import kotlin.math.PI
 import kotlin.math.max
 
 // Proportions relative to the cell's shorter side.
@@ -47,7 +48,8 @@ private fun DrawScope.fillTile(color: androidx.compose.ui.graphics.Color) {
  * the hull on the own board),
  * sunk = full ink square with a coral cross, ship = rounded hull with a porthole,
  * selected = thick ink ring around the tile, invalid = diagonal coral hatching,
- * forbidden = sparse grey "\" hatching with a dashed outline (see [drawForbiddenZone]).
+ * forbidden = sparse grey "\" hatching with a dashed outline (see [drawForbiddenZone]),
+ * scanned by the sonar = dashed slate ring, with a solid slate diamond inside if a ship is there.
  */
 internal fun DrawScope.drawMinimalCell(cell: BoardCell) {
     val p = MinimalPalette
@@ -80,6 +82,10 @@ internal fun DrawScope.drawMinimalCell(cell: BoardCell) {
         CellContent.Sunk -> {
             fillTile(p.ink)
             cross(p.accent, unit * .26f, unit * .085f)
+        }
+        is CellContent.Scanned -> {
+            fillTile(p.water)
+            scanMark(content.ship)
         }
     }
     when (cell.placement) {
@@ -122,6 +128,35 @@ internal fun DrawScope.drawMinimalCell(cell: BoardCell) {
         Placement.Forbidden -> drawForbiddenZone()
         Placement.Queued -> drawQueued()
     }
+}
+
+/**
+ * Sonar mark: a dashed ring (nothing else on the board is dashed and round), with a solid slate
+ * diamond when the sonar found part of a ship. Hollow and grey for water, so it never reads as a hit.
+ */
+private fun DrawScope.scanMark(ship: Boolean) {
+    val p = MinimalPalette
+    val unit = size.minDimension
+    val radius = unit * .32f
+    val dash = 2 * PI.toFloat() * radius / 12
+    drawCircle(
+        p.slate,
+        radius,
+        center,
+        style = Stroke(max(unit * .06f, 1f), pathEffect = PathEffect.dashPathEffect(floatArrayOf(dash * .6f, dash * .4f))),
+    )
+    if (!ship) return
+    val r = unit * .17f
+    drawPath(
+        Path().apply {
+            moveTo(center.x, center.y - r)
+            lineTo(center.x + r, center.y)
+            lineTo(center.x, center.y + r)
+            lineTo(center.x - r, center.y)
+            close()
+        },
+        p.slate,
+    )
 }
 
 /**

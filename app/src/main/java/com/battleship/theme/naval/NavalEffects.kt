@@ -141,6 +141,52 @@ internal fun NavalShotEffect(outcome: ShotOutcome, modifier: Modifier, onFinishe
     TimedEffect(shotDuration(outcome), modifier, onFinished, clip = true) { t -> drawNavalShotFrame(outcome, t) }
 }
 
+/** Tiros especiales: dura menos que el hundido, así no hace falta esperar más tras la jugada. */
+internal const val SPECIAL_MS = 1_000
+
+/**
+ * Sonar: pulsos verdes que se abren hasta el borde del cuadrado de 3×3, cuyo marco se enciende y
+ * se apaga. Bomba: una cruz de fuego que se abre del centro a las cuatro vecinas y se disipa,
+ * mientras cada celda muestra su propio tiro.
+ */
+@Composable
+internal fun NavalSpecialEffect(bomb: Boolean, modifier: Modifier, onFinished: () -> Unit) {
+    TimedEffect(SPECIAL_MS, modifier, onFinished, clip = true) { t ->
+        val u = size.minDimension / 3
+        if (bomb) bombCross(t, u) else sonarPing(t, u)
+    }
+}
+
+private fun DrawScope.sonarPing(t: Float, u: Float) {
+    repeat(3) { i ->
+        val x = phase(t, i * .18f, .62f + i * .18f)
+        if (live(x)) {
+            drawCircle(P.Sonar, u * (.15f + easeOut(x) * 1.3f), center, alpha = (1 - x) * .85f,
+                style = Stroke(px(u, .06f, 1.2f)))
+        }
+    }
+    val frame = phase(t, 0f, .15f) * (1 - phase(t, .55f, 1f))
+    if (frame > 0f) {
+        val inset = u * .05f
+        drawRect(P.Sonar.copy(alpha = frame * .18f), Offset(inset, inset), Size(size.width - 2 * inset, size.height - 2 * inset))
+        drawRect(P.Sonar.copy(alpha = frame * .9f), Offset(inset, inset), Size(size.width - 2 * inset, size.height - 2 * inset),
+            style = Stroke(px(u, .05f, 1f)))
+    }
+}
+
+private fun DrawScope.bombCross(t: Float, u: Float) {
+    val reach = u * (.45f + easeOut(phase(t, 0f, .35f)) * 1f)
+    val heat = 1 - phase(t, .4f, 1f)
+    if (heat <= 0f) return
+    val half = u * .34f
+    for (horizontal in listOf(true, false)) {
+        val (w, h) = if (horizontal) reach to half else half to reach
+        drawRect(Brush.radialGradient(listOf(P.Ember, P.Flare, P.Blaze.copy(alpha = 0f)), center, reach),
+            center - Offset(w, h), Size(w * 2, h * 2), alpha = heat * .75f)
+        drawRect(P.Flare, center - Offset(w, h), Size(w * 2, h * 2), alpha = heat, style = Stroke(px(u, .05f, 1f)))
+    }
+}
+
 @Composable
 internal fun NavalBattleEffect(outcome: BattleOutcome, modifier: Modifier, onFinished: () -> Unit) {
     when (outcome) {

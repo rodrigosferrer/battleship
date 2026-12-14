@@ -217,6 +217,63 @@ internal fun DrawScope.drawSunkBlast(t: Float) {
     sunkMark(Overshoot.transform(window(t, .1f, .42f)), window(t, .34f, .54f))
 }
 
+internal const val SPECIAL_MILLIS = 760
+
+/**
+ * Special shots over their 3×3 area. Sonar: two slate rings sweep out to the edge of the square,
+ * whose dashed outline blinks in and fades. Bomb: a coral cross opens from the centre into the
+ * four neighbours and fades, while each cell plays its own shot effect.
+ */
+@Composable
+internal fun SpecialSweep(bomb: Boolean, modifier: Modifier, onFinished: () -> Unit) =
+    Timeline(SPECIAL_MILLIS, modifier, onFinished) { if (bomb) drawBombCross(it) else drawSonarSweep(it) }
+
+internal fun DrawScope.drawSonarSweep(t: Float) {
+    val p = MinimalPalette
+    val u = cell
+    repeat(2) { i ->
+        val ring = Standard.transform(window(t, i * .22f, .7f + i * .22f))
+        if (ring in 0.001f..0.999f) {
+            drawCircle(p.slate.copy(alpha = (1f - ring) * .8f), u * (.2f + ring * 1.25f), center, style = Stroke(stroke(.06f)))
+        }
+    }
+    val box = window(t, 0f, .2f) * (1f - window(t, .6f, 1f))
+    if (box > 0f) {
+        val inset = u * .06f
+        drawRect(
+            p.slate.copy(alpha = box * .7f),
+            topLeft = Offset(inset, inset),
+            size = Size(size.width - 2 * inset, size.height - 2 * inset),
+            style = Stroke(stroke(.05f)),
+        )
+    }
+}
+
+internal fun DrawScope.drawBombCross(t: Float) {
+    val p = MinimalPalette
+    val u = cell
+    val reach = u * (.5f + Standard.transform(window(t, 0f, .4f)) * .95f)
+    val alpha = 1f - window(t, .45f, 1f)
+    if (alpha <= 0f) return
+    val half = u * .3f
+    for (horizontal in listOf(true, false)) {
+        val (w, h) = if (horizontal) reach to half else half to reach
+        drawRoundRect(
+            p.accent.copy(alpha = alpha * .35f),
+            topLeft = center - Offset(w, h),
+            size = Size(w * 2, h * 2),
+            cornerRadius = CornerRadius(half),
+        )
+        drawRoundRect(
+            p.accent.copy(alpha = alpha),
+            topLeft = center - Offset(w, h),
+            size = Size(w * 2, h * 2),
+            cornerRadius = CornerRadius(half),
+            style = Stroke(stroke(.06f)),
+        )
+    }
+}
+
 /** A soft coral flash with a white core that grows over [grow] and is gone by [gone]. */
 private fun DrawScope.flash(t: Float, radius: Float, grow: Float, gone: Float) {
     val alpha = 1f - window(t, grow * .7f, gone)

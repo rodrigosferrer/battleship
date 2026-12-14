@@ -141,8 +141,8 @@ data class Tournament(
         const val MAX_PLAYERS = 8
         const val MAX_NAME_LENGTH = 40
 
-        /** Tope de tiros de un informe: no se puede tirar más que las celdas del tablero. */
-        const val MAX_SHOTS = 100
+        /** Tope de tiros de un informe: no se puede tirar más que las celdas del tablero más grande (12×12). */
+        const val MAX_SHOTS = 144
 
         /** La pareja [x]–[y] en el orden en que se guarda su sala: el uid menor primero. */
         fun pair(x: String, y: String): Pair<String, String> = if (x < y) x to y else y to x

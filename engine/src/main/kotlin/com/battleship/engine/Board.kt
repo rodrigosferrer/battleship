@@ -17,14 +17,17 @@ sealed interface CellState {
     data object Hit : CellState
 
     data class Sunk(val type: ShipType, val orientation: Orientation, val segment: ShipSegment) : CellState
+
+    /** Celda rival sin disparar que barrió el sonar: [ship] dice si tiene parte de un barco. */
+    data class Scanned(val ship: Boolean) : CellState
 }
 
-/** Las 100 celdas de un tablero, por filas. */
-data class BoardView(val cells: List<CellState>) {
-    operator fun get(cell: Coordinate): CellState = cells[cell.row * BOARD_SIZE + cell.column]
-    operator fun get(row: Int, column: Int): CellState = cells[row * BOARD_SIZE + column]
+/** Las celdas de un tablero de [size], por filas. */
+data class BoardView(val size: BoardSize, val cells: List<CellState>) {
+    operator fun get(cell: Coordinate): CellState = cells[cell.row * size.cells + cell.column]
+    operator fun get(row: Int, column: Int): CellState = cells[row * size.cells + column]
 
-    val rows: List<List<CellState>> get() = cells.chunked(BOARD_SIZE)
+    val rows: List<List<CellState>> get() = cells.chunked(size.cells)
 
     companion object {
         /**
@@ -32,12 +35,15 @@ data class BoardView(val cells: List<CellState>) {
          * propio y ninguno en el rival. Los barcos hundidos se muestran siempre desde [sunk].
          */
         internal fun build(
+            size: BoardSize,
             ships: List<ShipPlacement>,
             received: List<ShotRecord>,
             sunk: List<ShipPlacement>,
+            scanned: List<ScanRecord> = emptyList(),
         ): BoardView {
-            val cells = MutableList<CellState>(BOARD_SIZE * BOARD_SIZE) { CellState.Water }
-            fun index(c: Coordinate) = c.row * BOARD_SIZE + c.column
+            val cells = MutableList<CellState>(size.area) { CellState.Water }
+            fun index(c: Coordinate) = c.row * size.cells + c.column
+            for (scan in scanned) cells[index(scan.target)] = CellState.Scanned(scan.ship)
             for (ship in ships) for (c in ship.cells) {
                 cells[index(c)] = CellState.Ship(ship.type, ship.orientation, ship.segmentAt(c)!!)
             }
@@ -47,7 +53,7 @@ data class BoardView(val cells: List<CellState>) {
             for (ship in sunk) for (c in ship.cells) {
                 cells[index(c)] = CellState.Sunk(ship.type, ship.orientation, ship.segmentAt(c)!!)
             }
-            return BoardView(cells)
+            return BoardView(size, cells)
         }
     }
 }

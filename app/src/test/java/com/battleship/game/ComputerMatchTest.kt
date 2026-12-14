@@ -1,11 +1,14 @@
 package com.battleship.game
 
+import com.battleship.engine.CellState
 import com.battleship.engine.Coordinate
 import com.battleship.engine.EngineResult
 import com.battleship.engine.Fleet
 import com.battleship.engine.FleetLayout
 import com.battleship.engine.GameConfig
 import com.battleship.engine.Player
+import com.battleship.engine.Special
+import com.battleship.engine.SpecialShot
 import com.battleship.engine.ai.ComputerPlayer
 import com.battleship.engine.ai.Difficulty
 import kotlin.random.Random
@@ -53,6 +56,42 @@ class ComputerMatchTest {
         val rival = state.fleet(Player.TWO)!!
         val shot = state.shotsReceived(Player.TWO).map { it.target }.toSet()
         return Coordinate.all.first { rival.shipAt(it) == null && it !in shot }
+    }
+
+    @Test
+    fun `with special shots the computer uses both at every level and a save keeps kits and sonar marks`() {
+        val config = GameConfig(specialShots = true)
+        for (level in Difficulty.entries) {
+            var match = battle(config, level, seed = 21)
+            val person = Random(5)
+            var saved = false
+            while (!match.state().isOver) {
+                val state = match.state()
+                match = if (state.currentPlayer == Player.TWO) match.computerMoves() else {
+                    // La persona usa el sonar al empezar y después dispara al azar.
+                    if (Special.SONAR in state.specialsLeft(Player.ONE)) match.fire(SpecialShot(Special.SONAR, Coordinate(4, 4))).getOrNull()!!
+                    else {
+                        val open = state.targetBoard(Player.ONE).let { board ->
+                            Coordinate.all.filter { board[it] == CellState.Water || board[it] is CellState.Scanned }
+                        }
+                        match.fire(open.shuffled(person).take(state.shotsAllowed)).getOrNull()!!
+                    }
+                }
+                val now = match.state()
+                if (!saved && !now.isOver && now.specialsLeft(Player.TWO).size < Special.entries.size) {
+                    saved = true
+                    val restored = LocalMatchCodec.decode(LocalMatchCodec.encode(match)!!)!!.let { it.phase as MatchPhase.Battle }.state
+                    for (player in Player.entries) {
+                        assertEquals(now.specialsLeft(player), restored.specialsLeft(player))
+                        assertEquals(now.targetBoard(player), restored.targetBoard(player))
+                    }
+                    assertTrue(restored.targetBoard(Player.ONE).rows.flatten().any { it is CellState.Scanned })
+                }
+            }
+            val used = match.state().history.filter { it.shooter == Player.TWO }.mapNotNull { it.special?.kind }
+            assertEquals("$level", Special.entries.toSet(), used.toSet())
+            assertEquals("$level", used.size, used.toSet().size)
+        }
     }
 
     @Test

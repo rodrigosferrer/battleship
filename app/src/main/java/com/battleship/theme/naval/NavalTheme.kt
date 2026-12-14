@@ -13,6 +13,7 @@ import com.battleship.theme.BoardCell
 import com.battleship.theme.FeedbackEvent
 import com.battleship.theme.ShipOrientation
 import com.battleship.theme.ShotOutcome
+import com.battleship.theme.SpecialKind
 
 /** Naval moderna: el tema por defecto. Océano oscuro, sonar y acentos de impacto. */
 object NavalTheme : BattleshipTheme {
@@ -34,6 +35,10 @@ object NavalTheme : BattleshipTheme {
     @Composable
     override fun ShotEffect(outcome: ShotOutcome, modifier: Modifier, onFinished: () -> Unit) =
         NavalShotEffect(outcome, modifier, onFinished)
+
+    @Composable
+    override fun SpecialEffect(kind: SpecialKind, modifier: Modifier, onFinished: () -> Unit) =
+        NavalSpecialEffect(kind == SpecialKind.Bomb, modifier, onFinished)
 
     @Composable
     override fun BattleEffect(outcome: BattleOutcome, modifier: Modifier, onFinished: () -> Unit) =

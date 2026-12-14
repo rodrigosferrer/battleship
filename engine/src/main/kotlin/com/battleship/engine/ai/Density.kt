@@ -25,24 +25,25 @@ internal object Density {
 
     /** [assumed] son celdas elegidas en esta misma salva, que se suponen agua para no amontonar tiros. */
     fun maps(k: Knowledge, assumed: BooleanArray? = null): DensityMaps {
-        val search = DoubleArray(CELLS)
-        val target = DoubleArray(CELLS)
-        val searchProb = DoubleArray(CELLS)
-        val prob = DoubleArray(CELLS)
+        val cells = k.grid.cells
+        val search = DoubleArray(cells)
+        val target = DoubleArray(cells)
+        val searchProb = DoubleArray(cells)
+        val prob = DoubleArray(cells)
         val noTouch = !k.config.shipsCanTouch
         val remaining = k.remaining.size
         val hitShips = minOf(k.clusters.size, remaining)
         val searchShare = if (remaining == 0) 0.0 else (remaining - hitShips).toDouble() / remaining
         val targetShare = if (remaining == 0) 0.0 else hitShips.toDouble() / remaining
-        val typeSearch = DoubleArray(CELLS)
-        val typeTarget = DoubleArray(CELLS)
+        val typeSearch = DoubleArray(cells)
+        val typeTarget = DoubleArray(cells)
         for (type in k.remaining) {
             val length = type.length
             typeSearch.fill(0.0)
             typeTarget.fill(0.0)
             var searchTotal = 0.0
             var targetTotal = 0.0
-            val placements = Placements.of(length)
+            val placements = k.grid.placements.of(length)
             placementLoop@ for (pi in placements.indices) {
                 val p = placements[pi]
                 var hits = 0
@@ -52,7 +53,7 @@ internal object Density {
                     if (k.hit[i]) hits++
                 }
                 if (noTouch && k.unresolvedHits.isNotEmpty()) {
-                    for (h in Placements.halo(length, pi)) if (k.hit[h]) continue@placementLoop
+                    for (h in k.grid.placements.halo(length, pi)) if (k.hit[h]) continue@placementLoop
                 }
                 if (hits == 0) {
                     searchTotal += 1.0
@@ -64,7 +65,7 @@ internal object Density {
                     for (i in p) if (!k.hit[i]) typeTarget[i] += w
                 }
             }
-            for (i in 0 until CELLS) {
+            for (i in 0 until cells) {
                 if (k.shot[i]) continue
                 search[i] += typeSearch[i]
                 target[i] += typeTarget[i]
@@ -74,7 +75,7 @@ internal object Density {
                 prob[i] += s + t
             }
         }
-        if (assumed != null) for (i in 0 until CELLS) if (assumed[i]) {
+        if (assumed != null) for (i in 0 until cells) if (assumed[i]) {
             search[i] = 0.0; target[i] = 0.0; searchProb[i] = 0.0; prob[i] = 0.0
         }
         return DensityMaps(search, target, searchProb, prob)

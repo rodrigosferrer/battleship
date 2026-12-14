@@ -7,7 +7,9 @@ import com.battleship.engine.FleetLayout
 import com.battleship.engine.GameConfig
 import com.battleship.engine.GameError
 import com.battleship.engine.GameState
+import com.battleship.engine.flatMap
 import com.battleship.engine.Player
+import com.battleship.engine.Salvo
 import kotlin.random.Random
 
 /** Niveles de la computadora. Cada uno usa una estrategia, que puede depender de la configuración. */
@@ -58,9 +60,23 @@ class ComputerPlayer(val level: Difficulty, val seed: Long = Random.nextLong()) 
     fun chooseShots(state: GameState, me: Player): EngineResult<List<Coordinate>> {
         val current = state.currentPlayer ?: return EngineResult.Err(GameError.GameAlreadyOver)
         if (current != me) return EngineResult.Err(GameError.NotYourTurn(me, current))
-        val brain = synchronized(brains) { brains.getOrPut(state.config) { Brain(level.strategy(state.config), seed) } }
-        return EngineResult.Ok(brain.choose(Knowledge.of(state, me), state.history.size))
+        return EngineResult.Ok(brain(state.config).choose(Knowledge.of(state, me), state.history.size))
     }
+
+    /**
+     * El turno completo, ya validado: un tiro especial si la computadora decide usarlo (solo con
+     * «tiros especiales» encendida) o los tiros de [chooseShots].
+     */
+    fun chooseTurn(state: GameState, me: Player): EngineResult<Salvo> {
+        val special = state.currentPlayer?.takeIf { it == me }?.let {
+            brain(state.config).special(Knowledge.of(state, me), state.history.size)
+        }
+        if (special != null) return state.validateSpecial(me, special)
+        return chooseShots(state, me).flatMap { state.validateSalvo(me, it) }
+    }
+
+    private fun brain(config: GameConfig): Brain =
+        synchronized(brains) { brains.getOrPut(config) { Brain(level.strategy(config), seed, config.boardSize) } }
 
     /** Flota de la computadora: una colocación válida al azar, la misma que usa el botón de colocar al azar. */
     fun placeFleet(config: GameConfig): Fleet =

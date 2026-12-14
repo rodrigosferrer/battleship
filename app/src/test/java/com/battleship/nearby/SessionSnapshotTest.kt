@@ -2,6 +2,8 @@ package com.battleship.nearby
 
 import com.battleship.engine.FleetLayout
 import com.battleship.engine.GameConfig
+import com.battleship.engine.Special
+import com.battleship.engine.SpecialShot
 import com.battleship.online.Room
 import com.battleship.online.onlineSession
 import kotlin.random.Random
@@ -41,8 +43,10 @@ class SessionSnapshotTest {
             }
             val state = (shooter.state.value.stage as Stage.Battle).state
             val me = shooter.state.value.me!!
-            val open = com.battleship.engine.Coordinate.all.filter { state.targetBoard(me)[it] == com.battleship.engine.CellState.Water }
-            shooter.fire(open.shuffled(random).take(state.shotsAllowed))
+            val open = com.battleship.engine.Coordinate.all.filter { state.targetBoard(me)[it].let { it == com.battleship.engine.CellState.Water || it is com.battleship.engine.CellState.Scanned } }
+            val special = state.specialsLeft(me).firstOrNull()
+            if (special != null) shooter.fireSpecial(SpecialShot(special, com.battleship.engine.Coordinate(4, 4)))
+            else shooter.fire(open.shuffled(random).take(state.shotsAllowed))
             runCurrent()
         }
         host.requestRematch()
@@ -62,6 +66,23 @@ class SessionSnapshotTest {
         assertTrue(snapshots.any { (it.stage as? SavedStage.Over)?.rematchRequested == true })
         assertTrue(snapshots.any { (it.stage as? SavedStage.Over)?.rivalWantsRematch == true })
         for (snapshot in snapshots) assertEquals(snapshot, SnapshotCodec.decode(SnapshotCodec.encode(snapshot)))
+    }
+
+    @Test
+    fun aBattleWithSpecialShotsResumesWithTheKitLeftAndTheSonarMarks() = runTest {
+        val battles = snapshotsOfAGame(GameConfig(specialShots = true)).filter { it.stage is SavedStage.Battle }
+        assertTrue(battles.isNotEmpty())
+        var sawScan = false
+        var sawKitUsed = false
+        for (snapshot in battles) {
+            val back = SnapshotCodec.decode(SnapshotCodec.encode(snapshot))!!
+            assertEquals(snapshot, back)
+            val state = SnapshotCodec.restoreState((back.stage as SavedStage.Battle).state, back.config!!)!!
+            val me = back.role.player
+            sawScan = sawScan || state.targetBoard(me).rows.flatten().any { it is com.battleship.engine.CellState.Scanned }
+            sawKitUsed = sawKitUsed || state.specialsLeft(me).size < Special.entries.size
+        }
+        assertTrue(sawScan && sawKitUsed)
     }
 
     @Test

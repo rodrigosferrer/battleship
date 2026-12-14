@@ -34,6 +34,12 @@ sealed interface CellContent {
      */
     data class Hit(val ship: Ship? = null) : CellContent
     data object Sunk : CellContent
+    /**
+     * Celda sin disparar que barrió el sonar: [ship] dice si hay parte de un barco. Debe verse
+     * distinta de todo lo demás (un barco detectado no es un impacto, el agua barrida no es un
+     * agua fallada) y entre sus dos valores, también en el tablero chico.
+     */
+    data class Scanned(val ship: Boolean) : CellContent
 }
 
 data class BoardCell(
@@ -45,6 +51,7 @@ data class BoardPosition(val row: Int, val column: Int)
 
 enum class FeedbackEvent { Shot, Miss, Hit, Sunk, Victory, Defeat, Button }
 enum class ShotOutcome { Miss, Hit, Sunk }
+enum class SpecialKind { Sonar, Bomb }
 enum class BattleOutcome { Victory, Defeat }
 
 interface BattleshipTheme {
@@ -70,6 +77,15 @@ interface BattleshipTheme {
      */
     @Composable
     fun ShotEffect(outcome: ShotOutcome, modifier: Modifier, onFinished: () -> Unit)
+
+    /**
+     * Efecto de un tiro especial, en la misma área de 3×3 celdas que [ShotEffect] centrada en la
+     * celda que eligió el jugador: el sonar barre el cuadrado y la bomba marca su cruz (el centro y
+     * las cuatro vecinas). Con la bomba se lanzan además los [ShotEffect] de cada celda, a la vez.
+     * No debe durar más que el efecto de tiro más largo del tema.
+     */
+    @Composable
+    fun SpecialEffect(kind: SpecialKind, modifier: Modifier, onFinished: () -> Unit)
 
     /** Efecto de fin de partida; [modifier] cubre el tablero entero. */
     @Composable

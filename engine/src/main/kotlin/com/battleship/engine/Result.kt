@@ -27,6 +27,9 @@ sealed interface GameError {
     data class ShipsTouching(val ship: ShipType, val other: ShipType) : GameError
     data class ShipNotPlaced(val ship: ShipType) : GameError
     data class DuplicateShip(val ship: ShipType) : GameError
+
+    /** El barco no es de la flota de este tamaño de tablero (el portaaviones en el chico). */
+    data class ShipNotInFleet(val ship: ShipType) : GameError
     data class IncompleteFleet(val missing: Set<ShipType>) : GameError
 
     // Partida
@@ -37,6 +40,15 @@ sealed interface GameError {
     data class CellAlreadyShot(val cell: Coordinate) : GameError
     data class RepeatedShotInSalvo(val cell: Coordinate) : GameError
     data class WrongShotCount(val expected: Int, val actual: Int) : GameError
+
+    /** Tiros especiales apagados, o [kind] ya usado por ese jugador en esta partida. */
+    data class SpecialUnavailable(val kind: Special) : GameError
+
+    /** Alrededor de [centre] no queda ninguna celda sin disparar para el tiro especial. */
+    data class SpecialWithoutTargets(val centre: Coordinate) : GameError
+
+    /** Las celdas de una bomba recibida no son las que le corresponden a su centro. */
+    data class SpecialTargetsMismatch(val expected: List<Coordinate>, val actual: List<Coordinate>) : GameError
 
     /** Se pidió resolver tiros contra una flota que este dispositivo no conoce. */
     data class FleetUnknown(val player: Player) : GameError

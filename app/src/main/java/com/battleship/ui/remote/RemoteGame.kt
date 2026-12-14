@@ -452,6 +452,8 @@ private fun RemoteBattle(
         // Hasta el próximo tiro propio: mientras sale y con su resultado.
         notice = if (timedOut && (pending || mineLast)) stringResource(R.string.turn_timeout) else null,
         onSelection = session::aim,
+        specials = game.specialsLeft(me).takeIf { game.config.specialShots },
+        onSpecial = session::fireSpecial,
     )
 }
 

@@ -5,6 +5,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -40,6 +41,10 @@ internal fun DrawScope.drawNavalCell(cell: BoardCell) {
             }
         }
         CellContent.Sunk -> sunk(u)
+        is CellContent.Scanned -> {
+            water(u, P.Water)
+            scanned(u, content.ship)
+        }
     }
     when (cell.placement) {
         Placement.Normal -> Unit
@@ -130,6 +135,21 @@ private fun DrawScope.queued(u: Float) {
         drawLine(color, corner, corner + Offset(0f, arm * dir.y), stroke, StrokeCap.Square)
     }
     drawCircle(color, u * .1f, center, style = Stroke(stroke))
+}
+
+/**
+ * Barrida por el sonar: anillo verde sonar punteado; si hay barco, además un eco verde lleno con
+ * halo. Verde y sin fuego: no se confunde con un impacto (fuego) ni con agua fallada (hielo).
+ */
+private fun DrawScope.scanned(u: Float, ship: Boolean) {
+    val r = u * .34f
+    val dash = 2 * PI.toFloat() * r / 12
+    drawCircle(P.Sonar, r, center, alpha = .85f,
+        style = Stroke(maxOf(u * .05f, 1f), pathEffect = PathEffect.dashPathEffect(floatArrayOf(dash * .55f, dash * .45f))))
+    if (!ship) return
+    drawCircle(P.Sonar, u * .25f, center, alpha = .25f)
+    drawCircle(P.Sonar, u * .15f, center)
+    drawCircle(P.Foam, u * .05f, center)
 }
 
 /** Seleccionada: esquinas de mira y retícula en verde sonar claro. */

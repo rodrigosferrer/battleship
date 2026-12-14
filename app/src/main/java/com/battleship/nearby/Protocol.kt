@@ -5,6 +5,7 @@ import com.battleship.engine.GameConfig
 import com.battleship.engine.Player
 import com.battleship.engine.SalvoReport
 import com.battleship.engine.ShipPlacement
+import com.battleship.engine.SpecialShot
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -55,9 +56,13 @@ sealed interface Wire {
     @Serializable @SerialName("shot")
     data class Shot(val game: Int, val turn: Int, val target: Coordinate) : Wire
 
-    /** Salva completa (variante «salvas»). */
+    /**
+     * Salva completa (variante «salvas»), o un tiro especial con cualquier regla: [special] con
+     * las celdas de la bomba en [targets], o ninguna para el sonar. Quien lo recibe recalcula las
+     * celdas desde el centro y responde en [Result] (el sonar, con lo que barrió).
+     */
     @Serializable @SerialName("salvo")
-    data class Salvo(val game: Int, val turn: Int, val targets: List<Coordinate>) : Wire
+    data class Salvo(val game: Int, val turn: Int, val targets: List<Coordinate>, val special: SpecialShot? = null) : Wire
 
     /** Resultados calculados por quien recibió los tiros, sobre su propia flota. */
     @Serializable @SerialName("result")
