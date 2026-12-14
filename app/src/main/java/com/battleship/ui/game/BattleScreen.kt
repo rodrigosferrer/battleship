@@ -45,6 +45,8 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.battleship.LocalFeedback
@@ -82,6 +84,10 @@ private const val RESULT_DELAY_MS = 280L
  *   remota, durante el turno del rival). Las marcas se ven «en espera» hasta que se pueda disparar.
  * @param myShots tiros que le tocarían a este jugador en su turno: es el tope de las marcas. Si
  *   baja de las marcas hechas, valen las primeras y se avisa cuáles se descartaron.
+ * @param secondsLeft segundos que le quedan al turno en curso (tiempo por turno); null: sin reloj.
+ *   Se ve grande si [ownClock] (el turno es de este jugador) y discreto si no.
+ * @param notice aviso que se agrega a los mensajes (por ejemplo, que el tiro salió por tiempo).
+ * @param onSelection recibe las celdas elegidas o marcadas cada vez que cambian.
  */
 @Composable
 fun BattleScreen(
@@ -107,6 +113,10 @@ fun BattleScreen(
     selectionKey: Int = reportKey,
     canQueue: Boolean = false,
     myShots: Int = shotsAllowed,
+    secondsLeft: Int? = null,
+    ownClock: Boolean = false,
+    notice: String? = null,
+    onSelection: ((List<Coordinate>) -> Unit)? = null,
 ) {
     val feedback = LocalFeedback.current
     val landscape = isLandscape()
@@ -126,6 +136,8 @@ fun BattleScreen(
         dropped = trimmed.dropped to cap
     }
     val queued = canQueue && !canFire
+    val selectionSink by rememberUpdatedState(onSelection)
+    LaunchedEffect(selection) { selectionSink?.invoke(selection) }
     // Cada efecto recuerda en qué distribución empezó: al girar se corta en lugar de repetirse,
     // porque los tableros de la otra distribución son otros y lo arrancarían de cero.
     var effect by remember { mutableStateOf<EffectRun?>(null) }
@@ -146,20 +158,25 @@ fun BattleScreen(
     }
 
     val header: @Composable (titleLines: Int) -> Unit = { titleLines ->
-        Text(
-            title ?: stringResource(R.string.turn_of, playerName),
-            style = MaterialTheme.typography.headlineSmall,
-            color = MaterialTheme.colorScheme.primary,
-            maxLines = titleLines,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.semantics { heading() },
-        )
-        Text(
-            stringResource(R.string.rival_afloat, opponentName, rivalAfloat),
-            style = MaterialTheme.typography.bodyMedium,
-            maxLines = titleLines,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    title ?: stringResource(R.string.turn_of, playerName),
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = titleLines,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.semantics { heading() },
+                )
+                Text(
+                    stringResource(R.string.rival_afloat, opponentName, rivalAfloat),
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = titleLines,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (secondsLeft != null) TurnClockText(secondsLeft, ownClock)
+        }
     }
     val abandon: @Composable () -> Unit = {
         TextButton(onClick = onAbandon) { Text(stringResource(R.string.abandon)) }
@@ -220,6 +237,9 @@ fun BattleScreen(
         ) {
             if (incoming != null) {
                 Text(compactLines(incomingLines(incoming)), style = MaterialTheme.typography.bodyMedium)
+            }
+            if (notice != null) {
+                Text(notice, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
             }
             dropped?.let { (cells, left) ->
                 Text(droppedText(cells, left), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
@@ -314,6 +334,27 @@ fun BattleScreen(
         }
     }
 }
+
+/** Segundos que quedan del turno; en los últimos 10, en el color de alerta del tema y en negrita. */
+@Composable
+private fun TurnClockText(seconds: Int, prominent: Boolean) {
+    val urgent = seconds <= URGENT_SECONDS
+    val description = stringResource(R.string.turn_clock_description, seconds)
+    Text(
+        stringResource(R.string.turn_clock, seconds),
+        style = if (prominent) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleSmall,
+        fontWeight = if (urgent) FontWeight.Bold else null,
+        color = when {
+            urgent -> MaterialTheme.colorScheme.error
+            prominent -> MaterialTheme.colorScheme.primary
+            else -> MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        maxLines = 1,
+        modifier = Modifier.padding(start = 8.dp).semantics { contentDescription = description },
+    )
+}
+
+private const val URGENT_SECONDS = 10
 
 /** «Marcaste 2 de 3 · se disparan en tu turno», o su equivalente sin salvas. */
 @Composable

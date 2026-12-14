@@ -22,7 +22,7 @@ data class AvailableRules(
     )
 
     companion object {
-        /** Lo que ofrece la app hoy: todo apagado. */
-        val CURRENT = AvailableRules()
+        /** Lo que ofrece la app hoy: el tiempo por turno (solo en los modos de red). */
+        val CURRENT = AvailableRules(turnTimer = true)
     }
 }

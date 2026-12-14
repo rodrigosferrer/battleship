@@ -1,6 +1,7 @@
 package com.battleship.nearby
 
 import com.battleship.engine.BoardView
+import com.battleship.engine.CellState
 import com.battleship.engine.Coordinate
 import com.battleship.engine.EngineJson
 import com.battleship.engine.EngineResult
@@ -77,6 +78,8 @@ sealed interface Stage {
         val pending: Salvo? = null,
         val lastReport: SalvoReport? = null,
         val incoming: SalvoReport? = null,
+        /** [pending] o el último tiro propio los disparó la app porque se acabó el tiempo. */
+        val timedOut: Boolean = false,
     ) : Stage
 
     /**
@@ -120,6 +123,8 @@ data class NearbyState(
      * retomar una partida guardada queda solo lo que le falta al plazo que el otro ya empezó a contar.
      */
     val reconnectWindowMs: Long? = null,
+    /** Reloj del turno en curso; null sin tiempo por turno, fuera de la batalla o con un tiro en el aire. */
+    val clock: TurnClock? = null,
 ) {
     val me: Player? get() = role?.player
     val names: List<String>
@@ -127,6 +132,15 @@ data class NearbyState(
 
     fun name(player: Player): String = names[player.ordinal]
 }
+
+/**
+ * Reloj del turno [turn] (largo del historial): le quedan [leftMs] y corre si [running]. Cambia solo
+ * al empezar, pausarse o seguir; la pantalla descuenta por su cuenta mientras corre.
+ */
+data class TurnClock(val leftMs: Long, val running: Boolean, val turn: Int)
+
+/** Lo menos que le queda a un turno al seguir después de una pausa. */
+const val TURN_RESUME_MIN_MS = 10_000L
 
 /** Tiempos de la sesión; los tests usan tiempo virtual. */
 data class Timing(
@@ -139,6 +153,12 @@ data class Timing(
     val farewellMs: Long = 800,
     /** Tiempo en la sala sin encontrar a nadie antes de mostrar la pista de qué revisar. */
     val lobbyHintMs: Long = 20_000,
+    /**
+     * Espera antes de que corra el reloj del turno: lo que tardan en verse los resultados y el
+     * efecto del tiro anterior (FINISH_DELAY_MS de la pantalla), y en el primer turno el sorteo.
+     */
+    val turnLeadMs: Long = 2_600,
+    val drawLeadMs: Long = 3_500,
 )
 
 /**
@@ -193,6 +213,13 @@ class NearbySession(
     private var watchdog: Job? = null
     private var deadline: Job? = null
     private var lobbyTimer: Job? = null
+
+    // Reloj del turno.
+    private var clock: Job? = null
+    /** Lo que le queda al turno en curso; null sin tiempo por turno o sin turno que contar. */
+    private var clockLeftMs: Long? = null
+    /** Celdas marcadas o elegidas ([aim]): las primeras que se disparan si se acaba el tiempo. */
+    private var marks: List<Coordinate> = emptyList()
 
     /** Lo que se transmite al terminar el paso en curso, después de guardar ([flush]). */
     private val transmit = ArrayList<Pair<String, String>>()
@@ -356,13 +383,21 @@ class NearbySession(
     }
 
     /** Dispara en el turno propio. Se ignora fuera de turno, sin conexión o con un tiro pendiente. */
-    fun fire(shots: List<Coordinate>) {
+    fun fire(shots: List<Coordinate>) = shoot(shots, timedOut = false)
+
+    /** Las celdas marcadas o elegidas en el tablero rival, en orden; se disparan primero si se acaba el tiempo. */
+    fun aim(cells: List<Coordinate>) {
+        marks = cells
+    }
+
+    private fun shoot(shots: List<Coordinate>, timedOut: Boolean) {
         val battle = s.stage as? Stage.Battle ?: return
         val me = s.me ?: return
         if (s.link != Link.CONNECTED || battle.pending != null) return
         val salvo = battle.state.validateSalvo(me, shots).getOrNull() ?: return
         val turn = battle.state.history.size
-        s = s.copy(stage = battle.copy(pending = salvo, lastReport = null))
+        stopClock()
+        s = s.copy(stage = battle.copy(pending = salvo, lastReport = null, timedOut = timedOut))
         send(
             if (battle.state.config.salvo) Wire.Salvo(s.game, turn, salvo.shots)
             else Wire.Shot(s.game, turn, salvo.shots.single())
@@ -470,6 +505,7 @@ class NearbySession(
         s = s.copy(link = Link.CONNECTED, reconnectWindowMs = null)
         sendRaw(Wire.Hello(s.myName, token, received), seq = 0)
         startHeartbeat()
+        if (!first) resumeClock()
         if (first) {
             if (s.role == Role.HOST) {
                 val config = s.config ?: return
@@ -500,6 +536,7 @@ class NearbySession(
         peerId?.let(transport::disconnect)
         peerId = null
         stopTimers()
+        pauseClock()
         if (!established) {
             backToLobby(rejected = true)
             return
@@ -610,6 +647,7 @@ class NearbySession(
         else GameState.start(config, null, own, first)
         val state = start.getOrNull() ?: return
         s = s.copy(stage = Stage.Battle(state))
+        startClock(timing.drawLeadMs)
     }
 
     /** Tiros del rival: se resuelven sobre la flota propia y se devuelve el resultado. */
@@ -620,7 +658,10 @@ class NearbySession(
         val move = battle.state.resolve(Salvo(rival, targets)).getOrNull() ?: return
         send(Wire.Result(s.game, turn, move.report))
         if (move.state.isOver) finish(move.state, battle.lastReport, move.report)
-        else s = s.copy(stage = battle.copy(state = move.state, incoming = move.report))
+        else {
+            s = s.copy(stage = battle.copy(state = move.state, incoming = move.report))
+            startClock(timing.turnLeadMs)
+        }
     }
 
     private fun onResult(message: Wire.Result) {
@@ -630,11 +671,15 @@ class NearbySession(
         if (message.report.salvo != pending) return
         val next = battle.state.applyReport(message.report).getOrNull() ?: return
         if (next.isOver) finish(next, message.report, battle.incoming)
-        else s = s.copy(stage = battle.copy(state = next, pending = null, lastReport = message.report))
+        else {
+            s = s.copy(stage = battle.copy(state = next, pending = null, lastReport = message.report))
+            startClock(timing.turnLeadMs)
+        }
     }
 
     private fun finish(state: GameState, lastReport: SalvoReport?, incoming: SalvoReport?) {
         val own = fleet ?: return
+        stopClock()
         send(Wire.GameOver(s.game, own.ships))
         s = s.copy(stage = Stage.Over(state, lastReport, incoming, rivalBoard = rivalFleet?.let { reveal(state, it) }))
     }
@@ -683,6 +728,7 @@ class NearbySession(
             is Stage.Placing, Stage.Ready, is Stage.Battle -> s = s.copy(stage = Stage.RivalAbandoned)
             else -> return
         }
+        stopClock()
         scope.launch {
             delay(timing.farewellMs)
             shutdown()
@@ -732,7 +778,7 @@ class NearbySession(
             Stage.Rules -> SavedStage.Rules
             is Stage.Placing -> SavedStage.Placing(stage.layout)
             Stage.Ready -> SavedStage.Ready
-            is Stage.Battle -> SavedStage.Battle(EngineJson.encodeState(stage.state), stage.pending, stage.lastReport, stage.incoming)
+            is Stage.Battle -> SavedStage.Battle(EngineJson.encodeState(stage.state), stage.pending, stage.lastReport, stage.incoming, clockLeftMs)
             is Stage.Over -> if (stage.rivalLeft) return null else SavedStage.Over(
                 EngineJson.encodeState(stage.state), stage.lastReport, stage.incoming, stage.rematchRequested, stage.rivalWantsRematch,
             )
@@ -775,7 +821,11 @@ class NearbySession(
             is SavedStage.Battle -> Stage.Battle(
                 config?.let { SnapshotCodec.restoreState(saved.state, it) } ?: return end(EndReason.CONNECTION_LOST),
                 saved.pending, saved.lastReport, saved.incoming,
-            )
+            ).also { battle ->
+                // Queda en pausa con lo que le quedaba; sigue al reconectar ([resumeClock]).
+                clockLeftMs = saved.turnLeftMs
+                saved.turnLeftMs?.let { s = s.copy(clock = TurnClock(it, running = false, battle.state.history.size)) }
+            }
             is SavedStage.Over -> {
                 val state = config?.let { SnapshotCodec.restoreState(saved.state, it) } ?: return end(EndReason.CONNECTION_LOST)
                 Stage.Over(
@@ -821,6 +871,91 @@ class NearbySession(
         watchdog = null
     }
 
+    // ---------------------------------------------------------------- Reloj del turno
+
+    /**
+     * Turno nuevo (también el que se repite tras acertar): el reloj vuelve al tiempo entero y empieza
+     * a correr después de [lead]. Corre en los dos dispositivos; solo el que tiene el turno dispara
+     * cuando se acaba ([timeUp]), el otro solo lo muestra.
+     */
+    private fun startClock(lead: Long) {
+        val seconds = s.config?.turnTimer?.seconds ?: 0
+        if (seconds == 0) return
+        stopClock()
+        clockLeftMs = seconds * 1000L
+        runClock(lead)
+    }
+
+    private fun runClock(lead: Long) {
+        val turn = (s.stage as? Stage.Battle)?.state?.history?.size ?: return
+        val start = clockLeftMs ?: return
+        s = s.copy(clock = TurnClock(start, running = false, turn))
+        clock = scope.launch {
+            delay(lead)
+            s = s.copy(clock = TurnClock(clockLeftMs ?: return@launch, running = true, turn))
+            flush()
+            while (true) {
+                val left = clockLeftMs ?: return@launch
+                if (left <= 0) break
+                delay(minOf(1_000, left))
+                clockLeftMs = left - minOf(1_000, left)
+            }
+            timeUp()
+            flush()
+        }
+    }
+
+    /** Conexión perdida (o la app en línea en segundo plano): el reloj se detiene con lo que le queda. */
+    private fun pauseClock() {
+        clock?.cancel()
+        clock = null
+        val left = clockLeftMs ?: return
+        s.clock?.let { s = s.copy(clock = it.copy(leftMs = left, running = false)) }
+    }
+
+    /** Al reconectar el turno sigue con lo que le quedaba, nunca menos de [TURN_RESUME_MIN_MS]. */
+    private fun resumeClock() {
+        val left = clockLeftMs ?: return
+        val battle = s.stage as? Stage.Battle ?: return
+        if (battle.pending != null) return
+        clockLeftMs = maxOf(left, TURN_RESUME_MIN_MS)
+        runClock(0)
+    }
+
+    private fun stopClock() {
+        clock?.cancel()
+        clock = null
+        clockLeftMs = null
+        if (s.clock != null) s = s.copy(clock = null)
+    }
+
+    /**
+     * Se acabó el tiempo: si el turno es de este dispositivo, dispara por la persona las celdas que
+     * había marcado o elegido y, hasta completar los tiros del turno, celdas al azar sin disparar.
+     * El dispositivo que espera nunca dispara por el otro.
+     */
+    private fun timeUp() {
+        val battle = s.stage as? Stage.Battle ?: return
+        val me = s.me ?: return
+        if (battle.state.currentPlayer != me || battle.pending != null || s.link != Link.CONNECTED) return
+        val board = battle.state.targetBoard(me)
+        // Las celdas libres salen del tablero mismo (rows ya viene cortado por su lado), no de un 10×10 fijo.
+        val open = board.rows.flatMapIndexed { r, row ->
+            row.mapIndexedNotNull { c, cell -> if (cell == CellState.Water) Coordinate(r, c) else null }
+        }
+        val allowed = battle.state.shotsAllowed
+        val chosen = marks.distinct().filter { it in open }.take(allowed)
+        val filler = (open - chosen.toSet()).shuffled(random).take(allowed - chosen.size)
+        // No debería pasar: shotsAllowed nunca supera las celdas libres y las marcas se filtran. Si igual
+        // el motor rechaza la salva, se prueba una al azar entre las libres y, si tampoco, queda en el log.
+        val salvo = (chosen + filler).takeIf { battle.state.validateSalvo(me, it) is EngineResult.Ok }
+            ?: open.shuffled(random).take(allowed)
+        if (battle.state.validateSalvo(me, salvo) !is EngineResult.Ok) {
+            runCatching { NearbyLog.w("Se acabó el tiempo y no hay salva válida: libres $open, permitidos $allowed") }
+        }
+        shoot(salvo, timedOut = true)
+    }
+
     private fun backToLobby(rejected: Boolean) {
         pendingId = null
         when (s.role) {
@@ -857,6 +992,7 @@ class NearbySession(
         if (closed) return
         closed = true
         stopTimers()
+        clock?.cancel()
         deadline?.cancel()
         lobbyTimer?.cancel()
         transport.stopAll()

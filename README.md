@@ -63,6 +63,18 @@ Qué controles se ven lo decide una lista única en `AvailableRules.kt`; cada fu
 
 Cada pantalla de configuración abre con las últimas reglas usadas en ese modo (y, contra la computadora, el último nivel). Se guardan en el dispositivo, por separado para cada uno de los cinco modos, al empezar la partida o al crear la sala o el torneo, no al mover un interruptor. Unirse a lo de otro no cambia lo recordado.
 
+### Tiempo por turno
+
+En dos dispositivos, en línea y en los torneos, quien crea la partida, la sala o el torneo elige «Tiempo por turno»: sin límite (por defecto, se juega como siempre), 30 s o 60 s. Un dispositivo y contra la computadora no tienen reloj y sus pantallas no muestran la opción.
+
+- Los dos dispositivos ven lo que queda: grande el que tiene el turno, chico el que espera. Los últimos 10 segundos se resaltan en el color de error del tema (Naval, Minimal y Papel).
+- El reloj arranca cuando terminan de verse el resultado y el efecto del tiro anterior (y en el primer turno, el sorteo). La ubicación de la flota no tiene tiempo.
+- Si se acaba el tiempo, el dispositivo que tiene el turno dispara por la persona: primero las casillas que había marcado o elegido y, hasta completar los tiros del turno (1 o los de la salva), casillas al azar sin disparar. Un aviso corto dice que se acabó el tiempo. Nunca usa un tiro especial. El que espera nunca dispara por el otro.
+- Con «Repetir turno al acertar», cada turno repetido empieza con el reloj entero.
+- Mientras la partida está en pausa (se cortó la conexión, o la app en línea pasó a segundo plano) el reloj se detiene. Al seguir continúa con lo que le quedaba, nunca menos de 10 s. Al retomar una partida en línea después de cerrar la app, el reloj vuelve con lo que tenía guardado, también con 10 s como mínimo.
+
+El reloj vive en `NearbySession` (sección «Reloj del turno»); los tests están en `app/src/test/java/com/battleship/nearby/TurnTimerTest.kt` y `OnlineResumeTest.kt`. Capturas: `docs/capturas/tiempo-por-turno/`.
+
 El protocolo entre dispositivos pasó a la **versión 3** porque `GameConfig` suma esos campos: un dispositivo con la versión 2 y otro con la 3 no juegan y piden actualizar la app. Las partidas guardadas, salas y torneos anteriores se cargan con 10×10, sin tiros especiales y sin tiempo por turno.
 
 ## Jugar contra la computadora

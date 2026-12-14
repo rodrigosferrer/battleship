@@ -31,6 +31,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -63,6 +64,7 @@ import com.battleship.nearby.NearbySession
 import com.battleship.nearby.NearbyState
 import com.battleship.nearby.Stage
 import com.battleship.nearby.TransportEvent
+import com.battleship.nearby.TurnClock
 import com.battleship.theme.BattleOutcome
 import com.battleship.ui.Screen
 import com.battleship.ui.game.label
@@ -169,7 +171,7 @@ internal fun RemoteGame(
             }
             Stage.Ready -> Waiting(mode.title, stringResource(R.string.nearby_waiting_rival, rival)) { abandoning = true }
             is Stage.Battle -> key(state.game) {
-                RemoteBattle(session, state, stage.state, stage.pending != null, stage.lastReport, stage.incoming) {
+                RemoteBattle(session, state, stage.state, stage.pending != null, stage.lastReport, stage.incoming, timedOut = stage.timedOut) {
                     abandoning = true
                 }
             }
@@ -381,6 +383,7 @@ private fun RemoteBattle(
     lastReport: SalvoReport?,
     incoming: SalvoReport?,
     finished: Boolean = false,
+    timedOut: Boolean = false,
     onAbandon: () -> Unit,
 ) {
     val me = state.me ?: return
@@ -444,7 +447,27 @@ private fun RemoteBattle(
         selectionKey = markKey(game.history, me),
         canQueue = !myTurn && !pending && !finished && game.currentPlayer != null,
         myShots = game.myShots(me),
+        secondsLeft = if (finished) null else secondsLeft(state.clock),
+        ownClock = myTurn,
+        // Hasta el próximo tiro propio: mientras sale y con su resultado.
+        notice = if (timedOut && (pending || mineLast)) stringResource(R.string.turn_timeout) else null,
+        onSelection = session::aim,
     )
+}
+
+/** Segundos que se ven del reloj del turno: descuenta en pantalla mientras corre. */
+@Composable
+private fun secondsLeft(clock: TurnClock?): Int? {
+    if (clock == null) return null
+    var left by remember(clock) { mutableLongStateOf(clock.leftMs) }
+    if (clock.running) LaunchedEffect(clock) {
+        val since = SystemClock.elapsedRealtime()
+        while (left > 0) {
+            delay(200)
+            left = (clock.leftMs - (SystemClock.elapsedRealtime() - since)).coerceAtLeast(0)
+        }
+    }
+    return ((left + 999) / 1000).toInt()
 }
 
 @Composable

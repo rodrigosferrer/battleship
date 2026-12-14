@@ -4,6 +4,7 @@ import com.battleship.engine.CellState
 import com.battleship.engine.Coordinate
 import com.battleship.engine.FleetLayout
 import com.battleship.engine.GameConfig
+import com.battleship.engine.TurnTimer
 import com.battleship.nearby.Decoded
 import com.battleship.nearby.EndReason
 import com.battleship.nearby.FakeNetwork
@@ -15,6 +16,7 @@ import com.battleship.nearby.SessionSnapshot
 import com.battleship.nearby.SnapshotCodec
 import com.battleship.nearby.Stage
 import com.battleship.nearby.Transport
+import com.battleship.nearby.TurnClock
 import com.battleship.nearby.WireCodec
 import kotlin.random.Random
 import kotlinx.coroutines.CoroutineScope
@@ -216,6 +218,42 @@ class OnlineResumeTest {
         h.playToEnd()
         h.assertSameBattle()
         assertTrue(h.stageOf(h.host) is Stage.Over && h.stageOf(h.guest) is Stage.Over)
+        h.assertNoViolations()
+    }
+
+    @Test
+    fun theTurnClockComesBackWithWhatWasLeftButNeverLessThan10Seconds() = runTest {
+        val h = harness(GameConfig(turnTimer = TurnTimer.SECONDS_30), seed = 2)
+        h.placeBoth()
+        val shooter = h.shooter()!!
+        val rival = if (shooter == h.host) h.guest else h.host
+        advanceTimeBy(OnlineTiming.drawLeadMs + 25_000)
+        h.settle()
+
+        // Quedan 5 s cuando se va al fondo (se corta) y el sistema mata la app.
+        h.network.radioOn = false
+        h.network.cut()
+        h.settle()
+        shooter.kill()
+        h.settle()
+        shooter.resume(remainingMs = 4 * 60_000)
+        assertEquals(TurnClock(5_000, running = false, turn = 0), shooter.session.state.value.clock)
+
+        h.network.radioOn = true
+        var guard = 0
+        while (shooter.session.state.value.link != Link.CONNECTED) {
+            advanceTimeBy(100)
+            h.settle()
+            check(++guard < 200) { "no reconecta" }
+        }
+        assertEquals(TurnClock(10_000, running = true, turn = 0), shooter.session.state.value.clock)
+        advanceTimeBy(9_800)
+        h.settle()
+        assertTrue(h.history(rival).isEmpty())
+        advanceTimeBy(300)
+        h.settle()
+        assertEquals(1, h.history(rival).size)
+        assertTrue((h.stageOf(shooter) as Stage.Battle).timedOut)
         h.assertNoViolations()
     }
 

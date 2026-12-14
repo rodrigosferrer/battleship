@@ -233,6 +233,9 @@
     <string name="turn_timer_off">Sin límite</string>
     <string name="turn_timer_30">30 segundos</string>
     <string name="turn_timer_60">60 segundos</string>
+    <string name="turn_clock">%1$d s</string>
+    <string name="turn_clock_description">Quedan %1$d segundos del turno</string>
+    <string name="turn_timeout">Se acabó el tiempo: se disparó por vos.</string>
     <string name="variant_hide_detail">Al terminar solo se ve lo descubierto en la partida: los barcos que nadie encontró no se muestran.</string>
     <string name="start_game">Empezar</string>
     <string name="replace_game_title">¿Empezar otra partida?</string>
