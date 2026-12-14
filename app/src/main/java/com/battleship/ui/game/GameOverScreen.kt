@@ -152,7 +152,7 @@ fun GameOverScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 players.forEach { player ->
-                    BattleBoard(cellAt = { player.board.cellAt(it, player.fleet) }, modifier = Modifier.weight(1f).aspectRatio(1f))
+                    BattleBoard(player.board.size, cellAt = { player.board.cellAt(it, player.fleet) }, modifier = Modifier.weight(1f).aspectRatio(1f))
                 }
             }
         }

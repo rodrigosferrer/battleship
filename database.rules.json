@@ -102,7 +102,7 @@
               ".write": "auth != null && $uid === auth.uid && $rival !== $uid && newData.exists() && data.parent().parent().parent().child('state').val() === 'playing' && data.parent().parent().parent().child('players').child($uid).exists() && data.parent().parent().parent().child('players').child($rival).exists() && (!data.exists() || data.parent().parent().child($rival).child($uid).child('winner').val() !== data.child('winner').val())",
               ".validate": "newData.hasChildren(['winner', 'shots', 'hits'])",
               "winner": { ".validate": "newData.val() === $uid || newData.val() === $rival" },
-              "shots": { ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 0 && newData.val() <= 100" },
+              "shots": { ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 0 && newData.val() <= 144" },
               "hits": { ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 0 && newData.val() <= newData.parent().child('shots').val()" },
               "$other": { ".validate": false }
             }

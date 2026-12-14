@@ -44,7 +44,7 @@ data class GameState internal constructor(
     /** Barcos de [player] ya hundidos, en el orden en que se hundieron. */
     fun sunkShips(player: Player): List<ShipPlacement> = derived.sunk.getValue(player)
 
-    fun shipsAfloat(player: Player): Int = ShipType.entries.size - sunkShips(player).size
+    fun shipsAfloat(player: Player): Int = config.boardSize.fleet.size - sunkShips(player).size
 
     /**
      * Tiros que debe disparar el jugador de turno: 1 en reglas clásicas; con «salvas», uno por
@@ -54,14 +54,14 @@ data class GameState internal constructor(
         get() {
             val shooter = currentPlayer ?: return 0
             val wanted = if (config.salvo) shipsAfloat(shooter) else 1
-            return minOf(wanted, BOARD_SIZE * BOARD_SIZE - shotsReceived(shooter.opponent).size)
+            return minOf(wanted, config.boardSize.area - shotsReceived(shooter.opponent).size)
         }
 
     /** Comprueba que [shooter] puede disparar [shots] ahora, sin cambiar el estado. */
     fun validateSalvo(shooter: Player, shots: List<Coordinate>): EngineResult<Salvo> {
         val current = currentPlayer ?: return EngineResult.Err(GameError.GameAlreadyOver)
         if (shooter != current) return EngineResult.Err(GameError.NotYourTurn(shooter, current))
-        shots.firstOrNull { !it.isOnBoard }?.let { return EngineResult.Err(GameError.ShotOutOfBounds(it)) }
+        shots.firstOrNull { !it.isOn(config.boardSize) }?.let { return EngineResult.Err(GameError.ShotOutOfBounds(it)) }
         val seen = mutableSetOf<Coordinate>()
         shots.firstOrNull { !seen.add(it) }?.let { return EngineResult.Err(GameError.RepeatedShotInSalvo(it)) }
         val shot = shotsReceived(shooter.opponent).map { it.target }.toSet()
@@ -123,8 +123,9 @@ data class GameState internal constructor(
                 val ship = result.ship
                 val cells = ship.cells
                 val problem = when {
+                    ship.type !in config.boardSize.fleet -> "el ${ship.type} no es de esta flota"
                     !sunkTypes.add(ship.type) -> "el ${ship.type} ya estaba hundido"
-                    cells.any { !it.isOnBoard } -> "el ${ship.type} se sale del tablero"
+                    cells.any { !it.isOn(config.boardSize) } -> "el ${ship.type} se sale del tablero"
                     record.target !in cells -> "el tiro en ${record.target} no toca al ${ship.type}"
                     !cells.all { it in hits } -> "el ${ship.type} tiene celdas sin impacto"
                     cells.any { it in sunkCells } -> "el ${ship.type} se superpone con un barco hundido"
@@ -139,7 +140,7 @@ data class GameState internal constructor(
     /** Tablero propio de [player]: su flota y los tiros recibidos. Requiere conocer su flota. */
     fun ownBoard(player: Player): EngineResult<BoardView> {
         val fleet = fleet(player) ?: return EngineResult.Err(GameError.FleetUnknown(player))
-        return EngineResult.Ok(BoardView.build(fleet.ships, shotsReceived(player), sunkShips(player)))
+        return EngineResult.Ok(BoardView.build(config.boardSize, fleet.ships, shotsReceived(player), sunkShips(player)))
     }
 
     /**
@@ -147,7 +148,7 @@ data class GameState internal constructor(
      * con los resultados de los tiros, nunca con la flota rival.
      */
     fun targetBoard(viewer: Player): BoardView =
-        BoardView.build(emptyList(), shotsReceived(viewer.opponent), sunkShips(viewer.opponent))
+        BoardView.build(config.boardSize, emptyList(), shotsReceived(viewer.opponent), sunkShips(viewer.opponent))
 
     fun stats(): GameStats {
         val turns = mutableMapOf(Player.ONE to 0, Player.TWO to 0)
@@ -177,7 +178,7 @@ data class GameState internal constructor(
             val defender = report.shooter.opponent
             received.getValue(defender) += report.shots
             sunk.getValue(defender) += report.sunk
-            if (sunk.getValue(defender).size == ShipType.entries.size) {
+            if (sunk.getValue(defender).size == config.boardSize.fleet.size) {
                 winner = report.shooter
                 current = null
                 break

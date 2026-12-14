@@ -55,7 +55,7 @@ class ForbiddenZoneTest {
                 assertTrue("la zona no incluye celdas ocupadas", zone.none { it in occupied })
                 for (origin in Coordinate.all) for (orientation in Orientation.entries) {
                     val candidate = ShipPlacement(missing, origin, orientation)
-                    if (candidate.cells.any { !it.isOnBoard }) continue
+                    if (candidate.cells.any { !it.isOn(BoardSize.CLASSIC) }) continue
                     val check = layout.check(candidate)
                     val cells = candidate.cells.toSet()
                     assertEquals("$candidate en $layout", cells.filter { it in occupied || it in zone }.toSet(), check.invalidCells)
@@ -78,7 +78,7 @@ class ForbiddenZoneTest {
                 ShipPlacement(type, Coordinate(cell.row, cell.column - offset), Orientation.HORIZONTAL),
                 ShipPlacement(type, Coordinate(cell.row - offset, cell.column), Orientation.VERTICAL),
             )
-        }.filter { p -> p.cells.all { it.isOnBoard } }
+        }.filter { p -> p.cells.all { it.isOn(BoardSize.CLASSIC) } }
         return options.firstOrNull { p -> p.cells.none { it in occupied } } ?: options.first()
     }
 }

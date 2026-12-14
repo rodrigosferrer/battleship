@@ -27,6 +27,43 @@ class PlacementTest {
     }
 
     @Test
+    fun coordinatesFollowTheBoardSize() {
+        assertEquals(Coordinate(7, 7), Coordinate.parse("H8", BoardSize.SMALL))
+        assertEquals("H8", Coordinate(7, 7).label)
+        assertEquals(Coordinate(11, 11), Coordinate.parse("L12", BoardSize.LARGE))
+        assertEquals("L12", Coordinate(11, 11).label)
+        assertEquals(null, Coordinate.parse("I1", BoardSize.SMALL))
+        assertEquals(null, Coordinate.parse("A9", BoardSize.SMALL))
+        assertEquals(null, Coordinate.parse("M1", BoardSize.LARGE))
+        assertEquals(null, Coordinate.parse("A13", BoardSize.LARGE))
+        assertEquals(listOf(64, 100, 144), BoardSize.entries.map { it.coordinates.size })
+    }
+
+    @Test
+    fun smallFleetHasFourShipsAndNoCarrier() {
+        val fleet = BoardSize.SMALL.fleet
+        assertEquals(4, fleet.size)
+        assertFalse(ShipType.CARRIER in fleet)
+        assertEquals(ShipType.entries, BoardSize.LARGE.fleet)
+        val small = GameConfig(boardSize = BoardSize.SMALL)
+        val layout = FleetLayout.random(small, Random(1))
+        assertEquals(fleet.toSet(), layout.ships.map { it.type }.toSet())
+        val carrier = ship(ShipType.CARRIER, "A1")
+        assertTrue(Fleet.create(small, layout.ships + carrier).err() is GameError.ShipNotInFleet)
+        assertTrue(Fleet.create(GameConfig(boardSize = BoardSize.LARGE), layout.ships).err() is GameError.IncompleteFleet)
+    }
+
+    @Test
+    fun shipsMustFitTheChosenBoard() {
+        val small = FleetLayout.empty(GameConfig(boardSize = BoardSize.SMALL))
+        assertTrue(small.check(ship(ShipType.BATTLESHIP, "F1")).isOutOfBounds)
+        assertFalse(small.check(ship(ShipType.BATTLESHIP, "E8")).isOutOfBounds)
+        val large = FleetLayout.empty(GameConfig(boardSize = BoardSize.LARGE))
+        assertFalse(large.check(ship(ShipType.CARRIER, "H12")).isOutOfBounds)
+        assertTrue(large.check(ship(ShipType.CARRIER, "I12")).isOutOfBounds)
+    }
+
+    @Test
     fun classicFleetHasFiveShips() {
         assertEquals(listOf(5, 4, 3, 3, 2), ShipType.entries.map { it.length })
     }
@@ -82,7 +119,7 @@ class PlacementTest {
                 assertEquals(GameError.ShipOutOfBounds(candidate.type), layout.place(candidate).err())
                 val check = layout.check(candidate)
                 assertTrue(check.isOutOfBounds)
-                assertEquals(candidate.cells.filter { it.isOnBoard }.toSet(), check.invalidCells)
+                assertEquals(candidate.cells.filter { it.isOn(BoardSize.CLASSIC) }.toSet(), check.invalidCells)
             }
             assertTrue(layout.place(ship(ShipType.CARRIER, "F10")) is EngineResult.Ok)
         }
@@ -146,13 +183,13 @@ class PlacementTest {
 
     @Test
     fun thousandRandomLayoutsAreValidForEveryConfig() {
-        for (config in GameConfig.ALL) {
+        for (size in BoardSize.entries) for (config in GameConfig.ALL.map { it.copy(boardSize = size) }) {
             val random = Random(config.hashCode())
             repeat(1000) {
                 val layout = FleetLayout.random(config, random)
                 assertTrue(layout.isComplete)
                 assertTrue("$config: ${layout.ships}", layout.toFleet() is EngineResult.Ok)
-                assertTrue(layout.ships.flatMap { it.cells }.all { it.isOnBoard })
+                assertTrue(layout.ships.flatMap { it.cells }.all { it.isOn(config.boardSize) })
             }
         }
     }

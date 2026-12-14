@@ -49,15 +49,25 @@ También podés transferir el APK, abrirlo desde Archivos y permitir que esa app
 
 ## Reglas de la partida
 
-Las reglas se eligen en un mismo selector, que usan las cinco pantallas de configuración (un dispositivo, contra la computadora, dos dispositivos, sala en línea y torneo). Hoy son cuatro interruptores: repetir turno al acertar, barcos que pueden tocarse, salvas y ocultar barcos al final.
+Las reglas se eligen en un mismo selector, que usan las cinco pantallas de configuración (un dispositivo, contra la computadora, dos dispositivos, sala en línea y torneo). Hoy son cuatro interruptores (repetir turno al acertar, barcos que pueden tocarse, salvas y ocultar barcos al final) y el tamaño del tablero.
 
-`GameConfig` ya guarda tres ajustes más, y **cada uno llega con su función**: hasta entonces su control no aparece y el juego no cambia.
+`GameConfig` guarda además otros ajustes, y **cada uno llega con su función**: hasta entonces su control no aparece y el juego no cambia.
 
 | Ajuste | Valores (en negrita, el de siempre) | Dónde se elige |
 |---|---|---|
 | Tamaño del tablero | Chico 8×8, **Clásico 10×10**, Grande 12×12 | Las cinco pantallas |
 | Tiros especiales | **No**, sí | Las cinco pantallas |
 | Tiempo por turno | **Sin límite**, 30 s, 60 s | Dos dispositivos, en línea y torneo |
+
+### Tamaño del tablero
+
+| Tablero | Celdas | Flota |
+|---|---|---|
+| Chico | 8×8, A1…H8 | 4 barcos: acorazado (4), crucero (3), submarino (3) y destructor (2); sin portaaviones |
+| **Clásico** | 10×10, A1…J10 | 5 barcos: portaaviones (5), acorazado (4), crucero (3), submarino (3) y destructor (2) |
+| Grande | 12×12, A1…L12 | Los mismos 5 barcos que el clásico |
+
+Todo lo que cuenta barcos (barcos a flote, fin de la partida, informes del rival) usa la flota del tamaño elegido, y el tope de tiros en cola, las celdas de ese tablero. Los cuatro niveles de la computadora juegan en los tres tamaños con las mismas estrategias: en las simulaciones de `docs/simulaciones.md` (sección «Niveles en el tablero…») el orden Fácil > Normal > Difícil > Extremo en tiros promedio se cumple en los tres tamaños y las ocho variantes. Los torneos aceptan informes de hasta 144 tiros (12×12): **hay que volver a publicar `database.rules.json`** en el proyecto real (paso 6 de «Configurar el proyecto real»); con las reglas anteriores, un informe de más de 100 tiros se rechaza. Las capturas de colocación y batalla en 8×8 y 12×12, con los tres temas, en vertical y horizontal (360×640 dp), están en `docs/capturas/tamanos/`.
 
 Qué controles se ven lo decide una lista única en `AvailableRules.kt`; cada función enciende su entrada. Quien se une a una sala, a una partida de dos dispositivos o a un torneo ve las reglas del anfitrión, y una regla nueva que no está en su valor por defecto aparece en ese resumen.
 
@@ -223,7 +233,7 @@ Las partidas no se guardan: son todas las parejas de anotados una vez que el tor
 - Sin sesión no se puede hacer nada. Con sesión, cualquiera puede leer solo `state` y `slots` de un torneo (hace falta para anotarse); el resto lo leen únicamente los anotados.
 - Anotarse es ocupar un lugar vacío con el propio uid, solo durante la inscripción; con los 8 ocupados no entra nadie más.
 - Solo quien organiza empieza (con 3 lugares ocupados o más), cierra, saca a otro o borra el torneo. Cada uno puede salir por su cuenta antes de empezar.
-- Cada jugador escribe únicamente su propio informe, de una partida suya, contra otro anotado y con el torneo en juego. Los tiros van de 0 a 100 y los aciertos no superan los tiros. Cuando los dos informes coinciden en el ganador, quedan fijos. Con el torneo cerrado no entra ningún informe.
+- Cada jugador escribe únicamente su propio informe, de una partida suya, contra otro anotado y con el torneo en juego. Los tiros van de 0 a 144 (las celdas del tablero grande) y los aciertos no superan los tiros. Cuando los dos informes coinciden en el ganador, quedan fijos. Con el torneo cerrado no entra ningún informe.
 - `games/{a}/{b}` lo crea uno de los dos jugadores de esa partida, una sola vez (quien llega segundo no la pisa), con el torneo en juego, sin informes de esa partida y figurando él mismo en `playing` contra ese rival en la misma escritura. Cualquiera de los dos la borra.
 - `playing/{uid}` lo escribe solo ese jugador, contra un rival cuya partida ya apunta a una sala. Para pasar a otro rival primero tiene que borrarlo: por eso no hay dos partidas a la vez. Borrarlo se puede siempre.
 - Un torneo no puede crearse con `games` ni `playing`.
