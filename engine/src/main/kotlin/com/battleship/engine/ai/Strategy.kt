@@ -3,6 +3,8 @@ package com.battleship.engine.ai
 import com.battleship.engine.BoardSize
 import com.battleship.engine.Coordinate
 import com.battleship.engine.GameConfig
+import com.battleship.engine.Special
+import com.battleship.engine.SpecialShot
 import kotlin.random.Random
 
 /** Cómo busca barcos nuevos. */
@@ -128,6 +130,9 @@ internal class Brain(val spec: StrategySpec, val seed: Long, size: BoardSize) {
         val out = ArrayList<Int>(n)
         fun take(i: Int) { chosen[i] = true; out += i }
 
+        // Lo que vio el sonar es barco seguro: primero eso, en cualquier nivel.
+        for (i in (0 until grid.cells).filter { k.detected[it] }.shuffled(rng)) { if (out.size >= n) break; take(i) }
+
         val hasHits = k.unresolvedHits.isNotEmpty()
         val chaseNow = spec.chase != Chase.NONE && hasHits && (
             spec.timing == SinkTiming.IMMEDIATE || k.foundShips >= 3 || k.clusters.size >= k.remaining.size
@@ -162,6 +167,53 @@ internal class Brain(val spec: StrategySpec, val seed: Long, size: BoardSize) {
             for (i in free) { if (out.size >= n) break; take(i) }
         }
         return out.map { grid.cellAt(it) }
+    }
+
+    /**
+     * El tiro especial de este turno, o null para disparar normal. Fácil lo usa en momentos al
+     * azar y en cualquier lugar. Los demás: la bomba para perseguir, centrada donde más celdas
+     * prometedoras alcanza, si cubre más celdas que la salva; el sonar para buscar, solo cuando el
+     * turno vale pocos tiros, centrado donde su búsqueda espera más barcos.
+     */
+    fun special(k: Knowledge, turn: Int): SpecialShot? {
+        if (k.specialsLeft.isEmpty()) return null
+        val rng = Random(mix(seed xor SPECIAL_SALT, turn))
+        val open = (0 until grid.cells).filter { !k.shot[it] }
+        if (!usesExclusion) {
+            if (rng.nextInt(EASY_SPECIAL_ODDS) != 0) return null
+            val centre = open.randomOrNull(rng) ?: return null
+            return SpecialShot(k.specialsLeft.random(rng), grid.cellAt(centre))
+        }
+        val none = BooleanArray(grid.cells)
+        fun targets(kind: Special, centre: Int) =
+            SpecialShot(kind, grid.cellAt(centre)).cells(grid.size).map { grid.indexOf(it) }.filter { !k.shot[it] }
+        fun best(kind: Special, value: (Int) -> Double): Pair<Int, Double>? = (0 until grid.cells)
+            .map { c -> c to targets(kind, c).sumOf { if (k.excluded[it]) 0.0 else value(it) } }
+            .filter { it.second > 0.0 }
+            .shuffled(rng).maxByOrNull { it.second }
+
+        val chasing = k.unresolvedHits.isNotEmpty() || k.detected.any { it }
+        if (chasing && Special.BOMB in k.specialsLeft) {
+            val value: (Int) -> Double = when (spec.chase) {
+                // Relativo a la celda más prometedora, para que valga como en «vecinas»: 1 la mejor.
+                Chase.DENSITY -> Density.maps(k).target.let { map ->
+                    val top = map.max().takeIf { it > 0.0 } ?: 1.0
+                    { i -> if (k.detected[i]) 1.0 else map[i] / top }
+                }
+                else -> adjacentCandidates(k, none, rng).toSet().let { near -> { i -> if (k.detected[i] || i in near) 1.0 else 0.0 } }
+            }
+            val (centre, score) = best(Special.BOMB, value) ?: return null
+            if (score >= BOMB_MIN_SCORE && targets(Special.BOMB, centre).size > k.shotsAllowed) return SpecialShot(Special.BOMB, grid.cellAt(centre))
+        }
+        if (!chasing && Special.SONAR in k.specialsLeft && k.shotsAllowed <= SONAR_MAX_SHOTS) {
+            val value: (Int) -> Double = when {
+                spec.search.isDensity -> Density.maps(k).search.let { map -> { i -> map[i] } }
+                else -> { i -> if (k.fits(i, k.minLength)) 1.0 else 0.0 }
+            }
+            val (centre, _) = best(Special.SONAR, value) ?: return null
+            return SpecialShot(Special.SONAR, grid.cellAt(centre))
+        }
+        return null
     }
 
     private fun eligible(k: Knowledge, chosen: BooleanArray, i: Int): Boolean =
@@ -235,6 +287,17 @@ internal class Brain(val spec: StrategySpec, val seed: Long, size: BoardSize) {
     companion object {
         /** Celdas con valor ≥ este factor del máximo se consideran casi igual de probables. */
         const val TIE_TOLERANCE = 0.9
+
+        /** Fácil usa un tiro especial en uno de cada tantos turnos, al azar. */
+        const val EASY_SPECIAL_ODDS = 8
+
+        /** La bomba vale la pena si sus celdas suman al menos esto de barco esperado. */
+        const val BOMB_MIN_SCORE = 2.0
+
+        /** El sonar ocupa el turno: solo se usa si el turno vale como mucho estos tiros. */
+        const val SONAR_MAX_SHOTS = 2
+
+        private const val SPECIAL_SALT = 0x5E7C1A15L
 
         fun mix(seed: Long, turn: Int): Long {
             var z = seed + (turn + 1) * -0x61c8864680b583ebL

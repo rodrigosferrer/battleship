@@ -49,7 +49,7 @@ También podés transferir el APK, abrirlo desde Archivos y permitir que esa app
 
 ## Reglas de la partida
 
-Las reglas se eligen en un mismo selector, que usan las cinco pantallas de configuración (un dispositivo, contra la computadora, dos dispositivos, sala en línea y torneo). Hoy son cuatro interruptores (repetir turno al acertar, barcos que pueden tocarse, salvas y ocultar barcos al final) y el tamaño del tablero.
+Las reglas se eligen en un mismo selector, que usan las cinco pantallas de configuración (un dispositivo, contra la computadora, dos dispositivos, sala en línea y torneo). Hoy son cinco interruptores (repetir turno al acertar, barcos que pueden tocarse, salvas, ocultar barcos al final y tiros especiales) y el tamaño del tablero.
 
 `GameConfig` guarda además otros ajustes, y **cada uno llega con su función**: hasta entonces su control no aparece y el juego no cambia.
 
@@ -72,6 +72,38 @@ Todo lo que cuenta barcos (barcos a flote, fin de la partida, informes del rival
 Qué controles se ven lo decide una lista única en `AvailableRules.kt`; cada función enciende su entrada. Quien se une a una sala, a una partida de dos dispositivos o a un torneo ve las reglas del anfitrión, y una regla nueva que no está en su valor por defecto aparece en ese resumen.
 
 Cada pantalla de configuración abre con las últimas reglas usadas en ese modo (y, contra la computadora, el último nivel). Se guardan en el dispositivo, por separado para cada uno de los cinco modos, al empezar la partida o al crear la sala o el torneo, no al mover un interruptor. Unirse a lo de otro no cambia lo recordado.
+
+### Tiros especiales
+
+Con «Tiros especiales» (por defecto no, y se juega como siempre) cada jugador, también la computadora, tiene **un sonar y una bomba en cruz por partida**. La batalla muestra cuántos le quedan de cada uno («Sonar ×1», «Bomba ×1»): se toca uno, se elige el centro en el tablero del rival (se marcan las casillas que alcanza) y se confirma. Usar uno ocupa el turno entero.
+
+- **Sonar**: mira el cuadrado de 3×3 alrededor del centro (cortado en los bordes: 4 casillas en una esquina, 6 en un borde, 9 en el medio) y, en cada casilla todavía sin disparar, dice si hay parte de un barco. No hace daño ni hunde nada; esas casillas quedan marcadas (barco o agua, con una marca propia en cada tema) y se pueden disparar después. Nunca repite turno.
+- **Bomba en cruz**: dispara al centro y a sus 4 vecinas (arriba, abajo, izquierda, derecha) que estén en el tablero y sin disparar: 5 casillas en el medio, 4 en un borde, 3 en una esquina. Cada una es un tiro normal: agua, tocado o hundido.
+
+Con las otras reglas:
+
+- **Salvas**: el especial reemplaza la salva entera de ese turno.
+- **Repetir turno al acertar**: si la bomba toca algún barco, se repite el turno; el sonar nunca repite.
+- **Ocultar barcos al final**: las casillas con barco que encontró el sonar cuentan como descubiertas y se ven en el tablero final.
+- **Tiempo por turno**: si se acaba el tiempo, se dispara normal; nunca se usa un especial.
+
+**Estadísticas y torneos**: cada casilla de la bomba cuenta como un tiro (y como un acierto si toca un barco); el sonar no cuenta como tiro. La precisión de los torneos (aciertos/tiros) sale de esos números.
+
+La computadora usa los dos en todos los niveles, con lo mismo que vería una persona. Fácil los usa en momentos y lugares al azar; Normal, Difícil y Extremo usan la bomba para rematar un barco tocado o encontrado por el sonar, centrada donde alcanza más casillas prometedoras y solo si cubre más casillas que los tiros del turno, y el sonar para buscar, centrado donde esperan más barcos, cuando el turno vale 2 tiros o menos (con salvas, recién cuando les quedan 2 barcos a flote o menos; si no llega ese momento, no lo usan). En las simulaciones de `docs/simulaciones.md` (sección «Niveles en el tablero … con tiros especiales») el orden Fácil > Normal > Difícil > Extremo se cumple en los tres tamaños.
+
+En dos dispositivos y en línea, los especiales viajan en el mensaje de salva del protocolo 3: el que recibe responde el sonar y resuelve la bomba sobre su propia flota, como cualquier tiro, y la flota nunca viaja antes del final. Las partidas guardadas (un dispositivo, contra la computadora, en línea) vuelven con los especiales que quedan y las marcas del sonar. Las reglas viven en `engine/src/main/kotlin/com/battleship/engine/Shots.kt` (`SpecialShot`) y `GameState.kt`; los tests, en `engine/src/test/kotlin/com/battleship/engine/SpecialShotsTest.kt`. Capturas: `docs/capturas/tiros-especiales/`.
+
+### Tiempo por turno
+
+En dos dispositivos, en línea y en los torneos, quien crea la partida, la sala o el torneo elige «Tiempo por turno»: sin límite (por defecto, se juega como siempre), 30 s o 60 s. Un dispositivo y contra la computadora no tienen reloj y sus pantallas no muestran la opción.
+
+- Los dos dispositivos ven lo que queda: grande el que tiene el turno, chico el que espera. Los últimos 10 segundos se resaltan en el color de error del tema (Naval, Minimal y Papel).
+- El reloj arranca cuando terminan de verse el resultado y el efecto del tiro anterior (y en el primer turno, el sorteo). La ubicación de la flota no tiene tiempo.
+- Si se acaba el tiempo, el dispositivo que tiene el turno dispara por la persona: primero las casillas que había marcado o elegido y, hasta completar los tiros del turno (1 o los de la salva), casillas al azar sin disparar. Un aviso corto dice que se acabó el tiempo. Nunca usa un tiro especial. El que espera nunca dispara por el otro.
+- Con «Repetir turno al acertar», cada turno repetido empieza con el reloj entero.
+- Mientras la partida está en pausa (se cortó la conexión, o la app en línea pasó a segundo plano) el reloj se detiene. Al seguir continúa con lo que le quedaba, nunca menos de 10 s. Al retomar una partida en línea después de cerrar la app, el reloj vuelve con lo que tenía guardado, también con 10 s como mínimo.
+
+El reloj vive en `NearbySession` (sección «Reloj del turno»); los tests están en `app/src/test/java/com/battleship/nearby/TurnTimerTest.kt` y `OnlineResumeTest.kt`. Capturas: `docs/capturas/tiempo-por-turno/`.
 
 El protocolo entre dispositivos pasó a la **versión 3** porque `GameConfig` suma esos campos: un dispositivo con la versión 2 y otro con la 3 no juegan y piden actualizar la app. Las partidas guardadas, salas y torneos anteriores se cargan con 10×10, sin tiros especiales y sin tiempo por turno.
 

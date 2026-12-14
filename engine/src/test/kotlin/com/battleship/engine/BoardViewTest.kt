@@ -57,6 +57,7 @@ class BoardViewTest {
                         CellState.Hit -> assertTrue(fleet.shipAt(cell) != null && cell !in sunkCells)
                         CellState.Miss -> assertEquals(null, fleet.shipAt(cell))
                         CellState.Water -> assertTrue(state.shotsReceived(rival).none { it.target == cell })
+                        is CellState.Scanned -> assertEquals(seen.ship, fleet.shipAt(cell) != null)
                     }
                 }
             }

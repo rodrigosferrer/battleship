@@ -17,6 +17,9 @@ sealed interface CellState {
     data object Hit : CellState
 
     data class Sunk(val type: ShipType, val orientation: Orientation, val segment: ShipSegment) : CellState
+
+    /** Celda rival sin disparar que barrió el sonar: [ship] dice si tiene parte de un barco. */
+    data class Scanned(val ship: Boolean) : CellState
 }
 
 /** Las celdas de un tablero de [size], por filas. */
@@ -36,9 +39,11 @@ data class BoardView(val size: BoardSize, val cells: List<CellState>) {
             ships: List<ShipPlacement>,
             received: List<ShotRecord>,
             sunk: List<ShipPlacement>,
+            scanned: List<ScanRecord> = emptyList(),
         ): BoardView {
             val cells = MutableList<CellState>(size.area) { CellState.Water }
             fun index(c: Coordinate) = c.row * size.cells + c.column
+            for (scan in scanned) cells[index(scan.target)] = CellState.Scanned(scan.ship)
             for (ship in ships) for (c in ship.cells) {
                 cells[index(c)] = CellState.Ship(ship.type, ship.orientation, ship.segmentAt(c)!!)
             }

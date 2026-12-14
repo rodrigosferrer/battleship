@@ -23,6 +23,7 @@ import com.battleship.theme.BoardCell
 import com.battleship.theme.FeedbackEvent
 import com.battleship.theme.ShipOrientation
 import com.battleship.theme.ShotOutcome
+import com.battleship.theme.SpecialKind
 
 /**
  * Flat, restrained palette: ink and greys on near-white, with one coral accent.
@@ -161,6 +162,10 @@ object MinimalTheme : BattleshipTheme {
             ShotOutcome.Hit -> HitBurst(modifier, onFinished)
             ShotOutcome.Sunk -> SunkBlast(modifier, onFinished)
         }
+
+    @Composable
+    override fun SpecialEffect(kind: SpecialKind, modifier: Modifier, onFinished: () -> Unit) =
+        SpecialSweep(kind == SpecialKind.Bomb, modifier, onFinished)
 
     @Composable
     override fun BattleEffect(outcome: BattleOutcome, modifier: Modifier, onFinished: () -> Unit) =

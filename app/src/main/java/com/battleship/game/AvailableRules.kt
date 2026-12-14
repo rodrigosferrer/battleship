@@ -22,7 +22,7 @@ data class AvailableRules(
     )
 
     companion object {
-        /** Lo que ofrece la app hoy: el tamaño del tablero. */
-        val CURRENT = AvailableRules(boardSize = true)
+        /** Lo que ofrece la app hoy: el tamaño del tablero, los tiros especiales y el tiempo por turno (solo en los modos de red). */
+        val CURRENT = AvailableRules(boardSize = true, specialShots = true, turnTimer = true)
     }
 }

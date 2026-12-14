@@ -16,6 +16,7 @@ import com.battleship.engine.SalvoReport
 import com.battleship.engine.ShipSegment
 import com.battleship.engine.ShipType
 import com.battleship.engine.ShotResult
+import com.battleship.engine.Special
 import com.battleship.theme.BoardCell
 import com.battleship.theme.BoardPosition
 import com.battleship.theme.CellContent
@@ -46,6 +47,7 @@ internal fun CellState.toBoardCell(placement: Placement = Placement.Normal): Boa
         CellState.Miss -> CellContent.Miss
         CellState.Hit -> CellContent.Hit()
         is CellState.Sunk -> CellContent.Sunk
+        is CellState.Scanned -> CellContent.Scanned(ship)
     },
     placement = placement,
 )
@@ -118,23 +120,47 @@ internal fun SalvoReport.groups(): SalvoGroups = SalvoGroups(
  * «D4: ¡hundiste el Crucero!», «Impacto: C3, C4», «Agua: A1, B2, E5».
  */
 @Composable
-internal fun reportLines(report: SalvoReport): List<String> = resultLines(
+internal fun reportLines(report: SalvoReport): List<String> = specialLines(report, incoming = false, resultLines(
     report,
     miss = R.string.result_miss,
     hit = R.string.result_hit,
     sunk = R.string.result_sunk,
     salvoHit = R.string.salvo_hit,
-)
+))
 
 /** Lo mismo desde el lado de quien recibió los tiros: «C3: te dieron», «Te dieron: C3, C4». */
 @Composable
-internal fun incomingLines(report: SalvoReport): List<String> = resultLines(
+internal fun incomingLines(report: SalvoReport): List<String> = specialLines(report, incoming = true, resultLines(
     report,
     miss = R.string.incoming_miss,
     hit = R.string.incoming_hit,
     sunk = R.string.incoming_sunk,
     salvoHit = R.string.salvo_incoming_hit,
-)
+))
+
+/**
+ * Lo mismo, con una línea primero si fue un tiro especial: para quien lo usó, el sonar dice dónde
+ * detectó barcos («Sonar en E5: barco en E4, F5»); para quien lo recibió, dónde se usó.
+ */
+@Composable
+internal fun specialLines(report: SalvoReport, incoming: Boolean, results: List<String>): List<String> {
+    val special = report.special ?: return results
+    val centre = special.centre.label
+    val first = when {
+        incoming && special.kind == Special.SONAR -> stringResource(R.string.incoming_sonar, centre)
+        incoming -> stringResource(R.string.incoming_bomb, centre)
+        special.kind == Special.BOMB -> stringResource(R.string.result_bomb, centre)
+        else -> {
+            val ships = report.scan.filter { it.ship }.map { it.target.label }
+            stringResource(
+                R.string.result_sonar, centre,
+                if (ships.isEmpty()) stringResource(R.string.sonar_empty)
+                else stringResource(R.string.sonar_ships, ships.joinToString(", ")),
+            )
+        }
+    }
+    return listOf(first) + results
+}
 
 @Composable
 private fun resultLines(

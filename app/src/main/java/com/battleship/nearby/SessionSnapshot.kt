@@ -42,6 +42,8 @@ sealed interface SavedStage {
         val pending: Salvo? = null,
         val lastReport: SalvoReport? = null,
         val incoming: SalvoReport? = null,
+        /** Lo que le quedaba al reloj del turno; null sin tiempo por turno o con un tiro en el aire. */
+        val turnLeftMs: Long? = null,
     ) : SavedStage
 
     @Serializable @SerialName("over")

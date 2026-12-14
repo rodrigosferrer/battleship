@@ -41,6 +41,15 @@ sealed interface GameError {
     data class RepeatedShotInSalvo(val cell: Coordinate) : GameError
     data class WrongShotCount(val expected: Int, val actual: Int) : GameError
 
+    /** Tiros especiales apagados, o [kind] ya usado por ese jugador en esta partida. */
+    data class SpecialUnavailable(val kind: Special) : GameError
+
+    /** Alrededor de [centre] no queda ninguna celda sin disparar para el tiro especial. */
+    data class SpecialWithoutTargets(val centre: Coordinate) : GameError
+
+    /** Las celdas de una bomba recibida no son las que le corresponden a su centro. */
+    data class SpecialTargetsMismatch(val expected: List<Coordinate>, val actual: List<Coordinate>) : GameError
+
     /** Se pidió resolver tiros contra una flota que este dispositivo no conoce. */
     data class FleetUnknown(val player: Player) : GameError
 

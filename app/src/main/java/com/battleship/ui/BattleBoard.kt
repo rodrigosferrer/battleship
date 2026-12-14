@@ -162,12 +162,13 @@ private fun AxisLabel(text: String, unit: Dp) {
 
 @Composable
 private fun cellLabel(cell: BoardCell): String {
-    val content = stringResource(when (cell.content) {
+    val content = stringResource(when (val shown = cell.content) {
         CellContent.Water -> R.string.cell_water
         is CellContent.Ship -> R.string.cell_ship
         CellContent.Miss -> R.string.cell_miss
         is CellContent.Hit -> R.string.hit
         CellContent.Sunk -> R.string.sunk
+        is CellContent.Scanned -> if (shown.ship) R.string.cell_scanned_ship else R.string.cell_scanned_water
     })
     return when (cell.placement) {
         Placement.Normal -> content
