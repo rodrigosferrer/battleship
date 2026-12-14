@@ -191,6 +191,7 @@ fun PlacementScreen(
         }
         val board: @Composable (Modifier) -> Unit = { modifier ->
             BattleBoard(
+                draft.layout.config.boardSize,
                 cellAt = { boardCells[it.coordinate] ?: BoardCell() },
                 modifier = modifier
                     .onGloballyPositioned { geometry.board = it }

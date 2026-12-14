@@ -1,6 +1,6 @@
 package com.battleship.engine.ai
 
-import com.battleship.engine.BOARD_SIZE
+import com.battleship.engine.BoardSize
 import com.battleship.engine.Coordinate
 import com.battleship.engine.EngineResult
 import com.battleship.engine.Fleet
@@ -9,7 +9,6 @@ import com.battleship.engine.GameConfig
 import com.battleship.engine.GameState
 import com.battleship.engine.Player
 import com.battleship.engine.ShipPlacement
-import com.battleship.engine.ShipType
 import com.battleship.engine.ShotRecord
 import com.battleship.engine.ShotResult
 import java.io.File
@@ -68,14 +67,15 @@ object Simulator {
      * salvas tira siempre cinco (o lo que quede sin disparar). «Repetir turno» no cambia nada acá.
      */
     fun playSolo(spec: StrategySpec, config: GameConfig, fleet: Fleet, seed: Long): SoloGame {
-        val brain = Brain(spec.normalizedFor(config), seed)
+        val brain = Brain(spec.normalizedFor(config), seed, config.boardSize)
         val records = ArrayList<ShotRecord>()
         val sunk = ArrayList<ShipPlacement>()
         val shot = HashSet<Coordinate>()
         val hits = HashSet<Coordinate>()
         var rounds = 0
-        while (sunk.size < ShipType.entries.size) {
-            val allowed = minOf(if (config.salvo) ShipType.entries.size else 1, BOARD_SIZE * BOARD_SIZE - records.size)
+        val fleetSize = config.boardSize.fleet.size
+        while (sunk.size < fleetSize) {
+            val allowed = minOf(if (config.salvo) fleetSize else 1, config.boardSize.area - records.size)
             val shots = brain.choose(Knowledge.of(config, records, sunk, allowed), rounds)
             check(shots.size == allowed && shots.toSet().size == allowed && shots.none { it in shot }) {
                 "$spec eligió tiros inválidos: $shots"
@@ -120,8 +120,8 @@ object Simulator {
         val fleetOne = (FleetLayout.random(config, random).toFleet() as EngineResult.Ok).value
         val fleetTwo = (FleetLayout.random(config, random).toFleet() as EngineResult.Ok).value
         val brains = mapOf(
-            Player.ONE to Brain(a.normalizedFor(config), mixSeed(seed, 11)),
-            Player.TWO to Brain(b.normalizedFor(config), mixSeed(seed, 22)),
+            Player.ONE to Brain(a.normalizedFor(config), mixSeed(seed, 11), config.boardSize),
+            Player.TWO to Brain(b.normalizedFor(config), mixSeed(seed, 22), config.boardSize),
         )
         var state = (GameState.start(config, fleetOne, fleetTwo, if (aStarts) Player.ONE else Player.TWO) as EngineResult.Ok).value
         while (!state.isOver) {
@@ -155,8 +155,9 @@ object Simulator {
 private const val USAGE = """
 Uso: ./gradlew :engine:simulate --args="<modo> [opciones]"
 
-  solo   --strategy <id>[,<id>…] [--config <variantes>] [--games 1000] [--seed 1]
-  duel   --a <id> --b <id>       [--config <variantes>] [--games 500]  [--seed 1]
+  solo   --strategy <id>[,<id>…] [--config <variantes>] [--size <tamaño>] [--games 1000] [--seed 1]
+  duel   --a <id> --b <id>       [--config <variantes>] [--size <tamaño>] [--games 500]  [--seed 1]
+  levels [--size <tamaño>] [--games 1000] [--duels 500] [--seed 1]
   table  [--out docs/simulaciones.md] [--games 1000] [--duels 500] [--seed 1]
 
 Estrategia: busqueda/persecucion/momento/reparto, por ejemplo densidad/densidad/enseguida/max-prob,
@@ -166,7 +167,8 @@ o un nivel: nivel:facil, nivel:normal, nivel:dificil, nivel:extremo.
   momento:     enseguida, tras-tres
   reparto:     todo-perseguir, mitad, max-prob (solo con salvas)
 Variantes: clasicas, o una combinación con + de repetir, pegados, salvas (ej. repetir+salvas),
-o todas.
+o todas. Tamaño: chico (8×8), clasico (10×10, por defecto) o grande (12×12).
+«levels» muestra solo los niveles en las ocho combinaciones, en solitario y en duelos.
 """
 
 fun main(args: Array<String>) {
@@ -174,7 +176,8 @@ fun main(args: Array<String>) {
     val mode = args.firstOrNull() ?: run { println(USAGE); return }
     val options = args.drop(1).chunked(2).associate { it[0].removePrefix("--") to it.getOrElse(1) { "" } }
     val seed = options["seed"]?.toLong() ?: 1L
-    val configs = parseConfigs(options["config"] ?: "clasicas")
+    val size = parseSize(options["size"] ?: "clasico")
+    val configs = parseConfigs(options["config"] ?: "clasicas").map { it.copy(boardSize = size) }
     when (mode) {
         "solo" -> {
             val games = options["games"]?.toInt() ?: 1000
@@ -193,6 +196,10 @@ fun main(args: Array<String>) {
                 val d = Simulator.duel(a, b, config, games, seed)
                 println("${configLabel(config)}: ${d.a} ${d.winsA} – ${d.winsB} ${d.b} (${pct(d.percentA)} para ${d.a})")
             }
+        }
+        "levels" -> {
+            val table = Table(options["games"]?.toInt() ?: 1000, options["duels"]?.toInt() ?: 500, seed)
+            println(table.levels(size))
         }
         "table" -> {
             val out = File(options["out"] ?: "docs/simulaciones.md")
@@ -213,6 +220,16 @@ private fun parseConfigs(text: String): List<GameConfig> = when (text) {
         parts.forEach { require(it in setOf("repetir", "pegados", "salvas")) { "variante desconocida: $it" } }
         listOf(GameConfig(repeatTurnOnHit = "repetir" in parts, shipsCanTouch = "pegados" in parts, salvo = "salvas" in parts))
     }
+}
+
+private val SIZE_IDS = mapOf("chico" to BoardSize.SMALL, "clasico" to BoardSize.CLASSIC, "grande" to BoardSize.LARGE)
+
+private fun parseSize(text: String): BoardSize = SIZE_IDS[text] ?: error("tamaño desconocido: $text")
+
+internal fun sizeLabel(size: BoardSize): String = when (size) {
+    BoardSize.SMALL -> "Chico 8×8"
+    BoardSize.CLASSIC -> "Clásico 10×10"
+    BoardSize.LARGE -> "Grande 12×12"
 }
 
 private val LEVEL_IDS = mapOf("facil" to Difficulty.EASY, "normal" to Difficulty.NORMAL, "dificil" to Difficulty.HARD, "extremo" to Difficulty.EXTREME)
@@ -254,11 +271,46 @@ private fun SoloStats.key(config: GameConfig): Double =
     if (config.salvo) rounds.mean * 1000 + shots.mean else shots.mean
 
 private class Table(val games: Int, val duels: Int, val seed: Long) {
-    private val pool = Executors.newFixedThreadPool(Runtime.getRuntime().availableProcessors())
+    private val pool = Executors.newFixedThreadPool(Runtime.getRuntime().availableProcessors()) { Thread(it).apply { isDaemon = true } }
 
     private fun <T> parallel(tasks: List<() -> T>): List<T> = pool.invokeAll(tasks.map { Callable(it) }).map { it.get() }
 
-    fun render(): String = try { build() } finally { pool.shutdown() }
+    fun render(): String = try { build() + BoardSize.entries.joinToString("") { levels(it) } } finally { pool.shutdown() }
+
+    /**
+     * Los cuatro niveles en las ocho combinaciones de un tamaño: tiros promedio en solitario (cada
+     * nivel debe necesitar menos que el anterior) y duelos entre niveles vecinos.
+     */
+    fun levels(size: BoardSize): String {
+        val configs = GameConfig.ALL.map { it.copy(boardSize = size) }
+        val solo = configs.associateWith { config ->
+            val fleets = (0 until games).map { g -> Simulator.fleet(config, seed, g) }
+            parallel(Difficulty.entries.map { level -> { Simulator.solo(level.strategy(config), config, games, seed, fleets) } })
+        }
+        val pairs = listOf(Difficulty.NORMAL to Difficulty.EASY, Difficulty.HARD to Difficulty.NORMAL, Difficulty.EXTREME to Difficulty.HARD)
+        val duelsOf = configs.associateWith { config ->
+            parallel(pairs.map { (hi, lo) -> { Simulator.duel(hi.strategy(config), lo.strategy(config), config, duels, seed) } })
+        }
+        val sb = StringBuilder()
+        sb.appendLine("## Niveles en el tablero ${sizeLabel(size)}")
+        sb.appendLine()
+        sb.appendLine("Flota: ${size.fleet.joinToString(", ") { "${it.name.lowercase()} (${it.length})" }}. Tiros promedio para hundir toda la flota en solitario ($games partidas, las mismas flotas para los cuatro niveles) y porcentaje de victorias del nivel más alto en duelos entre niveles vecinos ($duels partidas). ✅ si los tiros promedio bajan de nivel en nivel.")
+        sb.appendLine()
+        sb.appendLine("| Variantes | Fácil | Normal | Difícil | Extremo | Orden | Normal vs Fácil | Difícil vs Normal | Extremo vs Difícil |")
+        sb.appendLine("|---|---:|---:|---:|---:|:-:|---:|---:|---:|")
+        for (config in configs) {
+            val means = solo.getValue(config).map { it.shots.mean }
+            val ok = means.zipWithNext().all { (a, b) -> b < a }
+            val duelCells = duelsOf.getValue(config).joinToString(" | ") { d -> pct(d.percentA) + if (d.winsA * 2 > d.games) "" else " ⚠️" }
+            sb.appendLine("| ${configLabel(config)} | ${means.joinToString(" | ") { f1(it) }} | ${if (ok) "✅" else "⚠️"} | $duelCells |")
+        }
+        sb.appendLine()
+        sb.appendLine("| Variantes | Fácil | Normal | Difícil | Extremo |")
+        sb.appendLine("|---|---|---|---|---|")
+        for (config in configs) sb.appendLine("| ${configLabel(config)} | ${Difficulty.entries.joinToString(" | ") { "`${it.strategy(config)}`" }} |")
+        sb.appendLine()
+        return sb.toString()
+    }
 
     private fun build(): String {
         val started = System.currentTimeMillis()

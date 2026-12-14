@@ -2,45 +2,41 @@ package com.battleship.engine
 
 import kotlinx.serialization.Serializable
 
-/** Lado del tablero: 10 celdas, columnas A–J y filas 1–10. */
-const val BOARD_SIZE = 10
-
 /**
  * Celda del tablero con índices de base cero, igual que `BoardPosition` en la app:
- * `column` 0–9 es A–J y `row` 0–9 es 1–10. Se puede construir fuera del tablero para
- * expresar posiciones tentativas; el motor las rechaza donde corresponde.
+ * `column` 0, 1, 2… es A, B, C… y `row` 0, 1, 2… es 1, 2, 3…. Se puede construir fuera del
+ * tablero para expresar posiciones tentativas; el motor las rechaza donde corresponde.
  */
 @Serializable
 data class Coordinate(val row: Int, val column: Int) {
-    val isOnBoard: Boolean get() = row in 0 until BOARD_SIZE && column in 0 until BOARD_SIZE
+    fun isOn(size: BoardSize): Boolean = row in 0 until size.cells && column in 0 until size.cells
 
-    /** «A1» … «J10». Fuera del tablero devuelve «(fila,columna)». */
+    /** «A1» … «L12», sin importar el tamaño del tablero. Fuera del más grande devuelve «(fila,columna)». */
     val label: String
-        get() = if (isOnBoard) "${'A' + column}${row + 1}" else "($row,$column)"
+        get() = if (isOn(BoardSize.LARGE)) "${'A' + column}${row + 1}" else "($row,$column)"
 
-    /** Las hasta ocho celdas vecinas dentro del tablero, diagonales incluidas. */
-    fun neighbors(): List<Coordinate> = buildList {
+    /** Las hasta ocho celdas vecinas dentro del tablero de [size], diagonales incluidas. */
+    fun neighbors(size: BoardSize): List<Coordinate> = buildList {
         for (dr in -1..1) for (dc in -1..1) {
             if (dr == 0 && dc == 0) continue
             val n = Coordinate(row + dr, column + dc)
-            if (n.isOnBoard) add(n)
+            if (n.isOn(size)) add(n)
         }
     }
 
     override fun toString(): String = label
 
     companion object {
-        /** Las 100 celdas del tablero, por filas. */
-        val all: List<Coordinate> =
-            (0 until BOARD_SIZE).flatMap { r -> (0 until BOARD_SIZE).map { c -> Coordinate(r, c) } }
+        /** Las celdas del tablero clásico, por filas. Para otro tamaño, [BoardSize.coordinates]. */
+        val all: List<Coordinate> get() = BoardSize.CLASSIC.coordinates
 
-        private val LABEL = Regex("^([A-Ja-j])(10|[1-9])$")
+        private val LABEL = Regex("^([A-La-l])(1[0-2]|[1-9])$")
 
-        /** Lee «B7» (sin distinguir mayúsculas). Devuelve null si no es una celda del tablero. */
-        fun parse(label: String): Coordinate? {
+        /** Lee «B7» (sin distinguir mayúsculas). Devuelve null si no es una celda del tablero de [size]. */
+        fun parse(label: String, size: BoardSize = BoardSize.CLASSIC): Coordinate? {
             val match = LABEL.matchEntire(label.trim()) ?: return null
             val column = match.groupValues[1].uppercase()[0] - 'A'
-            return Coordinate(match.groupValues[2].toInt() - 1, column)
+            return Coordinate(match.groupValues[2].toInt() - 1, column).takeIf { it.isOn(size) }
         }
     }
 }
@@ -52,7 +48,7 @@ enum class Player {
     val opponent: Player get() = if (this == ONE) TWO else ONE
 }
 
-/** Flota clásica: un barco de cada tipo. */
+/** Tipos de barco. Cada tablero usa un barco de cada tipo de su [BoardSize.fleet]. */
 @Serializable
 enum class ShipType(val length: Int) {
     CARRIER(5),
@@ -94,9 +90,23 @@ data class ShipPlacement(val type: ShipType, val origin: Coordinate, val orienta
     fun rotated(): ShipPlacement = copy(orientation = orientation.rotated)
 }
 
-/** Tamaño del tablero: Chico 8×8, Clásico 10×10 (el de siempre) y Grande 12×12. */
+/**
+ * Tamaño del tablero: Chico 8×8 (A–H, 1–8), Clásico 10×10 (el de siempre) y Grande 12×12 (A–L,
+ * 1–12). [cells] es el lado. El chico juega sin portaaviones; los otros, con la flota clásica.
+ */
 @Serializable
-enum class BoardSize(val cells: Int) { SMALL(8), CLASSIC(10), LARGE(12) }
+enum class BoardSize(val cells: Int) {
+    SMALL(8), CLASSIC(10), LARGE(12);
+
+    /** Cantidad de celdas del tablero. */
+    val area: Int get() = cells * cells
+
+    /** Las celdas del tablero, por filas. */
+    val coordinates: List<Coordinate> by lazy { (0 until cells).flatMap { r -> (0 until cells).map { c -> Coordinate(r, c) } } }
+
+    /** Un barco de cada uno de estos tipos, del más largo al más corto. */
+    val fleet: List<ShipType> get() = if (this == SMALL) ShipType.entries - ShipType.CARRIER else ShipType.entries
+}
 
 /** Tiempo por turno en los modos de red: sin límite, 30 s o 60 s. */
 @Serializable
@@ -153,16 +163,18 @@ data class Fleet internal constructor(val ships: List<ShipPlacement>) {
             validate(config, ships)
 
         internal fun validate(config: GameConfig, ships: List<ShipPlacement>): EngineResult<Fleet> {
+            val fleet = config.boardSize.fleet
+            ships.firstOrNull { it.type !in fleet }?.let { return EngineResult.Err(GameError.ShipNotInFleet(it.type)) }
             ships.groupBy { it.type }.entries.firstOrNull { it.value.size > 1 }?.let {
                 return EngineResult.Err(GameError.DuplicateShip(it.key))
             }
-            val missing = ShipType.entries.toSet() - ships.map { it.type }.toSet()
+            val missing = fleet.toSet() - ships.map { it.type }.toSet()
             if (missing.isNotEmpty()) return EngineResult.Err(GameError.IncompleteFleet(missing))
             for (ship in ships) {
                 val check = PlacementRules.check(config, ships.filter { it.type != ship.type }, ship)
                 if (!check.isValid) return EngineResult.Err(check.errors.first())
             }
-            return EngineResult.Ok(Fleet(ShipType.entries.map { type -> ships.first { it.type == type } }))
+            return EngineResult.Ok(Fleet(fleet.map { type -> ships.first { it.type == type } }))
         }
     }
 }

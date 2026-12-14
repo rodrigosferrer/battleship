@@ -204,11 +204,13 @@ class TournamentRulesTest {
         assertDenied(report(ana, anaUid, betoUid).trySet(result(caroUid)))
         // Números que no pueden ser.
         assertDenied(report(ana, anaUid, betoUid).trySet(result(anaUid, shots = 10, hits = 11)))
-        assertDenied(report(ana, anaUid, betoUid).trySet(result(anaUid, shots = 101, hits = 17)))
+        assertDenied(report(ana, anaUid, betoUid).trySet(result(anaUid, shots = 145, hits = 17)))
         assertDenied(report(ana, anaUid, betoUid).trySet(result(anaUid, shots = -1, hits = -1)))
         assertDenied(report(ana, anaUid, betoUid).trySet(mapOf("winner" to anaUid, "shots" to 40.5, "hits" to 17)))
         assertDenied(report(ana, anaUid, betoUid).trySet(mapOf("winner" to anaUid, "shots" to 40)))
         assertDenied(report(ana, anaUid, betoUid).trySet(result(anaUid) + ("extra" to true)))
+        // Hasta 144 tiros, las celdas del tablero grande (12×12).
+        assertNull(report(ana, anaUid, betoUid).trySet(result(anaUid, shots = 120, hits = 17)))
         assertNull(report(ana, anaUid, betoUid).trySet(result(anaUid)))
         // Un informe no se borra.
         assertDenied(report(ana, anaUid, betoUid).trySet(null))

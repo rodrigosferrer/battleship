@@ -27,6 +27,9 @@ sealed interface GameError {
     data class ShipsTouching(val ship: ShipType, val other: ShipType) : GameError
     data class ShipNotPlaced(val ship: ShipType) : GameError
     data class DuplicateShip(val ship: ShipType) : GameError
+
+    /** El barco no es de la flota de este tamaño de tablero (el portaaviones en el chico). */
+    data class ShipNotInFleet(val ship: ShipType) : GameError
     data class IncompleteFleet(val missing: Set<ShipType>) : GameError
 
     // Partida

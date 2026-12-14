@@ -20,7 +20,7 @@ data class PlacementDraft(
 
     /** Barcos que todavía no están en el tablero. */
     val docked: List<ShipType>
-        get() = ShipType.entries.filter { layout.ship(it) == null && pending?.type != it }
+        get() = layout.config.boardSize.fleet.filter { layout.ship(it) == null && pending?.type != it }
 
     fun ship(type: ShipType): ShipPlacement? = if (pending?.type == type) pending else layout.ship(type)
 

@@ -191,6 +191,7 @@ fun BattleScreen(
     }
     val rivalBoard: @Composable (Modifier) -> Unit = { modifier ->
         BattleBoard(
+            target.size,
             cellAt = { position ->
                 val c = position.coordinate
                 val placement = when {
@@ -218,6 +219,7 @@ fun BattleScreen(
     }
     val ownBoard: @Composable (Modifier) -> Unit = { modifier ->
         BattleBoard(
+            own.size,
             cellAt = { own.cellAt(it, ownFleet) },
             modifier = modifier,
             overlay = {

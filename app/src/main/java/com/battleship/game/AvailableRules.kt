@@ -22,7 +22,7 @@ data class AvailableRules(
     )
 
     companion object {
-        /** Lo que ofrece la app hoy: el tiempo por turno (solo en los modos de red). */
-        val CURRENT = AvailableRules(turnTimer = true)
+        /** Lo que ofrece la app hoy: el tamaño del tablero y el tiempo por turno (solo en los modos de red). */
+        val CURRENT = AvailableRules(boardSize = true, turnTimer = true)
     }
 }

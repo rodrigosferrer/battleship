@@ -879,3 +879,81 @@ Mejor en la liga: `densidad/densidad/tras-tres/max-prob`.
 | Difícil vs Normal | 287 de 500 (57.4 %) |
 | Extremo vs Difícil | 297 de 500 (59.4 %) |
 
+## Niveles en el tablero Chico 8×8
+
+Flota: battleship (4), cruiser (3), submarine (3), destroyer (2). Tiros promedio para hundir toda la flota en solitario (1000 partidas, las mismas flotas para los cuatro niveles) y porcentaje de victorias del nivel más alto en duelos entre niveles vecinos (500 partidas). ✅ si los tiros promedio bajan de nivel en nivel.
+
+| Variantes | Fácil | Normal | Difícil | Extremo | Orden | Normal vs Fácil | Difícil vs Normal | Extremo vs Difícil |
+|---|---:|---:|---:|---:|:-:|---:|---:|---:|
+| clásicas | 60.0 | 32.7 | 28.3 | 26.0 | ✅ | 100.0 % | 68.2 % | 66.0 % |
+| salvas | 61.2 | 39.7 | 35.1 | 34.8 | ✅ | 99.8 % | 61.0 % | 52.2 % |
+| barcos pegados | 60.3 | 39.2 | 32.4 | 29.3 | ✅ | 98.4 % | 66.4 % | 65.0 % |
+| barcos pegados + salvas | 61.4 | 43.9 | 38.4 | 37.2 | ✅ | 99.4 % | 59.8 % | 37.4 % ⚠️ |
+| repetir turno | 60.1 | 32.5 | 28.4 | 26.1 | ✅ | 99.8 % | 66.6 % | 66.8 % |
+| repetir turno + salvas | 61.4 | 39.4 | 35.1 | 34.6 | ✅ | 97.0 % | 58.0 % | 51.2 % |
+| repetir turno + barcos pegados | 59.9 | 38.7 | 32.9 | 29.7 | ✅ | 96.8 % | 66.4 % | 67.6 % |
+| repetir turno + barcos pegados + salvas | 61.3 | 44.0 | 38.8 | 36.2 | ✅ | 96.2 % | 56.2 % | 59.2 % |
+
+| Variantes | Fácil | Normal | Difícil | Extremo |
+|---|---|---|---|---|
+| clásicas | `azar/sin-persecucion/enseguida/todo-perseguir` | `azar/vecinas/enseguida/todo-perseguir` | `barrido/vecinas/enseguida/todo-perseguir` | `densidad/densidad/enseguida/todo-perseguir` |
+| salvas | `azar/sin-persecucion/enseguida/todo-perseguir` | `azar/vecinas/enseguida/todo-perseguir` | `barrido/vecinas/enseguida/todo-perseguir` | `densidad/densidad/enseguida/mitad` |
+| barcos pegados | `azar/sin-persecucion/enseguida/todo-perseguir` | `azar/vecinas/enseguida/todo-perseguir` | `barrido/vecinas/enseguida/todo-perseguir` | `densidad/densidad/enseguida/todo-perseguir` |
+| barcos pegados + salvas | `azar/sin-persecucion/enseguida/todo-perseguir` | `azar/vecinas/enseguida/todo-perseguir` | `barrido/vecinas/enseguida/todo-perseguir` | `densidad/densidad/tras-tres/todo-perseguir` |
+| repetir turno | `azar/sin-persecucion/enseguida/todo-perseguir` | `azar/vecinas/enseguida/todo-perseguir` | `barrido/vecinas/enseguida/todo-perseguir` | `densidad/densidad/enseguida/todo-perseguir` |
+| repetir turno + salvas | `azar/sin-persecucion/enseguida/todo-perseguir` | `azar/vecinas/enseguida/todo-perseguir` | `barrido/vecinas/enseguida/todo-perseguir` | `densidad/densidad/enseguida/mitad` |
+| repetir turno + barcos pegados | `azar/sin-persecucion/enseguida/todo-perseguir` | `azar/vecinas/enseguida/todo-perseguir` | `barrido/vecinas/enseguida/todo-perseguir` | `densidad/densidad/enseguida/todo-perseguir` |
+| repetir turno + barcos pegados + salvas | `azar/sin-persecucion/enseguida/todo-perseguir` | `azar/vecinas/enseguida/todo-perseguir` | `barrido/vecinas/enseguida/todo-perseguir` | `densidad/densidad/enseguida/max-prob` |
+
+## Niveles en el tablero Clásico 10×10
+
+Flota: carrier (5), battleship (4), cruiser (3), submarine (3), destroyer (2). Tiros promedio para hundir toda la flota en solitario (1000 partidas, las mismas flotas para los cuatro niveles) y porcentaje de victorias del nivel más alto en duelos entre niveles vecinos (500 partidas). ✅ si los tiros promedio bajan de nivel en nivel.
+
+| Variantes | Fácil | Normal | Difícil | Extremo | Orden | Normal vs Fácil | Difícil vs Normal | Extremo vs Difícil |
+|---|---:|---:|---:|---:|:-:|---:|---:|---:|
+| clásicas | 95.3 | 50.1 | 42.4 | 38.3 | ✅ | 100.0 % | 74.2 % | 68.0 % |
+| salvas | 97.1 | 60.4 | 52.8 | 49.9 | ✅ | 100.0 % | 68.6 % | 56.2 % |
+| barcos pegados | 95.4 | 58.3 | 49.9 | 44.8 | ✅ | 99.0 % | 70.6 % | 68.8 % |
+| barcos pegados + salvas | 96.7 | 69.6 | 60.1 | 55.5 | ✅ | 100.0 % | 61.0 % | 55.8 % |
+| repetir turno | 95.5 | 50.4 | 42.7 | 38.6 | ✅ | 100.0 % | 73.4 % | 68.8 % |
+| repetir turno + salvas | 97.1 | 60.5 | 53.2 | 49.8 | ✅ | 99.4 % | 59.6 % | 53.0 % |
+| repetir turno + barcos pegados | 95.4 | 59.3 | 50.0 | 44.8 | ✅ | 98.2 % | 69.8 % | 64.0 % |
+| repetir turno + barcos pegados + salvas | 97.2 | 69.5 | 60.5 | 55.7 | ✅ | 97.6 % | 57.4 % | 59.4 % |
+
+| Variantes | Fácil | Normal | Difícil | Extremo |
+|---|---|---|---|---|
+| clásicas | `azar/sin-persecucion/enseguida/todo-perseguir` | `azar/vecinas/enseguida/todo-perseguir` | `barrido/vecinas/enseguida/todo-perseguir` | `densidad/densidad/enseguida/todo-perseguir` |
+| salvas | `azar/sin-persecucion/enseguida/todo-perseguir` | `azar/vecinas/enseguida/todo-perseguir` | `barrido/vecinas/enseguida/todo-perseguir` | `densidad/densidad/enseguida/mitad` |
+| barcos pegados | `azar/sin-persecucion/enseguida/todo-perseguir` | `azar/vecinas/enseguida/todo-perseguir` | `barrido/vecinas/enseguida/todo-perseguir` | `densidad/densidad/enseguida/todo-perseguir` |
+| barcos pegados + salvas | `azar/sin-persecucion/enseguida/todo-perseguir` | `azar/vecinas/enseguida/todo-perseguir` | `barrido/vecinas/enseguida/todo-perseguir` | `densidad/densidad/tras-tres/todo-perseguir` |
+| repetir turno | `azar/sin-persecucion/enseguida/todo-perseguir` | `azar/vecinas/enseguida/todo-perseguir` | `barrido/vecinas/enseguida/todo-perseguir` | `densidad/densidad/enseguida/todo-perseguir` |
+| repetir turno + salvas | `azar/sin-persecucion/enseguida/todo-perseguir` | `azar/vecinas/enseguida/todo-perseguir` | `barrido/vecinas/enseguida/todo-perseguir` | `densidad/densidad/enseguida/mitad` |
+| repetir turno + barcos pegados | `azar/sin-persecucion/enseguida/todo-perseguir` | `azar/vecinas/enseguida/todo-perseguir` | `barrido/vecinas/enseguida/todo-perseguir` | `densidad/densidad/enseguida/todo-perseguir` |
+| repetir turno + barcos pegados + salvas | `azar/sin-persecucion/enseguida/todo-perseguir` | `azar/vecinas/enseguida/todo-perseguir` | `barrido/vecinas/enseguida/todo-perseguir` | `densidad/densidad/enseguida/max-prob` |
+
+## Niveles en el tablero Grande 12×12
+
+Flota: carrier (5), battleship (4), cruiser (3), submarine (3), destroyer (2). Tiros promedio para hundir toda la flota en solitario (1000 partidas, las mismas flotas para los cuatro niveles) y porcentaje de victorias del nivel más alto en duelos entre niveles vecinos (500 partidas). ✅ si los tiros promedio bajan de nivel en nivel.
+
+| Variantes | Fácil | Normal | Difícil | Extremo | Orden | Normal vs Fácil | Difícil vs Normal | Extremo vs Difícil |
+|---|---:|---:|---:|---:|:-:|---:|---:|---:|
+| clásicas | 136.8 | 71.3 | 58.5 | 52.5 | ✅ | 100.0 % | 72.0 % | 67.0 % |
+| salvas | 138.9 | 83.0 | 69.4 | 64.4 | ✅ | 100.0 % | 62.4 % | 64.4 % |
+| barcos pegados | 136.9 | 82.7 | 65.3 | 58.5 | ✅ | 98.8 % | 73.4 % | 69.4 % |
+| barcos pegados + salvas | 138.5 | 90.8 | 77.5 | 70.8 | ✅ | 100.0 % | 64.2 % | 52.0 % |
+| repetir turno | 136.8 | 71.3 | 58.3 | 52.6 | ✅ | 99.8 % | 69.4 % | 73.0 % |
+| repetir turno + salvas | 138.5 | 82.6 | 69.6 | 64.2 | ✅ | 99.6 % | 60.6 % | 62.6 % |
+| repetir turno + barcos pegados | 137.0 | 81.7 | 66.3 | 58.9 | ✅ | 99.2 % | 72.0 % | 67.6 % |
+| repetir turno + barcos pegados + salvas | 138.4 | 91.2 | 77.5 | 69.8 | ✅ | 100.0 % | 57.2 % | 59.4 % |
+
+| Variantes | Fácil | Normal | Difícil | Extremo |
+|---|---|---|---|---|
+| clásicas | `azar/sin-persecucion/enseguida/todo-perseguir` | `azar/vecinas/enseguida/todo-perseguir` | `barrido/vecinas/enseguida/todo-perseguir` | `densidad/densidad/enseguida/todo-perseguir` |
+| salvas | `azar/sin-persecucion/enseguida/todo-perseguir` | `azar/vecinas/enseguida/todo-perseguir` | `barrido/vecinas/enseguida/todo-perseguir` | `densidad/densidad/enseguida/mitad` |
+| barcos pegados | `azar/sin-persecucion/enseguida/todo-perseguir` | `azar/vecinas/enseguida/todo-perseguir` | `barrido/vecinas/enseguida/todo-perseguir` | `densidad/densidad/enseguida/todo-perseguir` |
+| barcos pegados + salvas | `azar/sin-persecucion/enseguida/todo-perseguir` | `azar/vecinas/enseguida/todo-perseguir` | `barrido/vecinas/enseguida/todo-perseguir` | `densidad/densidad/tras-tres/todo-perseguir` |
+| repetir turno | `azar/sin-persecucion/enseguida/todo-perseguir` | `azar/vecinas/enseguida/todo-perseguir` | `barrido/vecinas/enseguida/todo-perseguir` | `densidad/densidad/enseguida/todo-perseguir` |
+| repetir turno + salvas | `azar/sin-persecucion/enseguida/todo-perseguir` | `azar/vecinas/enseguida/todo-perseguir` | `barrido/vecinas/enseguida/todo-perseguir` | `densidad/densidad/enseguida/mitad` |
+| repetir turno + barcos pegados | `azar/sin-persecucion/enseguida/todo-perseguir` | `azar/vecinas/enseguida/todo-perseguir` | `barrido/vecinas/enseguida/todo-perseguir` | `densidad/densidad/enseguida/todo-perseguir` |
+| repetir turno + barcos pegados + salvas | `azar/sin-persecucion/enseguida/todo-perseguir` | `azar/vecinas/enseguida/todo-perseguir` | `barrido/vecinas/enseguida/todo-perseguir` | `densidad/densidad/enseguida/max-prob` |
+
