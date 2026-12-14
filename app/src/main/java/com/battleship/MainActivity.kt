@@ -37,9 +37,11 @@ import com.battleship.ui.Gallery
 import com.battleship.ui.MainMenu
 import com.battleship.ui.Rules
 import com.battleship.ui.SettingsScreen
+import com.battleship.game.CampaignStore
 import com.battleship.game.ComputerStatsStore
 import com.battleship.game.LocalMatchStore
 import com.battleship.ui.StatsScreen
+import com.battleship.ui.game.CampaignSetup
 import com.battleship.ui.game.ComputerSetup
 import com.battleship.ui.game.LocalGame
 import com.battleship.ui.game.LocalSetup
@@ -65,6 +67,7 @@ class MainActivity : ComponentActivity() {
         val settings = Settings(applicationContext)
         val matches = LocalMatchStore.get(applicationContext)
         val statsStore = ComputerStatsStore.get(applicationContext)
+        val campaignStore = CampaignStore.get(applicationContext)
         feedback = Feedback(applicationContext, settings)
         setContent {
             val theme = settings.current.theme.theme
@@ -83,7 +86,7 @@ class MainActivity : ComponentActivity() {
                 ) {
                     Box(Modifier.fillMaxSize()) {
                         theme.Background(Modifier.matchParentSize())
-                        Navigation(settings, matches, statsStore, Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing))
+                        Navigation(settings, matches, statsStore, campaignStore, Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing))
                     }
                 }
             }
@@ -123,6 +126,7 @@ private object Route {
     const val LocalGame = "local_game"
     const val LocalMatch = "local_match"
     const val ComputerGame = "computer_game"
+    const val Campaign = "campaign"
     const val Stats = "stats"
     const val NearbyGame = "nearby_game"
     const val Online = "online"
@@ -130,7 +134,13 @@ private object Route {
 }
 
 @Composable
-private fun Navigation(settings: Settings, matches: LocalMatchStore, statsStore: ComputerStatsStore, modifier: Modifier) {
+private fun Navigation(
+    settings: Settings,
+    matches: LocalMatchStore,
+    statsStore: ComputerStatsStore,
+    campaignStore: CampaignStore,
+    modifier: Modifier,
+) {
     val nav = rememberNavController()
     val feedback = LocalFeedback.current
     fun go(route: String) {
@@ -170,6 +180,7 @@ private fun Navigation(settings: Settings, matches: LocalMatchStore, statsStore:
                 },
                 onLocal = { go(Route.LocalGame) },
                 onComputer = { go(Route.ComputerGame) },
+                onCampaign = { go(Route.Campaign) },
                 onNearby = { go(Route.NearbyGame) },
                 savedOnline = online.saved?.rivalName,
                 discardOnlineText = linked?.takeIf { it.battle && !it.reported }
@@ -213,10 +224,22 @@ private fun Navigation(settings: Settings, matches: LocalMatchStore, statsStore:
                 nav.navigate(Route.LocalMatch) { popUpTo(Route.Menu) }
             }, onBack = back)
         }
+        composable(Route.Campaign) {
+            CampaignSetup(matches, statsStore, campaignStore, settings.current.playerName, onStarted = {
+                nav.navigate(Route.LocalMatch) { popUpTo(Route.Campaign) }
+            }, onBack = back)
+        }
         composable(Route.LocalMatch) {
-            LocalGame(matches, statsStore, onExit = {
+            LocalGame(matches, statsStore, campaignStore, onExit = {
+                // Al salir hacia la campaña, la partida que se va todavía se recompone sin partida y llama acá.
+                if (nav.currentBackStackEntry?.destination?.route != Route.LocalMatch) return@LocalGame
                 if (!nav.popBackStack(Route.Menu, inclusive = false)) {
                     nav.navigate(Route.Menu) { popUpTo(0) }
+                }
+            }, onCampaign = {
+                // Si la partida se retomó desde el menú, la campaña no está en la pila.
+                if (!nav.popBackStack(Route.Campaign, inclusive = false)) {
+                    nav.navigate(Route.Campaign) { popUpTo(Route.Menu) }
                 }
             })
         }

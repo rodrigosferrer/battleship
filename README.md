@@ -120,6 +120,29 @@ Desde el menú, «Jugar contra la computadora» pide el nivel y las variantes. S
 
 Las estrategias de cada nivel están en `engine/src/main/kotlin/com/battleship/engine/ai/Computer.kt` (`Difficulty.strategy`) y las simulaciones que las eligieron, en `docs/simulaciones.md`.
 
+### Campaña
+
+«Campaña», junto a «Jugar contra la computadora» en el menú, son diez batallas fijas contra la computadora que suben de dificultad. La pantalla de la campaña muestra cada batalla con su estado (ganada, actual o bloqueada), su nivel, su tablero y sus reglas. Al principio solo está abierta la batalla 1; ganar la batalla actual abre la siguiente. Las batallas ya ganadas se pueden volver a jugar sin perder el progreso, ganes o pierdas.
+
+Cada batalla se juega como una partida contra la computadora con ese nivel y esas reglas: colocación, batalla, pantalla final y continuar tras cerrar la app. Usa la misma partida guardada que los otros modos, así que empezar una batalla con otra partida en curso pide confirmar el reemplazo. La pantalla final no tiene revancha: tras ganar ofrece «Siguiente batalla», tras perder «Reintentar», y siempre «Volver a la campaña». Ganar la batalla 10 completa la campaña; sigue completa y todas las batallas quedan para volver a jugar. Cada partida de la campaña suma una vez a las estadísticas de su nivel, como cualquier partida contra la computadora. No hay tiempo por turno.
+
+| # | Nivel | Tablero | Reglas |
+|---|---|---|---|
+| 1 | Fácil | Chico (8×8) | Clásicas |
+| 2 | Fácil | Clásico (10×10) | Repetir turno al acertar |
+| 3 | Normal | Chico (8×8) | Barcos pueden tocarse |
+| 4 | Normal | Clásico (10×10) | Ocultar barcos al final |
+| 5 | Normal | Clásico (10×10) | Tiros especiales |
+| 6 | Difícil | Clásico (10×10) | Salvas |
+| 7 | Difícil | Grande (12×12) | Repetir turno al acertar |
+| 8 | Difícil | Clásico (10×10) | Barcos pueden tocarse, tiros especiales |
+| 9 | Extremo | Clásico (10×10) | Salvas, tiros especiales |
+| 10 | Extremo | Grande (12×12) | Barcos pueden tocarse, tiros especiales |
+
+Por qué este orden: el nivel nunca baja, y cada nivel presenta las reglas de a una antes de combinarlas. Las dos primeras batallas, en Fácil, enseñan el juego en un tablero chico y después «repetir turno», que ayuda a quien acierta. Normal suma de a una las variantes que cambian cómo se busca: barcos pegados en el tablero chico, ocultar barcos al final y, en la batalla 5, los tiros especiales. Difícil trae las salvas y el tablero grande por separado, y después combina una variante con los especiales. Extremo cierra con dos combinaciones; la última es en 12×12, el tablero más largo de barrer, con barcos que pueden tocarse. Así aparecen los tres tamaños, las cuatro variantes y los tiros especiales, que llegan a más tardar en la batalla 5. La lista está en `app/src/main/java/com/battleship/game/Campaign.kt` (`Campaign.battles`) y sus reglas se prueban en `CampaignTest`.
+
+El progreso se guarda en el dispositivo, en las preferencias propias `campaign` (clave `won`: cuántas batallas seguidas se ganaron), separadas de `local_match`, `computer_stats` y `remembered_rules`. Sobrevive a cerrar la app y a las actualizaciones. «Reiniciar campaña» lo borra tras pedir confirmación y deja abierta solo la batalla 1; las estadísticas no cambian. La partida guardada recuerda a qué batalla pertenece (clave `campaign`), así que al continuarla sigue siendo esa batalla, y ganarla abre la siguiente una sola vez. Capturas: `docs/capturas/campana/`.
+
 ## Jugar en dos dispositivos
 
 Usa Nearby Connections, así que los dos dispositivos necesitan los servicios de Google Play. Sin ellos, el modo muestra que no está disponible. Al entrar, la app explica para qué pide los permisos y después los solicita.

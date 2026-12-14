@@ -30,6 +30,9 @@ import com.battleship.engine.GameConfig
 import com.battleship.engine.Player
 import com.battleship.engine.ai.Difficulty
 import com.battleship.theme.BattleOutcome
+import com.battleship.game.Campaign
+import com.battleship.game.CampaignBattleState
+import com.battleship.game.CampaignStore
 import com.battleship.game.ComputerStatsStore
 import com.battleship.game.LocalMatch
 import com.battleship.game.LocalMatchStore
@@ -80,6 +83,30 @@ fun ComputerSetup(
 }
 
 /**
+ * Lista de la campaña. Empezar una batalla usa la misma partida guardada que los demás modos: si
+ * hay otra en curso, pide confirmar el reemplazo.
+ */
+@Composable
+fun CampaignSetup(
+    store: LocalMatchStore,
+    statsStore: ComputerStatsStore,
+    campaignStore: CampaignStore,
+    playerName: String,
+    onStarted: () -> Unit,
+    onBack: () -> Unit,
+) {
+    val start = rememberMatchStarter(store, statsStore, onStarted)
+    val person = playerName.trim().ifEmpty { stringResource(R.string.player_default) }
+    val levels = Difficulty.entries.associateWith { stringResource(R.string.computer_name, stringResource(it.label)) }
+    CampaignScreen(
+        progress = campaignStore.progress,
+        onPlay = { index -> start(Campaign.start(index, person, levels.getValue(Campaign.battles[index].level))) },
+        onReset = { campaignStore.reset() },
+        onBack = onBack,
+    )
+}
+
+/**
  * Devuelve la función que empieza una partida: si hay otra guardada (sea por turnos o contra la
  * computadora, porque hay una sola), muestra el diálogo para confirmar el reemplazo.
  */
@@ -126,7 +153,13 @@ private fun rememberMatchStarter(
  * el dispositivo, también al volver de segundo plano o tras un cierre del sistema.
  */
 @Composable
-fun LocalGame(store: LocalMatchStore, statsStore: ComputerStatsStore, onExit: () -> Unit) {
+fun LocalGame(
+    store: LocalMatchStore,
+    statsStore: ComputerStatsStore,
+    campaignStore: CampaignStore,
+    onExit: () -> Unit,
+    onCampaign: () -> Unit,
+) {
     val match = store.match
     if (match == null) {
         LaunchedEffect(Unit) { onExit() }
@@ -142,7 +175,7 @@ fun LocalGame(store: LocalMatchStore, statsStore: ComputerStatsStore, onExit: ()
     BackHandler {
         if (store.match?.phase is MatchPhase.Finished) {
             store.discard()
-            onExit()
+            if (match.campaignBattle != null) onCampaign() else onExit()
         } else abandoning = true
     }
 
@@ -168,14 +201,17 @@ fun LocalGame(store: LocalMatchStore, statsStore: ComputerStatsStore, onExit: ()
                     onAbandon = { abandoning = true },
                 )
             }
-            phase is MatchPhase.Battle && match.computer != null -> ComputerBattle(store, statsStore, match, phase) { abandoning = true }
+            phase is MatchPhase.Battle && match.computer != null -> ComputerBattle(store, statsStore, campaignStore, match, phase) { abandoning = true }
             phase is MatchPhase.Battle -> LocalBattle(store, match, phase) { abandoning = true }
             phase is MatchPhase.Finished -> {
                 val state = phase.state
                 val stats = state.stats()
                 val computer = match.computer
                 if (computer != null) {
-                    LaunchedEffect(match.id) { statsStore.recordMatch(match) }
+                    LaunchedEffect(match.id) {
+                        statsStore.recordMatch(match)
+                        campaignStore.record(match)
+                    }
                 }
                 val computerRecord = computer?.let {
                     val levelStats = statsStore.stats.recordMatch(match).of(it.level)
@@ -186,21 +222,40 @@ fun LocalGame(store: LocalMatchStore, statsStore: ComputerStatsStore, onExit: ()
                         levelStats.losses,
                     )
                 }
+                // Campaña: sin revancha; tras ganar, la batalla siguiente; tras perder, reintentar.
+                val battle = match.campaignBattle
+                val won = state.winner == Player.ONE
+                // Si se reinició la campaña durante la partida, no se ofrece una batalla bloqueada.
+                val next = battle?.let { if (won) it + 1 else it }?.takeIf {
+                    it in Campaign.battles.indices && campaignStore.progress.state(it) != CampaignBattleState.LOCKED
+                }
+                val nextComputer = next?.let { stringResource(R.string.computer_name, stringResource(Campaign.battles[it].level.label)) }
                 GameOverScreen(
                     winnerName = match.name(state.winner ?: Player.ONE),
                     players = Player.entries.map { p ->
                         val shown = FinalBoards.local(state, p, vsComputer = computer != null)
                         PlayerSummary(match.name(p), stats.of(p), shown.board, shown.fleet)
                     },
-                    onRematch = { store.set(match.rematch()) },
+                    onRematch = {
+                        if (next == null) store.set(match.rematch())
+                        else store.set(Campaign.start(next, match.names[0], nextComputer!!))
+                    },
                     onMenu = {
                         store.discard()
-                        onExit()
+                        if (battle != null) onCampaign() else onExit()
                     },
                     // En un dispositivo se celebra al ganador; contra la computadora, la persona ve si perdió.
                     outcome = if (computer != null && state.winner == Player.TWO) BattleOutcome.Defeat
                     else BattleOutcome.Victory,
                     computerRecord = computerRecord,
+                    showRematch = battle == null || next != null,
+                    rematchLabel = when {
+                        battle == null -> null
+                        won -> stringResource(R.string.campaign_next)
+                        else -> stringResource(R.string.campaign_retry)
+                    },
+                    notice = if (won && battle == Campaign.battles.lastIndex) stringResource(R.string.campaign_complete) else null,
+                    menuLabel = if (battle != null) R.string.campaign_back else R.string.menu,
                 )
             }
         }
@@ -282,6 +337,7 @@ private fun LocalBattle(store: LocalMatchStore, match: LocalMatch, phase: MatchP
 private fun ComputerBattle(
     store: LocalMatchStore,
     statsStore: ComputerStatsStore,
+    campaignStore: CampaignStore,
     match: LocalMatch,
     phase: MatchPhase.Battle,
     onAbandon: () -> Unit,
@@ -300,6 +356,7 @@ private fun ComputerBattle(
         when {
             state.isOver -> {
                 statsStore.recordMatch(match)
+                campaignStore.record(match)
                 if (report != null) delay(FINISH_DELAY_MS)
                 store.update { it.finish() }
             }

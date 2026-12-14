@@ -47,6 +47,8 @@ data class LocalMatch(
     val computer: ComputerOpponent? = null,
     /** Identificador único de la partida, conservado al guardar/restaurar y renovado en cada revancha. */
     val id: String = newMatchId(),
+    /** Si no es null, es la batalla de la campaña (índice en [Campaign.battles]) que se está jugando. */
+    val campaignBattle: Int? = null,
 ) {
     /** Abandonar esta partida ahora cuenta como derrota contra la computadora. */
     val countsAsLossOnAbandon: Boolean
@@ -215,7 +217,7 @@ object LocalMatchCodec {
             "first_player" to match.firstPlayer.name,
         ) + (match.computer?.let { c ->
             mapOf("opponent" to "computer", "level" to c.level.name, "seed" to c.seed.toString())
-        } ?: emptyMap())
+        } ?: emptyMap()) + (match.campaignBattle?.let { mapOf("campaign" to it.toString()) } ?: emptyMap())
         return when (val phase = match.phase) {
             is MatchPhase.Placing -> base + buildMap {
                 put("phase", "placing")
@@ -269,7 +271,11 @@ object LocalMatchCodec {
             else -> return null
         }
         val id = values["id"]?.takeIf { it.isNotBlank() } ?: newMatchId()
-        return LocalMatch(config, names, first, phase, curtain = computer == null, computer = computer, id = id)
+        // Clave nueva sin cambiar VERSION: sin ella la partida no es de la campaña.
+        val campaign = values["campaign"]?.let { text ->
+            text.toIntOrNull()?.takeIf { computer != null && it in Campaign.battles.indices } ?: return null
+        }
+        return LocalMatch(config, names, first, phase, curtain = computer == null, computer = computer, id = id, campaignBattle = campaign)
     }
 
     private fun player(value: String?): Player? = Player.entries.firstOrNull { it.name == value }
