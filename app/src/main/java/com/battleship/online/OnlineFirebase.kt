@@ -18,7 +18,7 @@ sealed interface OnlineSetup {
      */
     data class Ready(val app: FirebaseApp, val emulatorHost: String?, val webClientId: String?) : OnlineSetup {
         val auth: FirebaseAuth get() = FirebaseAuth.getInstance(app)
-        val database: FirebaseDatabase get() = OnlineFirebase.database(app)
+        val backend: OnlineBackend get() = firebaseBackend(OnlineFirebase.database(app), auth)
     }
 }
 

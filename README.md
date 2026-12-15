@@ -7,10 +7,31 @@ Base del juego para Android, en español, en vertical u horizontal (gira con el 
 Necesitás un JDK 17 o 21, Android SDK Platform 37.0, Build Tools 36.0.0 y Platform Tools para instalar por USB. Indicá dónde está el SDK con `ANDROID_HOME` o con `sdk.dir` en un `local.properties` local. El wrapper descarga la versión de Gradle indicada por el proyecto.
 
 ```sh
-./gradlew :app:assembleDebug :engine:test
+./gradlew :app:assembleDebug :app:testDebugUnitTest :engine:allTests :shared:allTests
 ```
 
 El APK de debug queda en `app/build/outputs/apk/debug/app-debug.apk`. La app requiere Android 8.0 (API 26) o superior y apunta a Android 17 (API 37).
+
+### El código compartido entre Android y la web
+
+Las reglas y la computadora (`:engine`) y la sesión, el protocolo, las salas, los torneos, la tabla, la campaña y los formatos de guardado (`:shared`) están escritos una sola vez, en Kotlin Multiplatform. Se compilan para la JVM, que es lo que usa la app de Android, y para la web (Wasm). Los mismos tests de `src/commonTest` corren en las dos:
+
+```sh
+./gradlew :engine:jvmTest :shared:jvmTest          # Android (JVM)
+./gradlew :engine:wasmJsTest :shared:wasmJsTest    # web (Wasm sobre Node)
+./gradlew :engine:compileKotlinWasmJs :shared:compileKotlinWasmJs    # solo compilar para la web
+```
+
+La primera compilación para la web descarga Node, Yarn y Binaryen; no hace falta instalarlos.
+
+`GoldenFormatsTest` compara los mensajes y los guardados con ejemplos fijos, y `ComputerGoldenTest` los tiros de la computadora: si una plataforma escribe otro texto o tira a otra celda, fallan. Lo que cambia en cada plataforma está en cuatro piezas:
+
+| Pieza | Interfaz en `:shared` | En Android |
+| --- | --- | --- |
+| Base de datos | `OnlineDatabase` | `FirebaseBackend.kt` |
+| Cuenta | `OnlineBackend.uid` | `FirebaseBackend.kt` (el ingreso con Google está en `OnlineAccount`) |
+| Reloj | `GameClock` | `FirebaseBackend.kt` |
+| Guardado | `Storage` | `AndroidStores.kt` (SharedPreferences) |
 
 ## Generar el APK firmado
 
@@ -91,7 +112,7 @@ Con las otras reglas:
 
 La computadora usa los dos en todos los niveles, con lo mismo que vería una persona. Fácil los usa en momentos y lugares al azar; Normal, Difícil y Extremo usan la bomba para rematar un barco tocado o encontrado por el sonar, centrada donde alcanza más casillas prometedoras y solo si cubre más casillas que los tiros del turno, y el sonar para buscar, centrado donde esperan más barcos, cuando el turno vale 2 tiros o menos (con salvas, recién cuando les quedan 2 barcos a flote o menos; si no llega ese momento, no lo usan). En las simulaciones de `docs/simulaciones.md` (sección «Niveles en el tablero … con tiros especiales») el orden Fácil > Normal > Difícil > Extremo se cumple en los tres tamaños.
 
-En dos dispositivos y en línea, los especiales viajan en el mensaje de salva del protocolo 3: el que recibe responde el sonar y resuelve la bomba sobre su propia flota, como cualquier tiro, y la flota nunca viaja antes del final. Las partidas guardadas (un dispositivo, contra la computadora, en línea) vuelven con los especiales que quedan y las marcas del sonar. Las reglas viven en `engine/src/main/kotlin/com/battleship/engine/Shots.kt` (`SpecialShot`) y `GameState.kt`; los tests, en `engine/src/test/kotlin/com/battleship/engine/SpecialShotsTest.kt`. Capturas: `docs/capturas/tiros-especiales/`.
+En dos dispositivos y en línea, los especiales viajan en el mensaje de salva del protocolo 3: el que recibe responde el sonar y resuelve la bomba sobre su propia flota, como cualquier tiro, y la flota nunca viaja antes del final. Las partidas guardadas (un dispositivo, contra la computadora, en línea) vuelven con los especiales que quedan y las marcas del sonar. Las reglas viven en `engine/src/commonMain/kotlin/com/battleship/engine/Shots.kt` (`SpecialShot`) y `GameState.kt`; los tests, en `engine/src/commonTest/kotlin/com/battleship/engine/SpecialShotsTest.kt`. Capturas: `docs/capturas/tiros-especiales/`.
 
 ### Tiempo por turno
 
@@ -103,7 +124,7 @@ En dos dispositivos, en línea y en los torneos, quien crea la partida, la sala 
 - Con «Repetir turno al acertar», cada turno repetido empieza con el reloj entero.
 - Mientras la partida está en pausa (se cortó la conexión, o la app en línea pasó a segundo plano) el reloj se detiene. Al seguir continúa con lo que le quedaba, nunca menos de 10 s. Al retomar una partida en línea después de cerrar la app, el reloj vuelve con lo que tenía guardado, también con 10 s como mínimo.
 
-El reloj vive en `NearbySession` (sección «Reloj del turno»); los tests están en `app/src/test/java/com/battleship/nearby/TurnTimerTest.kt` y `OnlineResumeTest.kt`. Capturas: `docs/capturas/tiempo-por-turno/`.
+El reloj vive en `NearbySession` (sección «Reloj del turno»); los tests están en `shared/src/commonTest/kotlin/com/battleship/nearby/TurnTimerTest.kt` y `OnlineResumeTest.kt`. Capturas: `docs/capturas/tiempo-por-turno/`.
 
 El protocolo entre dispositivos pasó a la **versión 3** porque `GameConfig` suma esos campos: un dispositivo con la versión 2 y otro con la 3 no juegan y piden actualizar la app. Las partidas guardadas, salas y torneos anteriores se cargan con 10×10, sin tiros especiales y sin tiempo por turno.
 
@@ -118,7 +139,7 @@ Desde el menú, «Jugar contra la computadora» pide el nivel y las variantes. S
 | Difícil | Barre el tablero en damero según tu barco más chico a flote y remata lo que toca. |
 | Extremo | Apunta donde es más probable que haya un barco; con salvas reparte los tiros entre buscar y rematar. |
 
-Las estrategias de cada nivel están en `engine/src/main/kotlin/com/battleship/engine/ai/Computer.kt` (`Difficulty.strategy`) y las simulaciones que las eligieron, en `docs/simulaciones.md`.
+Las estrategias de cada nivel están en `engine/src/commonMain/kotlin/com/battleship/engine/ai/Computer.kt` (`Difficulty.strategy`) y las simulaciones que las eligieron, en `docs/simulaciones.md`.
 
 ### Campaña
 
@@ -139,7 +160,7 @@ Cada batalla se juega como una partida contra la computadora con ese nivel y esa
 | 9 | Extremo | Clásico (10×10) | Salvas, tiros especiales |
 | 10 | Extremo | Grande (12×12) | Barcos pueden tocarse, tiros especiales |
 
-Por qué este orden: el nivel nunca baja, y cada nivel presenta las reglas de a una antes de combinarlas. Las dos primeras batallas, en Fácil, enseñan el juego en un tablero chico y después «repetir turno», que ayuda a quien acierta. Normal suma de a una las variantes que cambian cómo se busca: barcos pegados en el tablero chico, ocultar barcos al final y, en la batalla 5, los tiros especiales. Difícil trae las salvas y el tablero grande por separado, y después combina una variante con los especiales. Extremo cierra con dos combinaciones; la última es en 12×12, el tablero más largo de barrer, con barcos que pueden tocarse. Así aparecen los tres tamaños, las cuatro variantes y los tiros especiales, que llegan a más tardar en la batalla 5. La lista está en `app/src/main/java/com/battleship/game/Campaign.kt` (`Campaign.battles`) y sus reglas se prueban en `CampaignTest`.
+Por qué este orden: el nivel nunca baja, y cada nivel presenta las reglas de a una antes de combinarlas. Las dos primeras batallas, en Fácil, enseñan el juego en un tablero chico y después «repetir turno», que ayuda a quien acierta. Normal suma de a una las variantes que cambian cómo se busca: barcos pegados en el tablero chico, ocultar barcos al final y, en la batalla 5, los tiros especiales. Difícil trae las salvas y el tablero grande por separado, y después combina una variante con los especiales. Extremo cierra con dos combinaciones; la última es en 12×12, el tablero más largo de barrer, con barcos que pueden tocarse. Así aparecen los tres tamaños, las cuatro variantes y los tiros especiales, que llegan a más tardar en la batalla 5. La lista está en `shared/src/commonMain/kotlin/com/battleship/game/Campaign.kt` (`Campaign.battles`) y sus reglas se prueban en `CampaignTest`.
 
 El progreso se guarda en el dispositivo, en las preferencias propias `campaign` (clave `won`: cuántas batallas seguidas se ganaron), separadas de `local_match`, `computer_stats` y `remembered_rules`. Sobrevive a cerrar la app y a las actualizaciones. «Reiniciar campaña» lo borra tras pedir confirmación y deja abierta solo la batalla 1; las estadísticas no cambian. La partida guardada recuerda a qué batalla pertenece (clave `campaign`), así que al continuarla sigue siendo esa batalla, y ganarla abre la siguiente una sola vez. Capturas: `docs/capturas/campana/`.
 
@@ -155,9 +176,9 @@ No hace falta internet.
 
 Uno toca «Crear partida», elige las variantes y queda visible. El otro toca «Unirse» y elige la partida por el nombre del jugador. Los dos ven el mismo código y aceptan. Cada dispositivo guarda solo su flota. Los tiros viajan como mensajes y el que los recibe los resuelve. Las flotas se intercambian recién al terminar. Con la variante «Ocultar barcos al final» se siguen intercambiando, pero la pantalla final muestra del rival solo lo que descubriste.
 
-El protocolo está en `app/src/main/java/com/battleship/nearby/Protocol.kt`. Si cambia la forma o el significado de un mensaje, subí `PROTOCOL_VERSION`: dos versiones distintas no juegan entre sí y piden actualizar la app. Si la conexión se corta, la partida queda en pausa y los dispositivos intentan reconectarse durante un minuto.
+El protocolo está en `shared/src/commonMain/kotlin/com/battleship/nearby/Protocol.kt`. Si cambia la forma o el significado de un mensaje, subí `PROTOCOL_VERSION`: dos versiones distintas no juegan entre sí y piden actualizar la app. Si la conexión se corta, la partida queda en pausa y los dispositivos intentan reconectarse durante un minuto.
 
-Los tests de `app/src/test/java/com/battleship/nearby/` juegan partidas completas entre dos sesiones con un transporte falso en memoria.
+Los tests de `shared/src/commonTest/kotlin/com/battleship/nearby/` juegan partidas completas entre dos sesiones con un transporte falso en memoria.
 
 ## Jugar en línea (Firebase)
 
@@ -228,7 +249,7 @@ Los tests instrumentados de `app/src/androidTest/java/com/battleship/online/` co
 - dos sesiones de juego que se tiran unos tiros por la sala, y una que pierde el servidor en plena batalla y vuelve sin tiros perdidos ni repetidos;
 - el saludo después de un corte por silencio (`hello`).
 
-Los tests JVM de `app/src/test/java/com/battleship/online/` juegan partidas en línea completas (`onlineSession`, con la espera de 5 minutos) sobre el transporte falso de Nearby: con y sin salvas, revancha, abandono, un corte de un minuto y uno de más de 5 minutos.
+Los tests de `shared/src/commonTest/kotlin/com/battleship/online/` juegan partidas en línea completas (`onlineSession`, con la espera de 5 minutos) sobre el transporte falso de Nearby: con y sin salvas, revancha, abandono, un corte de un minuto y uno de más de 5 minutos. `OnlineServicesTest` prueba las salas, su transporte y los torneos sobre una base en memoria.
 
 Con un emulador de Android o un dispositivo conectado, corré:
 
@@ -295,16 +316,16 @@ Las partidas no se guardan: son todas las parejas de anotados una vez que el tor
 
 ### Tests de torneos
 
-- `StandingsTest` (JVM, sin Android): el orden de la tabla. Ganadas, duelo entre dos empatados, triple empate por ganadas entre ellos, precisión, empate total con puesto compartido y partidas sin jugar.
-- `TournamentTrackerTest` (JVM): el resultado de una partida del torneo, sobre la sesión en línea de verdad con un transporte falso. Los dos informes con el mismo ganador y los tiros de cada uno; el informe decidido una sola vez al girar, al restaurar la pantalla final y al reabrir; abandono en batalla (derrota) y al ubicar la flota (pendiente); 5 minutos sin conexión (pendiente).
+- `StandingsTest` (JVM y web, sin Android): el orden de la tabla. Ganadas, duelo entre dos empatados, triple empate por ganadas entre ellos, precisión, empate total con puesto compartido y partidas sin jugar.
+- `TournamentTrackerTest` (JVM y web): el resultado de una partida del torneo, sobre la sesión en línea de verdad con un transporte falso. Los dos informes con el mismo ganador y los tiros de cada uno; el informe decidido una sola vez al girar, al restaurar la pantalla final y al reabrir; abandono en batalla (derrota) y al ubicar la flota (pendiente); 5 minutos sin conexión (pendiente).
 - `TournamentPlayTest` (instrumentado, contra el emulador): el que toca «Jugar» espera y el rival entra sin código; los dos tocan a la vez y terminan en la misma sala; cancelar la espera; no empezar una segunda partida mientras se juega otra; el informe escrito una sola vez y también al reabrir el torneo; el resultado de un torneo cerrado no suma.
 - `TournamentServiceTest` y `TournamentRulesTest` (instrumentados, contra el emulador): crear y anotarse, código inexistente, torneo empezado, noveno jugador, salir y sacar, empezar con 2 y con 3, presencia, cerrar y borrar; las reglas de arriba, y los informes escritos directo en la base (dos iguales entran en la tabla, uno solo queda por confirmar, dos distintos no cuentan), y las reglas de `games` y `playing`, cada rechazo con su control positivo. Corren con `scripts/online-tests.sh`, junto con los del modo en línea.
 
 ## Puntos de integración
 
-- `:engine` es Kotlin/JVM puro. El código de producción del motor entra en `engine/src/main/kotlin`.
+- `:engine` (las reglas y la computadora) y `:shared` (todo lo demás que no es pantalla) no dependen de Android: su código entra en `src/commonMain/kotlin`. `:app` es la aplicación de Android.
 - `MainActivity.kt` registra las rutas `local_game`, `computer_game`, `nearby_game` y `online`; las partidas de un dispositivo y contra la computadora se juegan en `local_match`.
-- `com.battleship.online` tiene la configuración de Firebase (`OnlineFirebase`), la cuenta (`OnlineAccount`), las salas (`RoomService`) y el transporte (`RoomTransport`, que se conecta a `NearbySession` con `playInRoom`), y la partida abierta (`OnlineGames`). Los torneos están en `TournamentService`; la partida de un torneo es una partida en línea que `TournamentGames` sigue para anotar el resultado (`TournamentTracker`, `TournamentMatchStore`). Las pantallas del modo están en `ui/online/`. Las de ubicar la flota, batalla y fin que comparten los modos dos dispositivos y en línea están en `ui/remote/RemoteGame.kt`.
+- `com.battleship.online` tiene, en `:app`, la configuración de Firebase (`OnlineFirebase`), la cuenta (`OnlineAccount`) y la base sobre su SDK (`FirebaseBackend`); y en `:shared`, las salas (`RoomService`) y el transporte (`RoomTransport`, que se conecta a `NearbySession` con `playInRoom`), y la partida abierta (`OnlineGames`). Los torneos están en `TournamentService`; la partida de un torneo es una partida en línea que `TournamentGames` sigue para anotar el resultado (`TournamentTracker`, `TournamentMatchStore`). Las pantallas del modo están en `ui/online/`. Las de ubicar la flota, batalla y fin que comparten los modos dos dispositivos y en línea están en `ui/remote/RemoteGame.kt`.
 - Cada tema implementa `BattleshipTheme` desde su paquete en `app/src/main/java/com/battleship/theme/`. En ese mismo paquete puede agregar recursos en `res/` con prefijo `naval_`, `minimal_` o `paper_` para evitar colisiones. Cada paquete tiene su propio `CREDITS.md`.
 - `BattleBoard` usa posiciones de base cero (`row`, `column`) y toma las celdas de un proveedor. Las pantallas pueden usar `LocalBattleshipTheme` para renderizar la flota y los efectos, y `LocalFeedback` para reproducir los eventos según los ajustes del jugador. Arriba y a la izquierda están la proa vertical y la horizontal.
 - El build incluye animaciones de Compose y soporte para fuentes descargadas y empaquetadas. Los sonidos cortos usan `SoundPool` de Android.

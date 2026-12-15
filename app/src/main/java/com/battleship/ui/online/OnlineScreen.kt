@@ -60,6 +60,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.battleship.R
 import com.battleship.engine.GameConfig
 import com.battleship.game.RulesMode
+import com.battleship.game.get
 import com.battleship.nearby.Link
 import com.battleship.nearby.NearbyState
 import com.battleship.nearby.Stage
@@ -183,9 +184,9 @@ private fun OnlineLobby(
             setup = setup,
             saved = saved,
             uid = signedIn.uid,
-            onResume = { room, remainingMs -> OnlineGames.resume(setup.database, saved, room, remainingMs, store) },
+            onResume = { room, remainingMs -> OnlineGames.resume(setup.backend, saved, room, remainingMs, store) },
             onEnded = {
-                OnlineGames.discardSaved(store, setup)
+                OnlineGames.discardSaved(store, setup.backend)
                 onEnded()
             },
             onExit = onExit,
@@ -194,8 +195,8 @@ private fun OnlineLobby(
     }
     val name = onlineName(playerName, signedIn.googleName, stringResource(R.string.nearby_default_name))
     var page by rememberSaveable { mutableStateOf(Page.Home) }
-    val service = remember(setup) { RoomService(setup.database, setup.auth) }
-    val open = { room: Room -> OnlineGames.open(setup.database, room, name, store); page = Page.Home }
+    val service = remember(setup) { RoomService(setup.backend) }
+    val open = { room: Room -> OnlineGames.open(setup.backend, room, name, store); page = Page.Home }
     when (page) {
         Page.Home -> Home(
             setup = setup,
@@ -404,7 +405,7 @@ internal fun ResumeOnline(
 ) {
     val onResume by rememberUpdatedState(onResume)
     val onEnded by rememberUpdatedState(onEnded)
-    val service = remember(setup) { RoomService(setup.database, setup.auth) }
+    val service = remember(setup) { RoomService(setup.backend) }
     var failed by remember { mutableStateOf(false) }
     var attempt by remember { mutableIntStateOf(0) }
     LaunchedEffect(saved.code, attempt) {

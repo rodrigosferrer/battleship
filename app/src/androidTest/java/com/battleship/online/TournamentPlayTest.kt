@@ -2,6 +2,7 @@ package com.battleship.online
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.battleship.engine.GameConfig
+import com.battleship.game.Storage
 import com.battleship.nearby.Role
 import com.google.firebase.FirebaseApp
 import com.google.firebase.database.DatabaseError
@@ -37,9 +38,9 @@ class TournamentPlayTest {
     private lateinit var code: String
     private val config = GameConfig(salvo = true)
 
-    private class MemoryStorage : OnlineMatchStore.Storage {
+    private class MemoryStorage : Storage {
         val values = mutableMapOf<String, String>()
-        override fun read(key: String): String? = values[key]
+        override fun readAll(): Map<String, String> = values.toMap()
         override fun write(values: Map<String, String?>, sync: Boolean) {
             for ((key, value) in values) if (value == null) this.values.remove(key) else this.values[key] = value
         }

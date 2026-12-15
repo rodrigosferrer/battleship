@@ -1,6 +1,7 @@
 package com.battleship.online
 
 import androidx.test.platform.app.InstrumentationRegistry
+import com.battleship.nearby.EndpointInfo
 import com.battleship.nearby.Transport
 import com.battleship.nearby.TransportEvent
 import com.google.firebase.FirebaseApp
@@ -75,6 +76,15 @@ object FirebaseEmulator {
         }
     }
 }
+
+fun RoomService(database: FirebaseDatabase, auth: FirebaseAuth) = RoomService(firebaseBackend(database, auth))
+fun RoomService(database: FirebaseDatabase, auth: FirebaseAuth, newCode: () -> String) = RoomService(firebaseBackend(database, auth), newCode)
+fun TournamentService(database: FirebaseDatabase, auth: FirebaseAuth) = TournamentService(firebaseBackend(database, auth))
+fun TournamentService(database: FirebaseDatabase, auth: FirebaseAuth, newCode: () -> String) =
+    TournamentService(firebaseBackend(database, auth), newCode)
+
+fun RoomTransport(database: FirebaseDatabase, room: Room, resumedInfo: EndpointInfo? = null, downForMs: Long? = null) =
+    RoomTransport(firebaseBackend(database, FirebaseAuth.getInstance(database.app)), room, resumedInfo = resumedInfo, downForMs = downForMs)
 
 /** Escritura en varios lugares; devuelve el error del servidor o null. */
 suspend fun FirebaseDatabase.tryUpdate(values: Map<String, Any?>): DatabaseError? = withTimeout(10_000) {
