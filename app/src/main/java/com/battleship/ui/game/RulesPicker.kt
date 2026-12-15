@@ -33,6 +33,7 @@ import com.battleship.engine.TurnTimer
 import com.battleship.game.AvailableRules
 import com.battleship.game.RulesMode
 import com.battleship.game.RulesStore
+import com.battleship.game.of
 
 /** Las reglas de la pantalla de configuración, que arrancan con las últimas usadas en [mode]. */
 @Composable

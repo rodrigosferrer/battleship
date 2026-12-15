@@ -1,26 +1,28 @@
+import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
-    alias(libs.plugins.kotlin.jvm)
+    alias(libs.plugins.kotlin.multiplatform)
     alias(libs.plugins.serialization)
 }
 
-java {
-    sourceCompatibility = JavaVersion.VERSION_17
-    targetCompatibility = JavaVersion.VERSION_17
-}
-kotlin { compilerOptions { jvmTarget = JvmTarget.JVM_17 } }
+kotlin {
+    jvm { compilerOptions { jvmTarget = JvmTarget.JVM_17 } }
+    @OptIn(ExperimentalWasmDsl::class)
+    wasmJs { nodejs() }
 
-dependencies {
-    implementation(libs.serialization.json)
-    testImplementation(libs.junit)
+    sourceSets {
+        commonMain.dependencies { implementation(libs.serialization.json) }
+        commonTest.dependencies { implementation(kotlin("test")) }
+    }
 }
 
 // Simulador de estrategias de la computadora: ./gradlew :engine:simulate --args="table"
 tasks.register<JavaExec>("simulate") {
     group = "verification"
     description = "Simula estrategias de la computadora (solo, duel, table). Sin argumentos muestra la ayuda."
-    classpath = sourceSets["main"].runtimeClasspath
+    val main = kotlin.jvm().compilations["main"]
+    classpath = main.output.allOutputs + main.runtimeDependencyFiles!!
     mainClass.set("com.battleship.engine.ai.SimulatorKt")
     workingDir = rootProject.projectDir
 }

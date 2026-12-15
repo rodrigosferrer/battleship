@@ -71,6 +71,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.battleship.R
 import com.battleship.engine.GameConfig
 import com.battleship.game.RulesMode
+import com.battleship.game.get
 import com.battleship.nearby.Stage
 import com.battleship.online.MatchStatus
 import com.battleship.online.OnlineGames
@@ -168,8 +169,8 @@ fun TournamentsScreen(playerName: String, onExit: () -> Unit) {
                 return
             }
             val name = onlineName(playerName, signedIn.googleName, stringResource(R.string.nearby_default_name))
-            val service = remember(setup) { TournamentService(setup.database, setup.auth) }
-            val rooms = remember(setup) { RoomService(setup.database, setup.auth) }
+            val service = remember(setup) { TournamentService(setup.backend) }
+            val rooms = remember(setup) { RoomService(setup.backend) }
             // La app se cerró con una partida del torneo en curso: se vuelve a ella.
             val saved = online.saved
             val linked = TournamentGames.active(matchStore, online)
@@ -178,10 +179,10 @@ fun TournamentsScreen(playerName: String, onExit: () -> Unit) {
                     setup = setup,
                     saved = saved,
                     uid = signedIn.uid,
-                    onResume = { room, remainingMs -> TournamentGames.resume(setup, service, matchStore, online, saved, room, remainingMs) },
+                    onResume = { room, remainingMs -> TournamentGames.resume(setup.backend, service, matchStore, online, saved, room, remainingMs) },
                     onEnded = {
                         // Lo que se le debe al torneo por esa partida se resuelve al abrirlo.
-                        OnlineGames.discardSaved(online, setup)
+                        OnlineGames.discardSaved(online, setup.backend)
                         code = linked.tournament
                         page = Page.Detail
                         resumeEnded = true
@@ -213,7 +214,7 @@ fun TournamentsScreen(playerName: String, onExit: () -> Unit) {
                     BackHandler(onBack = toList)
                     val play = { rival: TournamentPlayer, room: Room ->
                         resumeEnded = false
-                        TournamentGames.open(setup, service, matchStore, online, opened, rival, room, name)
+                        TournamentGames.open(setup.backend, service, matchStore, online, opened, rival, room, name)
                     }
                     TournamentDetail(service, rooms, matchStore, online, opened, signedIn.uid, resumeEnded, onOpenMatch = play, onBack = toList)
                 }

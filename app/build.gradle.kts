@@ -125,7 +125,7 @@ tasks.matching { it.name == "packageRelease" || it.name == "bundleRelease" }.con
 }
 
 dependencies {
-    implementation(project(":engine"))
+    implementation(project(":shared"))
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.material)
     implementation(libs.compose.animation)

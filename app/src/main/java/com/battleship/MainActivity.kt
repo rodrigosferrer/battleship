@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.battleship.game.get
 import com.battleship.theme.FeedbackEvent
 import com.battleship.theme.LocalBattleshipTheme
 import com.battleship.ui.Brand
@@ -187,8 +188,8 @@ private fun Navigation(
                     ?.let { stringResource(R.string.discard_tournament_game_text, it.rivalName) },
                 onContinueOnline = { go(if (linked != null) Route.Tournaments else Route.Online) },
                 onDiscardOnline = {
-                    val setup = OnlineFirebase.setup(context) as? OnlineSetup.Ready
-                    if (!TournamentGames.discardSaved(tournamentMatch, online, setup)) OnlineGames.discardSaved(online, setup)
+                    val backend = (OnlineFirebase.setup(context) as? OnlineSetup.Ready)?.backend
+                    if (!TournamentGames.discardSaved(tournamentMatch, online, backend)) OnlineGames.discardSaved(online, backend)
                 },
                 onOnline = { go(if (linked != null) Route.Tournaments else Route.Online) },
                 onTournaments = { go(Route.Tournaments) },
