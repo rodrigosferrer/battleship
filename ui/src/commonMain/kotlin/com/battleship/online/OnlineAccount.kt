@@ -20,6 +20,9 @@ sealed interface SignInResult {
     /** La persona cerró el selector de cuentas. */
     data object Cancelled : SignInResult
 
+    /** En la web: la persona cerró la ventana de Google o el navegador la bloqueó. */
+    data object WindowClosed : SignInResult
+
     /** No hay cuentas de Google en el dispositivo. */
     data object NoAccount : SignInResult
 

@@ -13,6 +13,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -40,6 +45,7 @@ import com.battleship.ui.game.rememberWithLocalMatch
 import com.battleship.ui.online.OnlineScreen
 import com.battleship.ui.tournament.TournamentsScreen
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
 /** La app entera, igual en Android y en la web: lo que cambia entre las dos viene en [host]. */
@@ -85,6 +91,7 @@ private fun Navigation(host: Host, modifier: Modifier) {
     val statsStore = host.stats
     val campaignStore = host.campaign
     val nav = rememberNavController()
+    val scope = rememberCoroutineScope()
     val feedback = LocalFeedback.current
     fun go(route: String) {
         feedback.play(FeedbackEvent.Button)
@@ -134,7 +141,12 @@ private fun Navigation(host: Host, modifier: Modifier) {
                 onContinueOnline = { go(if (linked != null) Route.Tournaments else Route.Online) },
                 onDiscardOnline = {
                     val backend = (host.onlineSetup() as? OnlineSetup.Ready)?.backend
-                    if (!TournamentGames.discardSaved(tournamentMatch, online, backend)) OnlineGames.discardSaved(online, backend)
+                    val discard = {
+                        if (!TournamentGames.discardSaved(tournamentMatch, online, backend)) OnlineGames.discardSaved(online, backend)
+                    }
+                    val open = host.openOnline
+                    // Si la partida está abierta en otra pestaña, el modo en línea lo avisa.
+                    if (open == null) discard() else scope.launch { if (open()) discard() else go(Route.Online) }
                 },
                 onOnline = { go(if (linked != null) Route.Tournaments else Route.Online) },
                 onTournaments = { go(Route.Tournaments) },
@@ -191,11 +203,14 @@ private fun Navigation(host: Host, modifier: Modifier) {
             })
         }
         composable(Route.Online) {
-            OnlineScreen(settings.current.playerName, onExit = {
+            var tournament by remember { mutableStateOf(false) }
+            val exit = {
                 if (!nav.popBackStack(Route.Menu, inclusive = false)) {
                     nav.navigate(Route.Menu) { popUpTo(0) }
                 }
-            })
+            }
+            if (tournament) TournamentsScreen(settings.current.playerName, exit)
+            else OnlineScreen(settings.current.playerName, onTournament = { tournament = true }, exit)
         }
         composable(Route.Tournaments) {
             TournamentsScreen(settings.current.playerName, onExit = {

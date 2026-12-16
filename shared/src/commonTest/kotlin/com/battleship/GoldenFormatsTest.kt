@@ -218,7 +218,7 @@ class GoldenFormatsTest {
     @Test
     fun anotherProtocolVersionIsNotAMalformedMessage() {
         for (text in GoldenFormats.MESSAGES.trim().lines()) {
-            assertEquals(Decoded.VersionMismatch(4), WireCodec.decode(text.replace("\"v\":$PROTOCOL_VERSION", "\"v\":4")))
+            assertEquals(Decoded.VersionMismatch(3), WireCodec.decode(text.replace("\"v\":$PROTOCOL_VERSION", "\"v\":3")))
         }
         assertEquals(Decoded.VersionMismatch(99), WireCodec.decode("""{"v":99,"body":{"type":"de_otra_version"}}"""))
         assertEquals(Decoded.Malformed, WireCodec.decode("""{"v":$PROTOCOL_VERSION,"body":{"type":"de_otra_version"}}"""))

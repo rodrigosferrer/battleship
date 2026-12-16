@@ -42,7 +42,7 @@
     <string name="tournament_code_hint">Pasales este código a tus amigos para que se anoten desde «Torneos».</string>
     <string name="tournament_code_hint_player">El código del torneo, por si querés invitar a alguien más.</string>
     <string name="tournament_share">Compartir código</string>
-    <string name="tournament_share_text">¡Te invito al torneo «%1$s» de Batalla Naval! Abrí la app, tocá «Torneos», «Anotarme con un código» y escribí: %2$s</string>
+    <string name="tournament_share_text">¡Te invito al torneo «%1$s» de Batalla Naval! Abrí la app o la página del juego, tocá «Torneos», «Anotarme con un código» y escribí: %2$s</string>
     <string name="tournament_share_title">Compartir el código del torneo</string>
     <string name="tournament_enrolled">Anotados (%1$d de %2$d)</string>
     <string name="tournament_you">%1$s (vos)</string>
@@ -91,6 +91,7 @@
     <string name="tournament_play_entering">Entrando a la partida contra %1$s…</string>
     <string name="tournament_play_room_closed_text">Quien esperaba canceló o la sala ya no existe. La partida sigue pendiente: volvé al torneo y tocá «Jugar» de nuevo.</string>
     <string name="tournament_play_busy">Ya estás en otra partida del torneo. Se juega una a la vez.</string>
+    <string name="tournament_play_already_in">Tu cuenta ya juega esa partida desde otro dispositivo. Seguila ahí.</string>
     <string name="tournament_play_not_pending">Esa partida ya no está pendiente.</string>
     <string name="tournament_play_other_online">Tenés una partida en línea sin terminar. Terminala o abandonala desde el menú antes de jugar la del torneo.</string>
     <string name="tournament_abandon_battle_text">La batalla ya empezó: si abandonás ahora, perdés la partida del torneo contra %1$s.</string>
@@ -127,6 +128,7 @@
     <string name="online_sign_in">Iniciar sesión con Google</string>
     <string name="online_sign_in_no_account">No hay cuentas de Google en este dispositivo. Agregá una desde la configuración de Android.</string>
     <string name="online_sign_in_failed">No se pudo iniciar sesión. Revisá la conexión a internet y probá de nuevo.</string>
+    <string name="online_sign_in_window_closed">La ventana de Google se cerró o el navegador la bloqueó. Permití las ventanas emergentes de esta página y probá de nuevo.</string>
     <string name="online_signed_in_as">Sesión iniciada</string>
     <string name="online_playing_as">Vas a jugar como «%1$s». Podés cambiar el nombre en Ajustes.</string>
     <string name="online_offline_title">Sin conexión a internet</string>
@@ -141,13 +143,16 @@
     <string name="online_join_button">Entrar</string>
     <string name="online_join_not_found">No hay ninguna sala con ese código. Revisá que esté bien escrito o pedile a tu amigo que te lo pase de nuevo.</string>
     <string name="online_join_full">Esa sala ya tiene dos jugadores.</string>
+    <string name="online_join_already_in">Tu cuenta ya juega en esa sala desde otro dispositivo u otra pestaña. Seguí la partida ahí, o creá otra sala.</string>
     <string name="online_join_invalid">El código tiene 6 letras.</string>
     <string name="online_room_title">Tu sala</string>
     <string name="online_room_code_hint">Pasale este código a tu amigo para que se una desde «Jugar en línea».</string>
     <string name="online_room_waiting">Esperando a tu amigo…</string>
     <string name="online_share">Compartir código</string>
-    <string name="online_share_text">¡Juguemos a la Batalla Naval! Abrí la app, tocá «Jugar en línea», «Unirme con un código» y escribí: %1$s</string>
+    <string name="online_share_text">¡Juguemos a la Batalla Naval! Abrí la app o la página del juego, tocá «Jugar en línea», «Unirme con un código» y escribí: %1$s</string>
     <string name="online_share_title">Compartir el código de la sala</string>
+    <string name="share_copied">Copiamos el texto. Pegalo en un mensaje para compartirlo.</string>
+    <string name="share_not_copied">No se pudo compartir ni copiar el texto. Pasá el código a mano.</string>
     <string name="online_cancel_room">Cancelar sala</string>
     <string name="online_entering">Entrando a la sala %1$s…</string>
     <string name="online_room_closed_title">La sala se cerró</string>
@@ -158,6 +163,9 @@
     <string name="online_lost_text">Nadie volvió en 5 minutos. La partida terminó sin ganador.</string>
     <string name="online_rival_closed_title">La partida terminó</string>
     <string name="online_rival_closed_text">%1$s salió de la partida mientras no había conexión. Terminó sin ganador.</string>
+    <string name="online_version_text">Los dos tienen versiones distintas del juego. Actualizá la app en el teléfono o recargá la página en el navegador.</string>
+    <string name="online_other_tab_title">Abierto en otra pestaña</string>
+    <string name="online_other_tab_text">El juego en línea está abierto en otra pestaña de este navegador. Seguí ahí, o cerrá esa pestaña y volvé a entrar.</string>
     <string name="online_resume_ended_text">Pasaron más de 5 minutos o la sala ya no existe, así que no se puede volver a la partida.</string>
     <string name="online_resuming">Volviendo a la partida contra %1$s…</string>
     <string name="online_sign_out">Cerrar sesión</string>
@@ -197,7 +205,7 @@
     <string name="rules_deploy_title">Prepará tu flota</string>
     <string name="rules_deploy">Ubicá tus cinco barcos en el tablero de 10 × 10. Podés ponerlos en horizontal o en vertical, sin superponerlos.</string>
     <string name="rules_fire_title">Elegí una coordenada</string>
-    <string name="rules_fire">Por turnos, elegí una casilla del tablero rival. Si hay un barco, es un impacto. Cuando acertás todos sus segmentos, lo hundís.</string>
+    <string name="rules_fire">Por turnos, elegí una casilla del tablero rival. Si hay un barco, es un impacto. Cuando acertás todos sus segmentos, lo hundís. Con «Salvas», en cada turno podés elegir desde una casilla hasta una por cada barco que te queda a flote.</string>
     <string name="rules_win_title">Hundí la flota rival</string>
     <string name="rules_win">Gana quien hunda primero los cinco barcos del otro jugador.</string>
     <string name="board">Tablero</string>
@@ -243,7 +251,7 @@
     <string name="variant_touch">Barcos pueden tocarse</string>
     <string name="variant_touch_detail">Los barcos pueden quedar pegados, también en diagonal.</string>
     <string name="variant_salvo">Salvas</string>
-    <string name="variant_salvo_detail">Disparás un tiro por cada barco que te queda a flote.</string>
+    <string name="variant_salvo_detail">Disparás hasta un tiro por cada barco que te queda a flote. Los que no uses se pierden.</string>
     <string name="variant_hide">Ocultar barcos al final</string>
     <string name="rule_board_size">Tamaño del tablero</string>
     <string name="board_size_small">Chico (8×8)</string>
@@ -323,7 +331,7 @@
     <string name="rival_waters">Aguas de %1$s</string>
     <string name="rival_afloat">Barcos de %1$s a flote: %2$d</string>
     <string name="pick_target">Elegí un objetivo</string>
-    <string name="pick_targets">Marcá %1$d objetivos</string>
+    <string name="pick_targets">Marcá hasta %1$d objetivos</string>
     <string name="fire_at">Disparar a %1$s</string>
     <string name="fire_salvo">Disparar salva (%1$d/%2$d)</string>
     <string name="keep_firing">¡Acertaste! Volvés a disparar.</string>

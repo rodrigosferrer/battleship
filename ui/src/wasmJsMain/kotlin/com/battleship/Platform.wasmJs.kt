@@ -21,12 +21,21 @@ actual fun BackHandler(enabled: Boolean, onBack: () -> Unit) =
 internal actual fun HideFromRecents() = Unit
 
 @Composable
-internal actual fun rememberShare(): (title: String, text: String) -> Unit = ::share
+internal actual fun rememberShare(onCopied: (Boolean) -> Unit): (title: String, text: String) -> Unit =
+    { title, text -> share(title, text, onCopied) }
 
-private fun share(title: String, text: String): Unit = js(
+private fun share(title: String, text: String, onCopied: (Boolean) -> Unit): Unit = js(
     """{
-        if (navigator.share) navigator.share({ title: title, text: text }).catch(function () {});
-        else if (navigator.clipboard) navigator.clipboard.writeText(text).catch(function () {});
+        var full = text + "\n" + location.origin + location.pathname;
+        function copy() {
+            if (!navigator.clipboard) onCopied(false);
+            else navigator.clipboard.writeText(full).then(function () { onCopied(true); }, function () { onCopied(false); });
+        }
+        if (!navigator.share) copy();
+        else navigator.share({ title: title, text: full }).catch(function (error) {
+            // AbortError: la persona cerró el menú sin compartir.
+            if (error.name !== "AbortError") copy();
+        });
     }"""
 )
 
