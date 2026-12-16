@@ -24,6 +24,7 @@ import com.battleship.game.CampaignStore
 import com.battleship.game.ComputerStatsStore
 import com.battleship.game.LocalMatchStore
 import com.battleship.game.RulesStore
+import com.battleship.online.OnlineGames
 import com.battleship.online.OnlineMatchStore
 import com.battleship.online.OnlineSetup
 import com.battleship.online.TournamentMatchStore
@@ -37,10 +38,10 @@ import org.jetbrains.compose.resources.preloadImageVector
 
 /** Los modos de la web. En false, el menú lo muestra y avisa que todavía no está disponible. */
 private val webModes = mapOf(
-    GameMode.Computer to false,
-    GameMode.Campaign to false,
-    GameMode.Online to false,
-    GameMode.Tournaments to false,
+    GameMode.Computer to true,
+    GameMode.Campaign to true,
+    GameMode.Online to true,
+    GameMode.Tournaments to true,
 )
 
 @OptIn(ExperimentalComposeUiApi::class, ExperimentalResourceApi::class)
@@ -53,18 +54,45 @@ fun main() {
     tab.lifecycle.addObserver(LifecycleEventObserver { _, event ->
         if (event == Lifecycle.Event.ON_STOP) feedback.stop()
     })
+    val matches = LocalMatchStore(BrowserStorage("local_match"))
+    val stats = ComputerStatsStore(BrowserStorage("computer_stats"))
+    val campaign = CampaignStore(BrowserStorage("campaign"))
+    val online = OnlineMatchStore(BrowserStorage("online_match"))
+    val tournament = TournamentMatchStore(BrowserStorage("tournament_match"))
+    val savedGames = SavedGameOwner()
+    var localMatchIsMine = false
+    val firebase by lazy { BrowserFirebase.create() }
     val host = Host(
         settings = settings,
-        matches = LocalMatchStore(BrowserStorage("local_match")),
-        stats = ComputerStatsStore(BrowserStorage("computer_stats")),
-        campaign = CampaignStore(BrowserStorage("campaign")),
-        online = OnlineMatchStore(BrowserStorage("online_match")),
-        tournament = TournamentMatchStore(BrowserStorage("tournament_match")),
+        matches = matches,
+        stats = stats,
+        campaign = campaign,
+        online = online,
+        tournament = tournament,
         rules = RulesStore(BrowserStorage("remembered_rules")),
         modes = webModes,
-        // La web todavía no tiene conexión con Firebase. Cuando la tenga, la arma con [firebaseConfig].
-        onlineSetup = { OnlineSetup.NotConfigured },
+        onlineSetup = { firebase?.setup ?: OnlineSetup.NotConfigured },
+        openOnline = {
+            firebase?.account?.restored()
+            savedGames.own("online_match").also { mine ->
+                if (mine && OnlineGames.game == null) {
+                    online.reload()
+                    tournament.reload()
+                }
+            }
+        },
         lifecycle = tab,
+        ownSavedGame = { game ->
+            val mine = savedGames.own(game)
+            // Desde que se abrió esta pestaña, otra pudo jugar y cerrarse: lo leído al abrir ya no vale.
+            if (mine && game == "local_match" && !localMatchIsMine) {
+                localMatchIsMine = true
+                matches.reload()
+                stats.reload()
+                campaign.reload()
+            }
+            mine
+        },
     )
     ComposeViewport("app") {
         if (resourcesLoaded()) {

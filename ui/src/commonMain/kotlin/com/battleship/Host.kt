@@ -31,12 +31,22 @@ class Host(
     /** Los modos que muestra el menú. En false, el modo se ve pero avisa que todavía no está disponible. */
     val modes: Map<GameMode, Boolean>,
     val onlineSetup: () -> OnlineSetup,
+    /**
+     * En la web, lo que hace falta antes de leer la partida en línea guardada o la del torneo: recuperar la
+     * sesión y ser la pestaña dueña. Da false si la tiene otra pestaña. Null en Android, donde no hace falta nada.
+     */
+    val openOnline: (suspend () -> Boolean)? = null,
     /** Primer y segundo plano de la app entera: la actividad en Android, la pestaña en la web. */
     val lifecycle: LifecycleOwner,
     /** Android está recreando la actividad (por ejemplo, al girar): la app no se fue a segundo plano. */
     val recreating: () -> Boolean = { false },
     /** El sistema está cerrando la app o recreándola: la partida queda guardada para volver. */
     val closing: () -> Boolean = { false },
+    /**
+     * Pide la partida guardada con ese nombre antes de leerla o escribirla. En la web da false si
+     * otra pestaña la tiene abierta; en Android no hay otra y siempre da true.
+     */
+    val ownSavedGame: suspend (game: String) -> Boolean = { true },
     /** La pantalla del modo de dos dispositivos cercanos, donde exista. */
     val nearby: @Composable (playerName: String, onExit: () -> Unit) -> Unit = { _, _ -> },
 )

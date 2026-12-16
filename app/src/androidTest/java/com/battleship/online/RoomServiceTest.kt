@@ -3,6 +3,7 @@ package com.battleship.online
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.battleship.engine.GameConfig
 import com.battleship.nearby.Role
+import com.battleship.online.TournamentPlayTest.MemoryStorage
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -49,6 +50,24 @@ class RoomServiceTest {
         assertEquals(betoUid, again.room.guestUid)
         // Y el invitado también puede volver a entrar.
         assertEquals(Role.GUEST, (service(beto).join(created.code) as JoinResult.Joined).room.role)
+    }
+
+    @Test
+    fun onlyTheDeviceThatEnteredComesBackToTheRoom(): Unit = runBlocking {
+        val here = OnlineMatchStore(MemoryStorage())
+        val other = OnlineMatchStore(MemoryStorage())
+        val code = service(ana).create(GameConfig.CLASSIC).code
+        here.entering(code)
+        assertEquals(Role.HOST, (service(ana).join(code.lowercase(), here) as JoinResult.Joined).room.role)
+        assertEquals(JoinResult.AlreadyIn, service(ana).join(code, other))
+
+        // Con el amigo adentro, lo mismo; y él vuelve a entrar solo desde donde entró.
+        val friend = OnlineMatchStore(MemoryStorage())
+        assertEquals(Role.GUEST, (service(beto).join(code, friend) as JoinResult.Joined).room.role)
+        assertEquals(betoUid, (service(ana).join(code, here) as JoinResult.Joined).room.guestUid)
+        assertEquals(JoinResult.AlreadyIn, service(ana).join(code, other))
+        assertEquals(Role.GUEST, (service(beto).join(code, friend) as JoinResult.Joined).room.role)
+        assertEquals(JoinResult.AlreadyIn, service(beto).join(code, other))
     }
 
     @Test

@@ -38,7 +38,7 @@ class TournamentPlayTest {
     private lateinit var code: String
     private val config = GameConfig(salvo = true)
 
-    private class MemoryStorage : Storage {
+    class MemoryStorage : Storage {
         val values = mutableMapOf<String, String>()
         override fun readAll(): Map<String, String> = values.toMap()
         override fun write(values: Map<String, String?>, sync: Boolean) {
@@ -306,7 +306,7 @@ class TournamentPlayTest {
         assertEquals(MatchStatus.PENDING, after.match(anaUid, betoUid)!!.status)
         assertTrue(after.reports.isEmpty())
         // Y se puede volver a jugar.
-        service(beto).tidy(service(beto).fetch(code)!!, rooms = rooms(beto))
+        service(beto).tidy(service(beto).fetch(code)!!, rooms(beto))
         assertTrue(play(beto, anaUid) is PlayResult.Ready)
     }
 

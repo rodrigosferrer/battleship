@@ -59,13 +59,17 @@ Queda en `web/build/dist/wasmJs/productionExecutable/`: son archivos estáticos 
 
 Necesita un navegador con WasmGC: Chrome o Edge 119, Firefox 120 o Safari 18.2, o más nuevos; en iPhone, iOS 18.2. En otro navegador la página muestra un aviso con esas versiones.
 
-El menú de la web no muestra los modos de un dispositivo ni de dispositivos cercanos. Los demás tienen cada uno su interruptor en `webModes` (`web/src/wasmJsMain/kotlin/com/battleship/web/Main.kt`). Hoy están todos apagados: el modo se ve en el menú y avisa que todavía no está disponible.
+El menú de la web no muestra los modos de un dispositivo ni de dispositivos cercanos. Los demás tienen cada uno su interruptor en `webModes` (`web/src/wasmJsMain/kotlin/com/battleship/web/Main.kt`). Hoy están prendidos los cuatro: las partidas contra la computadora, la campaña, «Jugar en línea» y «Torneos». Un modo apagado se ve en el menú y avisa que todavía no está disponible.
+
+Las partidas contra la computadora, las estadísticas y el progreso de la campaña se guardan solo en ese navegador. No pasan a otro navegador ni a otro dispositivo, y borrar los datos del sitio los elimina.
 
 Los tests corren en Chrome sin ventana. Si Chrome no está en la ubicación habitual, indicá el ejecutable con `CHROME_BIN`.
 
 ```sh
 ./gradlew :web:wasmJsBrowserTest
 ```
+
+Este comando deja afuera los tests que necesitan el emulador de Firebase; esos corren con `scripts/web-online-tests.sh` (ver «Tests en línea»).
 
 ### Configuración de Firebase para la web
 
@@ -81,7 +85,7 @@ La web lee los datos de Firebase de un solo archivo local y opcional, `web/fireb
 }
 ```
 
-El build deja los datos en `firebaseConfig` (`FirebaseConfig?`, null sin el archivo). Todavía no los usa ninguna pantalla: la conexión con Firebase de la web no está hecha, así que los modos en línea aparecen como no configurados también con el archivo.
+El build deja los datos en `firebaseConfig` (`FirebaseConfig?`, null sin el archivo) y la página los usa para conectarse (`BrowserFirebase`). Usá el mismo proyecto de Firebase que la app de Android: si no, el navegador y el teléfono no se encuentran en la misma sala. Los pasos en la consola están en «Configurar el proyecto real».
 
 ### Publicar la web
 
@@ -100,7 +104,7 @@ La web se publica en Firebase Hosting, en el mismo proyecto que el juego en lín
 
    El sitio queda en `https://<id-del-proyecto>.web.app`.
 
-**Los teléfonos** necesitan una app con la versión 3 del protocolo, es decir, armada desde `main` después del 14 de diciembre de 2026. Con una anterior, la partida no empieza y aparece el aviso de actualizar la app.
+**Los teléfonos** necesitan una app con la versión 4 del protocolo, es decir, armada desde una versión de `main` que ya incluya las salvas parciales (`PROTOCOL_VERSION = 4` en `Protocol.kt`). Con una anterior, la partida no empieza y aparece el aviso de actualizar la app.
 
 **Para volver a una versión anterior**, en la consola abrí **Hosting**. En el historial de versiones, abrí el menú de la versión que querés y elegí **Revertir** («Roll back»). Las reglas de la base no cambian.
 
@@ -113,7 +117,7 @@ La web se publica en Firebase Hosting, en el mismo proyecto que el juego en lín
 - [ ] En el navegador del teléfono, iniciá sesión con Google.
 - [ ] Jugá una partida en línea completa entre la web y un teléfono con la app.
 
-Los tres últimos se pueden probar cuando la web tenga el modo en línea conectado y encendido en `webModes`.
+Los tres últimos necesitan el modo en línea configurado (`web/firebase-config.json`).
 
 #### Límites gratis y consumo
 
@@ -153,12 +157,14 @@ Queda en `http://127.0.0.1:5002/`.
 
 ### Una partida, una pestaña
 
-Todas las pestañas comparten el almacenamiento del navegador. Para que dos no pisen la misma partida, `SavedGameOwner` deja que una sola sea la dueña de cada partida guardada. La app web tiene que usar una única instancia. Antes de leer o escribir su partida, un modo hace:
+Todas las pestañas comparten el almacenamiento del navegador. Para que dos no pisen la misma partida, `SavedGameOwner` deja que una sola sea la dueña de cada partida guardada. La app web tiene que usar una única instancia. Antes de leer o escribir su partida, un modo la pide con `Host.ownSavedGame`, que en la web usa esa instancia y en Android siempre da `true`:
 
 ```kotlin
-if (owner.own("local_match")) { /* abrir la partida */ } else { /* avisar que está abierta en otra pestaña */ }
+if (host.ownSavedGame("local_match")) { /* abrir la partida */ } else { /* avisar que está abierta en otra pestaña */ }
 ```
 
+- `"local_match"` cubre la partida contra la computadora, sus estadísticas y la campaña. Las pantallas la piden con `rememberWithLocalMatch`, que ya muestra el aviso.
+- Los guardados se leen al abrir la página. La primera vez que una pestaña toma la partida, `Main.kt` los vuelve a leer, porque otra pestaña pudo cambiarlos.
 - El nombre identifica la partida guardada; los modos que comparten guardado usan el mismo nombre.
 - `owner.takenByAnotherTab("local_match")` pregunta si otra pestaña la tiene, sin tomarla.
 - La partida queda libre cuando la pestaña dueña se cierra o se recarga. No hay que liberarla a mano.
@@ -225,6 +231,10 @@ Qué controles se ven lo decide una lista única en `AvailableRules.kt`; cada fu
 
 Cada pantalla de configuración abre con las últimas reglas usadas en ese modo (y, contra la computadora, el último nivel). Se guardan en el dispositivo, por separado para cada uno de los cinco modos, al empezar la partida o al crear la sala o el torneo, no al mover un interruptor. Unirse a lo de otro no cambia lo recordado.
 
+### Salvas
+
+Con «Salvas», en cada turno se dispara **desde 1 tiro hasta uno por cada barco propio a flote** (nunca más que las casillas sin disparar). El botón se habilita con la primera casilla marcada y muestra cuántas hay del máximo: «Disparar salva (2/5)». Los tiros que no se usan se pierden: no pasan al turno siguiente. El turno pasa o se repite igual que con la salva completa. La computadora siempre dispara todos sus tiros. Vale en todos los modos.
+
 ### Tiros especiales
 
 Con «Tiros especiales» (por defecto no, y se juega como siempre) cada jugador, también la computadora, tiene **un sonar y una bomba en cruz por partida**. La batalla muestra cuántos le quedan de cada uno («Sonar ×1», «Bomba ×1»): se toca uno, se elige el centro en el tablero del rival (se marcan las casillas que alcanza) y se confirma. Usar uno ocupa el turno entero.
@@ -243,7 +253,7 @@ Con las otras reglas:
 
 La computadora usa los dos en todos los niveles, con lo mismo que vería una persona. Fácil los usa en momentos y lugares al azar; Normal, Difícil y Extremo usan la bomba para rematar un barco tocado o encontrado por el sonar, centrada donde alcanza más casillas prometedoras y solo si cubre más casillas que los tiros del turno, y el sonar para buscar, centrado donde esperan más barcos, cuando el turno vale 2 tiros o menos (con salvas, recién cuando les quedan 2 barcos a flote o menos; si no llega ese momento, no lo usan). En las simulaciones de `docs/simulaciones.md` (sección «Niveles en el tablero … con tiros especiales») el orden Fácil > Normal > Difícil > Extremo se cumple en los tres tamaños.
 
-En dos dispositivos y en línea, los especiales viajan en el mensaje de salva del protocolo 3: el que recibe responde el sonar y resuelve la bomba sobre su propia flota, como cualquier tiro, y la flota nunca viaja antes del final. Las partidas guardadas (un dispositivo, contra la computadora, en línea) vuelven con los especiales que quedan y las marcas del sonar. Las reglas viven en `engine/src/commonMain/kotlin/com/battleship/engine/Shots.kt` (`SpecialShot`) y `GameState.kt`; los tests, en `engine/src/commonTest/kotlin/com/battleship/engine/SpecialShotsTest.kt`. Capturas: `docs/capturas/tiros-especiales/`.
+En dos dispositivos y en línea, los especiales viajan en el mensaje de salva del protocolo: el que recibe responde el sonar y resuelve la bomba sobre su propia flota, como cualquier tiro, y la flota nunca viaja antes del final. Las partidas guardadas (un dispositivo, contra la computadora, en línea) vuelven con los especiales que quedan y las marcas del sonar. Las reglas viven en `engine/src/commonMain/kotlin/com/battleship/engine/Shots.kt` (`SpecialShot`) y `GameState.kt`; los tests, en `engine/src/commonTest/kotlin/com/battleship/engine/SpecialShotsTest.kt`. Capturas: `docs/capturas/tiros-especiales/`.
 
 ### Tiempo por turno
 
@@ -258,6 +268,8 @@ En dos dispositivos, en línea y en los torneos, quien crea la partida, la sala 
 El reloj vive en `NearbySession` (sección «Reloj del turno»); los tests están en `shared/src/commonTest/kotlin/com/battleship/nearby/TurnTimerTest.kt` y `OnlineResumeTest.kt`. Capturas: `docs/capturas/tiempo-por-turno/`.
 
 El protocolo entre dispositivos pasó a la **versión 3** porque `GameConfig` suma esos campos: un dispositivo con la versión 2 y otro con la 3 no juegan y piden actualizar la app. Las partidas guardadas, salas y torneos anteriores se cargan con 10×10, sin tiros especiales y sin tiempo por turno.
+
+Después pasó a la **versión 4** por las salvas parciales (ver «Salvas»): una app con la versión 3 rechaza sin contestar una salva con menos tiros que el máximo, y la partida quedaría esperando. Un dispositivo con la versión 3 y otro con la 4 no juegan y piden actualizar la app. Lo guardado antes se carga igual.
 
 ## Jugar contra la computadora
 
@@ -317,16 +329,23 @@ El modo en línea usa Firebase Authentication (inicio de sesión con Google) y R
 
 Desde el menú, «Jugar en línea» pide iniciar sesión con Google si no hay sesión, y avisa si no hay internet. Después:
 
-- **Crear sala:** elegís las variantes y la app muestra el código de 6 letras en grande, con «Compartir código» para mandarlo por el menú de compartir de Android. Mientras esperás a tu amigo podés cancelar, y la sala se borra.
+- **Crear sala:** elegís las variantes y la app muestra el código de 6 letras en grande, con «Compartir código» para mandarlo por el menú de compartir. En la web, si el navegador no tiene ese menú, copia el texto y lo avisa; el texto suma la dirección de la página. Mientras esperás a tu amigo podés cancelar, y la sala se borra.
 - **Unirme con un código:** escribís el código (no importan las mayúsculas ni los espacios). «No existe» y «sala llena» se muestran en la misma pantalla. Al entrar ves las reglas del anfitrión antes de ubicar tu flota.
 
-La partida es la misma que en dos dispositivos: las mismas pantallas de ubicar la flota, de batalla y de fin, con revancha y abandono (quien abandona pierde y el otro lo ve). Si uno pierde la conexión o pasa la app a segundo plano, los dos ven la partida en pausa y esperan hasta 5 minutos. Si vuelve, sigue donde quedó, sin tiros perdidos ni repetidos. Si no vuelve, la partida termina sin ganador. Si el otro sale de la partida mientras no hay conexión, también termina sin ganador, y el aviso lo dice. Las capturas están en `docs/capturas/en-linea/`.
+La partida es la misma que en dos dispositivos: las mismas pantallas de ubicar la flota, de batalla y de fin, con revancha y abandono (quien abandona pierde y el otro lo ve). Si uno pierde la conexión, pasa la app a segundo plano u oculta la pestaña, los dos ven la partida en pausa y esperan hasta 5 minutos. Si vuelve, sigue donde quedó, sin tiros perdidos ni repetidos. Si no vuelve, la partida termina sin ganador. Si el otro sale de la partida mientras no hay conexión, también termina sin ganador, y el aviso lo dice. Las capturas están en `docs/capturas/en-linea/`.
+
+Se juega igual desde la app de Android y desde el navegador, en cualquier combinación: la sala, el código y las reglas de la base son los mismos. En la web, además:
+
+- Al recargar la página en plena partida, el menú ofrece «Continuar».
+- El modo en línea se usa en una sola pestaña por navegador. La segunda avisa que está abierto en otra y no toca la partida.
+- Unirte con tu cuenta a una sala en la que esa cuenta ya juega muestra un aviso y no afecta la partida. Esto vale también en Android.
+- Si la ventana de Google se cierra o el navegador la bloquea, la pantalla lo dice y podés probar de nuevo.
 
 ### Configurar el proyecto real
 
 1. En la [consola de Firebase](https://console.firebase.google.com/), creá un proyecto. Google Analytics no hace falta.
 2. En **Authentication → Método de acceso**, activá **Google** y elegí un correo de asistencia.
-3. En **Realtime Database**, creá una base en modo bloqueado. Las reglas se publican en el paso 6.
+3. En **Realtime Database**, creá una base en modo bloqueado. Las reglas se publican en el paso 7.
 4. En **Configuración del proyecto → Tus apps**, agregá una app Android con el paquete `com.battleship`. Cargá el SHA‑1 y el SHA‑256 de la clave de debug y de la clave de distribución. Sin el SHA de la clave con la que firmaste el APK, el inicio de sesión con Google falla. Para obtenerlos:
 
    ```sh
@@ -335,7 +354,8 @@ La partida es la misma que en dos dispositivos: las mismas pantallas de ubicar l
    ```
 
 5. Después de cargar los SHA, descargá `google-services.json` y guardalo en `app/google-services.json`. Si lo descargás antes, falta el ID de cliente web que pide el inicio de sesión. El archivo está en `.gitignore`, así que no lo subas al repo. El build lo lee solo y no usa el plugin de Google Services. Si el archivo no está, el modo en línea queda como «no configurado».
-6. Para publicar las reglas de `database.rules.json`, usá [firebase-tools](https://firebase.google.com/docs/cli). La configuración está en `firebase.json`.
+6. Para la web, en **Configuración del proyecto → Tus apps**, agregá una app web y copiá sus datos en `web/firebase-config.json` (ver «Configuración de Firebase para la web»). En **Authentication → Configuración → Dominios autorizados**, agregá el dominio donde publiques la página. Sin eso, la ventana de Google falla.
+7. Para publicar las reglas de `database.rules.json`, usá [firebase-tools](https://firebase.google.com/docs/cli). La configuración está en `firebase.json`.
 
    ```sh
    firebase login
@@ -350,7 +370,13 @@ Cada sala tiene un código de 6 letras, sin caracteres que se confundan (por eje
 
 Los mensajes de la partida usan el mismo protocolo que Nearby (`Wire`, `Envelope` y el enlace confiable). `RoomTransport` implementa el `Transport` de Nearby sobre la sala, y la presencia se basa en `.info/connected` y `onDisconnect`.
 
-Además de la presencia, cada jugador escribe un `hello` nuevo en `players/{uid}` cada vez que empieza a saludar. Si la sesión corta por silencio sin que el servidor note la caída, el transporte no vuelve a saludar hasta ver que cambia la presencia o el `hello` del otro. Así la espera de reconexión no se reinicia con saludos que nadie contesta.
+Además de la presencia, cada jugador escribe un `hello` nuevo en `players/{uid}` cada vez que empieza a saludar, salvo cuando contesta a uno que termina en `~`. Si la sesión corta por silencio sin que el servidor note la caída, el transporte no vuelve a saludar hasta ver que cambia la presencia o el `hello` del otro. Así la espera de reconexión no se reinicia con saludos que nadie contesta.
+
+Un `hello` que termina en `~` no espera respuesta, y el otro lo contesta sin cambiar el suyo. Si cada uno contestara siempre con un `hello` nuevo, después de dos cortes casi juntos los dos se reconectarían sin parar y el reloj del turno quedaría en 0.
+
+### Volver a entrar a una sala
+
+Cada dispositivo recuerda la última sala a la que entró. Si la persona escribe de nuevo ese código, vuelve a su sala, esté o no el rival. Con la misma cuenta desde otro dispositivo, la app avisa que ya está en esa sala y no corta la partida del primero.
 
 ### Emulador local
 
@@ -367,6 +393,27 @@ En lugar del `-P`, también podés poner `battleship.firebaseEmulator=127.0.0.1`
 
 Usá `adb reverse` con `127.0.0.1` y no `10.0.2.2`. El emulador de Realtime Database le indica al cliente que se reconecte a `127.0.0.1:9000`, y con `10.0.2.2` la reconexión falla después de un corte. Con `adb reverse`, además, funciona igual en un dispositivo físico por USB.
 
+#### La web con el emulador
+
+Con los emuladores de Firebase levantados, abrí la página con la misma propiedad:
+
+```sh
+./gradlew :web:wasmJsBrowserDevelopmentRun -Pbattleship.firebaseEmulator=127.0.0.1
+```
+
+«Iniciar sesión con Google» abre la ventana del emulador de Auth, donde creás o elegís una cuenta de prueba. Con la propiedad, la página usa el emulador aunque exista `web/firebase-config.json`. El build de producción de la web no acepta la propiedad y falla.
+
+La web lee la propiedad de `-P` o de `gradle.properties`, no de `local.properties`.
+
+#### Un navegador contra un teléfono en esta computadora
+
+1. Levantá los emuladores de Firebase y hacé los dos `adb reverse` de arriba.
+2. Instalá la app en el teléfono o en el emulador de Android con `:app:installDebug -Pbattleship.firebaseEmulator=127.0.0.1`.
+3. Abrí la web en esta computadora con el comando anterior.
+4. Iniciá sesión en los dos. Creá la sala en uno y escribí el código en el otro.
+
+Para dos navegadores, usá dos perfiles o una ventana de incógnito: dos pestañas del mismo perfil comparten la sesión y la partida.
+
 ### Tests en línea
 
 Los tests instrumentados de `app/src/androidTest/java/com/battleship/online/` corren contra el emulador. Cubren:
@@ -378,7 +425,8 @@ Los tests instrumentados de `app/src/androidTest/java/com/battleship/online/` co
 - borrado de la sala;
 - las reglas: un tercer usuario y un usuario sin sesión quedan afuera;
 - dos sesiones de juego que se tiran unos tiros por la sala, y una que pierde el servidor en plena batalla y vuelve sin tiros perdidos ni repetidos;
-- el saludo después de un corte por silencio (`hello`).
+- el saludo después de un corte por silencio (`hello`);
+- volver a entrar a la propia sala solo desde el dispositivo que entró.
 
 Los tests de `shared/src/commonTest/kotlin/com/battleship/online/` juegan partidas en línea completas (`onlineSession`, con la espera de 5 minutos) sobre el transporte falso de Nearby: con y sin salvas, revancha, abandono, un corte de un minuto y uno de más de 5 minutos. `OnlineServicesTest` prueba las salas, su transporte y los torneos sobre una base en memoria.
 
@@ -389,6 +437,12 @@ scripts/online-tests.sh                      # ANDROID_SERIAL=emulator-5554 si h
 ```
 
 El script hace los `adb reverse`, levanta los emuladores de Firebase, corre los tests y los apaga.
+
+Los tests de la web están en `web/src/wasmJsTest/kotlin/com/battleship/web/emulator/` y corren en Chrome sin ventana contra el emulador, con varias cuentas en la misma página. Cubren la base sobre el SDK de JavaScript, las salas, partidas completas (clásica, 8×8 y 12×12, con salvas, tiros especiales y 30 segundos por turno), revancha, abandono, corte y recarga en plena batalla, espera agotada (con un plazo corto en lugar de los 5 minutos), versiones distintas y que la flota rival no llega antes del final. `BrowserTournamentTest` cubre los torneos (ver «Tests de torneos»). No necesitan un dispositivo Android:
+
+```sh
+scripts/web-online-tests.sh
+```
 
 ## Torneos
 
@@ -403,12 +457,15 @@ Una liga de todos contra todos, de 3 a 8 jugadores, sobre el mismo Firebase que 
 
 Las capturas están en `docs/capturas/torneos/`.
 
+En la web, los torneos y «Jugar en línea» comparten la partida guardada. Por eso los usa una sola pestaña a la vez (ver «Una partida, una pestaña»).
+
 ### Jugar las partidas
 
 Con el torneo en juego, cada partida pendiente de «Mis partidas» tiene el botón **«Jugar»**. La partida es la del modo en línea, con las reglas del torneo: ubicar la flota, batalla, final, la espera de 5 minutos si alguien pierde la conexión y volver a la partida si la app se cerró. El protocolo no cambió.
 
 - **Sin código:** quien toca «Jugar» primero crea la sala y espera; puede cancelar, y la partida vuelve a pendiente. El rival, al abrir el torneo, ve «<nombre> te está esperando» y entra con un toque. Si los dos tocan a la vez queda una sola sala y los dos terminan en ella.
 - **Una a la vez:** mientras jugás una partida del torneo no podés empezar otra. Tampoco con una partida en línea sin terminar.
+- **La misma cuenta en otro dispositivo:** abrir ahí el torneo no toca la partida en juego, y «Jugar» avisa que la cuenta ya la juega desde otro dispositivo. Vale mientras haya alguien conectado a la sala, aunque sea solo el rival, que espera a que vuelvas. Cuando no queda nadie, abrir el torneo o tocar «Jugar» desde cualquier dispositivo de la cuenta borra esa sala y la partida vuelve a pendiente: así no queda trabada si perdiste el dispositivo o borraste los datos del navegador. Si esperabas al rival a solas y pasaste la app a segundo plano, tampoco hay nadie: abrir el torneo en otro dispositivo cancela esa espera.
 - **El resultado se anota solo:** al terminar, cada dispositivo escribe su informe (ganador, tiros y aciertos propios) una sola vez. Si la app se cerró antes de escribirlo, se escribe la próxima vez que se abre el torneo. La tabla suma la partida cuando llegaron los dos informes.
 - **Abandonar:** con la batalla empezada es una derrota (el diálogo lo avisa) y los dos informes lo dicen. Abandonar mientras se ubica la flota, o que la partida termine sin ganador porque nadie volvió en 5 minutos, la deja pendiente para jugarla de nuevo.
 - **Final sin revancha:** el botón de la pantalla final vuelve al torneo.
@@ -451,12 +508,13 @@ Las partidas no se guardan: son todas las parejas de anotados una vez que el tor
 - `TournamentTrackerTest` (JVM y web): el resultado de una partida del torneo, sobre la sesión en línea de verdad con un transporte falso. Los dos informes con el mismo ganador y los tiros de cada uno; el informe decidido una sola vez al girar, al restaurar la pantalla final y al reabrir; abandono en batalla (derrota) y al ubicar la flota (pendiente); 5 minutos sin conexión (pendiente).
 - `TournamentPlayTest` (instrumentado, contra el emulador): el que toca «Jugar» espera y el rival entra sin código; los dos tocan a la vez y terminan en la misma sala; cancelar la espera; no empezar una segunda partida mientras se juega otra; el informe escrito una sola vez y también al reabrir el torneo; el resultado de un torneo cerrado no suma.
 - `TournamentServiceTest` y `TournamentRulesTest` (instrumentados, contra el emulador): crear y anotarse, código inexistente, torneo empezado, noveno jugador, salir y sacar, empezar con 2 y con 3, presencia, cerrar y borrar; las reglas de arriba, y los informes escritos directo en la base (dos iguales entran en la tabla, uno solo queda por confirmar, dos distintos no cuentan), y las reglas de `games` y `playing`, cada rechazo con su control positivo. Corren con `scripts/online-tests.sh`, junto con los del modo en línea.
+- `BrowserTournamentTest` (web, contra el emulador): las acciones del torneo desde el navegador. Crear, anotarse, salir, sacar, empezar, cerrar y borrar; código inexistente, torneo empezado y completo; una liga de tres jugada entera hasta la tabla final; «Jugar» a la vez; una partida a la vez; recargar en la pantalla final; el informe pendiente escrito al reabrir; abandono en batalla y al ubicar la flota; un segundo dispositivo con la misma cuenta durante la batalla, también con el primero en segundo plano, y la limpieza cuando no queda nadie; presencia al cortarse la conexión. Corre con `scripts/web-online-tests.sh`.
 
 ## Puntos de integración
 
 - `:engine` (las reglas y la computadora) y `:shared` (todo lo demás que no es pantalla) no dependen de Android: su código entra en `src/commonMain/kotlin`. `:ui` tiene las pantallas y los temas; `:app` es la aplicación de Android y `:web`, la del navegador.
 - `BattleshipApp.kt` (`:ui`) registra las rutas `local_game`, `computer_game`, `nearby_game` y `online`; las partidas de un dispositivo y contra la computadora se juegan en `local_match`.
-- `com.battleship.online` tiene, en `:app`, la configuración de Firebase (`OnlineFirebase`), la cuenta de Google (`GoogleAccount`) y la base sobre su SDK (`FirebaseBackend`); y en `:shared`, las salas (`RoomService`) y el transporte (`RoomTransport`, que se conecta a `NearbySession` con `playInRoom`), y la partida abierta (`OnlineGames`). Los torneos están en `TournamentService`; la partida de un torneo es una partida en línea que `TournamentGames` sigue para anotar el resultado (`TournamentTracker`, `TournamentMatchStore`). Las pantallas del modo están en `ui/online/`. Las de ubicar la flota, batalla y fin que comparten los modos dos dispositivos y en línea están en `ui/remote/RemoteGame.kt`.
+- `com.battleship.online` tiene, en `:app`, la configuración de Firebase (`OnlineFirebase`), la cuenta de Google (`GoogleAccount`) y la base sobre su SDK (`FirebaseBackend`); en `:web`, lo mismo sobre el SDK de JavaScript (`BrowserFirebase`, `BrowserAccount` y `BrowserDatabase`); y en `:shared`, las salas (`RoomService`) y el transporte (`RoomTransport`, que se conecta a `NearbySession` con `playInRoom`), y la partida abierta (`OnlineGames`). Los torneos están en `TournamentService`; la partida de un torneo es una partida en línea que `TournamentGames` sigue para anotar el resultado (`TournamentTracker`, `TournamentMatchStore`). Las pantallas del modo están en `ui/online/`. Las de ubicar la flota, batalla y fin que comparten los modos dos dispositivos y en línea están en `ui/remote/RemoteGame.kt`.
 - Cada tema implementa `BattleshipTheme` desde su paquete en `ui/src/commonMain/kotlin/com/battleship/theme/`. Sus fuentes van en `ui/src/commonMain/composeResources/font/` y sus sonidos en `composeResources/files/`, con prefijo `naval_`, `minimal_` o `paper_` para evitar colisiones. Cada paquete tiene su propio `CREDITS.md` y las licencias.
 - `BattleBoard` usa posiciones de base cero (`row`, `column`) y toma las celdas de un proveedor. Las pantallas pueden usar `LocalBattleshipTheme` para renderizar la flota y los efectos, y `LocalFeedback` para reproducir los eventos según los ajustes del jugador. Arriba y a la izquierda están la proa vertical y la horizontal.
 - El build incluye animaciones de Compose y soporte para fuentes descargadas y empaquetadas. Los sonidos cortos usan `SoundPool` en Android y Web Audio en el navegador.

@@ -4,6 +4,7 @@ import com.battleship.engine.Coordinate
 import com.battleship.engine.FleetLayout
 import com.battleship.engine.GameConfig
 import com.battleship.engine.TurnTimer
+import com.battleship.game.MemoryStorage
 import com.battleship.nearby.Link
 import com.battleship.nearby.NearbySession
 import com.battleship.nearby.Stage
@@ -75,6 +76,116 @@ class OnlineServicesTest {
         advanceTimeBy(OnlineTiming.farewellMs + 1)
         assertFalse(server.exists("rooms/ABCDEF"))
         assertFalse(server.exists("codes/ABCDEF"))
+    }
+
+    /**
+     * Los dos pierden la conexión a la vez y vuelven con la demora de una red: cada uno saluda de nuevo
+     * al ver el saludo del otro. El enlace tiene que quedar quieto y el reloj del turno seguir corriendo.
+     */
+    @Test
+    fun afterBothDropTheLinkSettlesAndTheTurnClockGoesOn() = runTest {
+        for (gapMs in listOf(0L, 50L, 100L, 150L, 250L, 1_000L)) for (hostFirst in listOf(true, false)) {
+            val server = server()
+            val ana = server.player("ana")
+            val beto = server.player("beto")
+            val created = RoomService(ana.backend, { "ABCDEF" }).create(config)
+            val joined = assertIs<JoinResult.Joined>(RoomService(beto.backend).join("ABCDEF")).room
+            server.latencyMs = 100
+            val host = onlineSession(RoomTransport(ana.backend, created), created, backgroundScope, "Ana", Random(1)).first
+            val guest = onlineSession(RoomTransport(beto.backend, joined), joined, backgroundScope, "Beto", Random(2)).first
+            val both = listOf(host, guest)
+            advanceTimeBy(2_000)
+            guest.startPlacing()
+            for (session in both) session.ready(FleetLayout.random(config, Random(3)).toFleet().getOrNull()!!)
+            advanceTimeBy(2_000)
+
+            val (first, second) = if (hostFirst) ana to beto else beto to ana
+            first.goOffline()
+            advanceTimeBy(5_000)
+            second.goOffline()
+            advanceTimeBy(5_000)
+            first.goOnline()
+            advanceTimeBy(gapMs)
+            second.goOnline()
+            advanceTimeBy(70_000)
+            val case = "$gapMs ms, vuelve primero ${if (hostFirst) "el anfitrión" else "el invitado"}"
+            assertEquals(listOf(Link.CONNECTED, Link.CONNECTED), both.map { it.state.value.link }, case)
+            assertEquals(listOf(1, 1), both.map { battle(it).state.history.size }, "$case: tiro automático")
+            assertEquals(battle(host).state.history, battle(guest).state.history, case)
+            host.leave()
+            advanceTimeBy(2_000)
+        }
+    }
+
+    /** La app se cierra mientras espera: no queda partida guardada, y la persona escribe el código de su sala. */
+    @Test
+    fun theHostComesBackToTheRoomWithItsCodeBeforeOrAfterTheRivalEnters() = runTest {
+        for (rivalEntered in listOf(false, true)) {
+            val server = server()
+            val storage = MemoryStorage()
+            val before = server.player("ana", "antes")
+            val created = RoomService(before.backend, { "ABCDEF" }).create(config)
+            OnlineMatchStore(storage).entering(created.code)
+            onlineSession(RoomTransport(before.backend, created), created, backgroundScope, "Ana", Random(1))
+            runCurrent()
+            before.goOffline()
+
+            val beto = server.player("beto")
+            suspend fun rival(): NearbySession {
+                val room = assertIs<JoinResult.Joined>(RoomService(beto.backend).join("ABCDEF", OnlineMatchStore(MemoryStorage()))).room
+                return onlineSession(RoomTransport(beto.backend, room), room, backgroundScope, "Beto", Random(2)).first.also { runCurrent() }
+            }
+            val early = if (rivalEntered) rival() else null
+
+            val ana = server.player("ana", "después")
+            val room = assertIs<JoinResult.Joined>(RoomService(ana.backend).join("abcdef", OnlineMatchStore(storage))).room
+            val host = onlineSession(RoomTransport(ana.backend, room), room, backgroundScope, "Ana", Random(3)).first
+            runCurrent()
+            val guest = early ?: rival()
+            assertEquals(listOf(Link.CONNECTED, Link.CONNECTED), listOf(host, guest).map { it.state.value.link })
+            guest.startPlacing()
+            for (session in listOf(host, guest)) session.ready(FleetLayout.random(config, Random(4)).toFleet().getOrNull()!!)
+            runCurrent()
+            val shooter = listOf(host, guest).single { battle(it).state.currentPlayer == it.state.value.me }
+            shooter.fire(List(battle(shooter).state.shotsAllowed) { Coordinate(0, it) })
+            runCurrent()
+            assertEquals(1, battle(host).state.history.size)
+            assertEquals(battle(host).state.history, battle(guest).state.history)
+        }
+    }
+
+    @Test
+    fun anotherDeviceOfTheSameAccountStaysOutOfTheRoomAlsoInTheBackground() = runTest {
+        val server = server()
+        val phone = server.player("ana", "teléfono")
+        val beto = server.player("beto")
+        val created = RoomService(phone.backend, { "ABCDEF" }).create(config)
+        val host = onlineSession(RoomTransport(phone.backend, created), created, backgroundScope, "Ana", Random(1)).first
+        runCurrent()
+        val web = RoomService(server.player("ana", "navegador").backend)
+        val webStore = OnlineMatchStore(MemoryStorage())
+        suspend fun webStaysOut() = assertEquals(JoinResult.AlreadyIn, web.join("ABCDEF", webStore))
+        webStaysOut()
+
+        // Con el amigo adentro y el teléfono en segundo plano, todavía sin partida.
+        phone.goOffline()
+        val joined = assertIs<JoinResult.Joined>(RoomService(beto.backend).join("ABCDEF")).room
+        val guest = onlineSession(RoomTransport(beto.backend, joined), joined, backgroundScope, "Beto", Random(2)).first
+        runCurrent()
+        webStaysOut()
+        phone.goOnline()
+        runCurrent()
+        assertEquals(Link.CONNECTED, host.state.value.link)
+
+        // Con la partida empezada, al frente y en segundo plano.
+        webStaysOut()
+        phone.goOffline()
+        runCurrent()
+        webStaysOut()
+        phone.goOnline()
+        runCurrent()
+        assertEquals(listOf(Link.CONNECTED, Link.CONNECTED), listOf(host, guest).map { it.state.value.link })
+        assertNull(webStore.lastRoom)
     }
 
     @Test

@@ -161,12 +161,37 @@ class GameRulesTest {
 
         val tooMany = STANDARD_WATER.drop(5).take(4)
         assertEquals(GameError.WrongShotCount(3, 4), game.fire(Player.ONE, tooMany).err())
-        assertEquals(GameError.WrongShotCount(3, 2), game.fire(Player.ONE, tooMany.take(2)).err())
 
         val salvo = game.fire(Player.ONE, listOf(c("A1"), c("J10"), c("A3"))).ok()
         assertEquals(3, salvo.report.shots.size)
         assertEquals(listOf(ShotResult.Hit, ShotResult.Miss, ShotResult.Hit), salvo.report.shots.map { it.result })
         assertEquals(Player.TWO, salvo.state.currentPlayer)
+    }
+
+    @Test
+    fun salvoAcceptsFromOneShotToTheMaximum() {
+        val game = localGame(GameConfig(salvo = true))
+        for (n in 1..5) {
+            val move = game.fire(Player.ONE, STANDARD_WATER.take(n)).ok()
+            assertEquals(n, move.report.shots.size)
+            // Los tiros sin usar se pierden: los dos siguen con su máximo normal.
+            assertEquals(Player.TWO, move.state.currentPlayer)
+            assertEquals(5, move.state.shotsAllowed)
+            val back = move.state.fire(Player.TWO, STANDARD_WATER.take(1)).ok().state
+            assertEquals(Player.ONE, back.currentPlayer)
+            assertEquals(5, back.shotsAllowed)
+        }
+        assertEquals(GameError.WrongShotCount(5, 0), game.fire(Player.ONE, emptyList()).err())
+        assertEquals(GameError.WrongShotCount(5, 6), game.fire(Player.ONE, STANDARD_WATER.take(6)).err())
+    }
+
+    @Test
+    fun partialSalvoWithRepeatTurnKeepsTheTurnOnlyIfAShotHits() {
+        val game = localGame(GameConfig(salvo = true, repeatTurnOnHit = true))
+        val hit = game.fire(Player.ONE, listOf(c("J1"), c("A1"))).ok().state
+        assertEquals(Player.ONE, hit.currentPlayer)
+        assertEquals(5, hit.shotsAllowed)
+        assertEquals(Player.TWO, hit.fire(Player.ONE, c("J2")).ok().state.currentPlayer)
     }
 
     @Test

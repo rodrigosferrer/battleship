@@ -48,6 +48,16 @@
         }
         function failToLoad() { fail("No se pudo cargar Batalla Naval. Revisá la conexión y recargá la página."); }
         window.addEventListener("unhandledrejection", failToLoad);
+        // El teclado del teléfono achica esta altura, no la de la página: sin esto taparía el campo de texto.
+        var view = window.visualViewport;
+        function fit() {
+            if (view.scale !== 1) return;
+            var app = document.getElementById("app");
+            app.style.height = view.height + "px";
+            app.style.top = view.offsetTop + "px";
+        }
+        view.addEventListener("resize", fit);
+        view.addEventListener("scroll", fit);
         var script = document.createElement("script");
         script.src = "/web.js";
         script.onerror = failToLoad;
