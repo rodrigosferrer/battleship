@@ -137,6 +137,16 @@ fun TournamentsScreen(playerName: String, onExit: () -> Unit) {
         OnlineSetup.NotConfigured ->
             Notice(Res.string.online_not_configured_title, stringResource(Res.string.tournaments_not_configured_text), onExit)
         is OnlineSetup.Ready -> {
+            var mine by remember { mutableStateOf(if (host.openOnline == null || OnlineGames.game != null) true else null) }
+            LaunchedEffect(Unit) { if (mine == null) mine = host.openOnline?.invoke() }
+            if (mine == null) {
+                Screen(Res.string.tournaments, onExit) { CircularProgressIndicator() }
+                return
+            }
+            if (mine == false) {
+                Notice(Res.string.online_other_tab_title, stringResource(Res.string.online_other_tab_text), onExit)
+                return
+            }
             // La partida del torneo abierta va antes que todo: sin internet se sigue viendo (en pausa).
             val play = TournamentGames.playing
             if (play != null) {
@@ -500,12 +510,13 @@ private fun TournamentDetail(
                     run {
                         // Una sola partida en línea a la vez: la del torneo no pisa otra sin terminar.
                         if (online.saved != null || OnlineGames.game != null) return@run Res.string.tournament_play_other_online
-                        when (val result = service.play(code, rival.uid, rooms)) {
+                        when (val result = service.play(code, rival.uid, rooms, online)) {
                             is PlayResult.Ready -> {
                                 onOpenMatch(rival, result.room)
                                 null
                             }
                             PlayResult.Busy -> Res.string.tournament_play_busy
+                            PlayResult.AlreadyIn -> Res.string.tournament_play_already_in
                             PlayResult.NotPending -> Res.string.tournament_play_not_pending
                         }
                     }
@@ -681,8 +692,6 @@ private fun Signup(tournament: Tournament, myUid: String, owner: Boolean, action
                                     playerLabel(player, myUid),
                                     style = MaterialTheme.typography.bodyLarge,
                                     fontWeight = if (player.uid == myUid) FontWeight.Bold else null,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
                                 )
                                 if (player.uid == tournament.ownerUid) {
                                     Text(stringResource(Res.string.tournament_organizer), style = MaterialTheme.typography.bodySmall)
@@ -872,7 +881,8 @@ private fun TableRow(
     Row(modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(position, style = style, fontWeight = weight, maxLines = 1, modifier = Modifier.width(30.dp))
         Box(Modifier.width(18.dp)) { if (online != null) OnlineDot(online) }
-        Text(name, style = style, fontWeight = weight, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        // A 360 dp un nombre largo no entra en un renglón: ocupa los que necesite.
+        Text(name, style = style, fontWeight = weight, modifier = Modifier.weight(1f).padding(vertical = 4.dp))
         listOf(played to 32, won to 28, lost to 28, accuracy to 56).forEach { (text, width) ->
             Text(text, style = style, fontWeight = weight, maxLines = 1, textAlign = TextAlign.End, modifier = Modifier.width(width.dp))
         }
@@ -907,8 +917,6 @@ private fun MatchRow(match: TournamentMatch, myUid: String, closed: Boolean, riv
             Text(
                 stringResource(Res.string.tournament_match_vs, rival.name),
                 style = MaterialTheme.typography.bodyLarge,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
             Text(
                 status,

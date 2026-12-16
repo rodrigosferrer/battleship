@@ -306,7 +306,7 @@ class TournamentPlayTest {
         assertEquals(MatchStatus.PENDING, after.match(anaUid, betoUid)!!.status)
         assertTrue(after.reports.isEmpty())
         // Y se puede volver a jugar.
-        service(beto).tidy(service(beto).fetch(code)!!, rooms = rooms(beto))
+        service(beto).tidy(service(beto).fetch(code)!!, rooms(beto))
         assertTrue(play(beto, anaUid) is PlayResult.Ready)
     }
 

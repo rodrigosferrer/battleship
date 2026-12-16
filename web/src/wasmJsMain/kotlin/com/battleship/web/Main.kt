@@ -40,7 +40,7 @@ private val webModes = mapOf(
     GameMode.Computer to false,
     GameMode.Campaign to false,
     GameMode.Online to true,
-    GameMode.Tournaments to false,
+    GameMode.Tournaments to true,
 )
 
 @OptIn(ExperimentalComposeUiApi::class)
@@ -52,6 +52,7 @@ fun main() {
         if (event == Lifecycle.Event.ON_STOP) feedback.stop()
     })
     val online = OnlineMatchStore(BrowserStorage("online_match"))
+    val tournament = TournamentMatchStore(BrowserStorage("tournament_match"))
     val savedGames = SavedGameOwner()
     val firebase by lazy { BrowserFirebase.create() }
     val host = Host(
@@ -60,13 +61,18 @@ fun main() {
         stats = ComputerStatsStore(BrowserStorage("computer_stats")),
         campaign = CampaignStore(BrowserStorage("campaign")),
         online = online,
-        tournament = TournamentMatchStore(BrowserStorage("tournament_match")),
+        tournament = tournament,
         rules = RulesStore(BrowserStorage("remembered_rules")),
         modes = webModes,
         onlineSetup = { firebase?.setup ?: OnlineSetup.NotConfigured },
         openOnline = {
             firebase?.account?.restored()
-            savedGames.own("online_match").also { mine -> if (mine && OnlineGames.game == null) online.reload() }
+            savedGames.own("online_match").also { mine ->
+                if (mine && OnlineGames.game == null) {
+                    online.reload()
+                    tournament.reload()
+                }
+            }
         },
         lifecycle = tab,
     )
