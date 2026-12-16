@@ -1,0 +1,27 @@
+package com.battleship
+
+import androidx.compose.runtime.Composable
+
+/** Atiende «atrás» (el de Android o el del navegador) mientras está en pantalla y [enabled]. */
+@Composable
+expect fun BackHandler(enabled: Boolean = true, onBack: () -> Unit)
+
+/**
+ * Sin esto, la captura que Android guarda para «Recientes» (y que muestra al volver, antes del
+ * primer cuadro) dejaría ver la flota del jugador que estaba jugando.
+ */
+@Composable
+internal expect fun HideFromRecents()
+
+/** Ofrece un texto a otras apps; en un navegador que no comparte, lo copia. */
+@Composable
+internal expect fun rememberShare(): (title: String, text: String) -> Unit
+
+/** Si hay una red con internet, al día con los cambios de red. */
+@Composable
+internal expect fun rememberInternet(): Boolean
+
+/** Milisegundos de un reloj que no cambia con la hora del dispositivo. */
+internal expect fun elapsedMs(): Long
+
+internal expect fun logWarning(tag: String, message: String, error: Throwable? = null)

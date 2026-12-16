@@ -85,13 +85,6 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         for ((name, value) in googleServices) resValue("string", name, value)
     }
-    sourceSets.named("main") {
-        res.srcDirs(
-            "src/main/java/com/battleship/theme/naval/res",
-            "src/main/java/com/battleship/theme/minimal/res",
-            "src/main/java/com/battleship/theme/paper/res",
-        )
-    }
     buildFeatures {
         compose = true
         buildConfig = true
@@ -125,13 +118,10 @@ tasks.matching { it.name == "packageRelease" || it.name == "bundleRelease" }.con
 }
 
 dependencies {
-    implementation(project(":shared"))
+    implementation(project(":ui"))
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.material)
-    implementation(libs.compose.animation)
-    implementation(libs.compose.fonts)
     implementation(libs.activity.compose)
-    implementation(libs.navigation.compose)
     implementation(libs.serialization.json)
     implementation(libs.play.services.nearby)
     implementation(platform(libs.firebase.bom))
