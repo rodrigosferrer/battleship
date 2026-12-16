@@ -185,7 +185,8 @@ fun BattleScreen(
                 Text(
                     stringResource(Res.string.rival_afloat, opponentName, rivalAfloat),
                     style = MaterialTheme.typography.bodyMedium,
-                    maxLines = titleLines,
+                    // Dos renglones también en vertical: el número va al final y no se puede cortar.
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
