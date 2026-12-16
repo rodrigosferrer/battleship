@@ -59,7 +59,7 @@ Queda en `web/build/dist/wasmJs/productionExecutable/`: son archivos estáticos 
 
 Necesita un navegador con WasmGC: Chrome o Edge 119, Firefox 120 o Safari 18.2, o más nuevos; en iPhone, iOS 18.2. En otro navegador la página muestra un aviso con esas versiones.
 
-El menú de la web no muestra los modos de un dispositivo ni de dispositivos cercanos. Los demás tienen cada uno su interruptor en `webModes` (`web/src/wasmJsMain/kotlin/com/battleship/web/Main.kt`). Hoy está prendido «Jugar en línea». Los que están apagados se ven en el menú y avisan que todavía no están disponibles.
+El menú de la web no muestra los modos de un dispositivo ni de dispositivos cercanos. Los demás tienen cada uno su interruptor en `webModes` (`web/src/wasmJsMain/kotlin/com/battleship/web/Main.kt`). Hoy están prendidos «Jugar en línea» y «Torneos». Los que están apagados se ven en el menú y avisan que todavía no están disponibles.
 
 Los tests corren en Chrome sin ventana. Si Chrome no está en la ubicación habitual, indicá el ejecutable con `CHROME_BIN`.
 
@@ -364,7 +364,7 @@ scripts/online-tests.sh                      # ANDROID_SERIAL=emulator-5554 si h
 
 El script hace los `adb reverse`, levanta los emuladores de Firebase, corre los tests y los apaga.
 
-Los tests de la web están en `web/src/wasmJsTest/kotlin/com/battleship/web/emulator/` y corren en Chrome sin ventana contra el emulador, con dos cuentas en la misma página. Cubren la base sobre el SDK de JavaScript, las salas, partidas completas (clásica, 8×8 y 12×12, con salvas, tiros especiales y 30 segundos por turno), revancha, abandono, corte y recarga en plena batalla, espera agotada (con un plazo corto en lugar de los 5 minutos), versiones distintas y que la flota rival no llega antes del final. No necesitan un dispositivo Android:
+Los tests de la web están en `web/src/wasmJsTest/kotlin/com/battleship/web/emulator/` y corren en Chrome sin ventana contra el emulador, con varias cuentas en la misma página. Cubren la base sobre el SDK de JavaScript, las salas, partidas completas (clásica, 8×8 y 12×12, con salvas, tiros especiales y 30 segundos por turno), revancha, abandono, corte y recarga en plena batalla, espera agotada (con un plazo corto en lugar de los 5 minutos), versiones distintas y que la flota rival no llega antes del final. `BrowserTournamentTest` cubre los torneos (ver «Tests de torneos»). No necesitan un dispositivo Android:
 
 ```sh
 scripts/web-online-tests.sh
@@ -383,12 +383,15 @@ Una liga de todos contra todos, de 3 a 8 jugadores, sobre el mismo Firebase que 
 
 Las capturas están en `docs/capturas/torneos/`.
 
+En la web, los torneos y «Jugar en línea» comparten la partida guardada. Por eso los usa una sola pestaña a la vez (ver «Una partida, una pestaña»).
+
 ### Jugar las partidas
 
 Con el torneo en juego, cada partida pendiente de «Mis partidas» tiene el botón **«Jugar»**. La partida es la del modo en línea, con las reglas del torneo: ubicar la flota, batalla, final, la espera de 5 minutos si alguien pierde la conexión y volver a la partida si la app se cerró. El protocolo no cambió.
 
 - **Sin código:** quien toca «Jugar» primero crea la sala y espera; puede cancelar, y la partida vuelve a pendiente. El rival, al abrir el torneo, ve «<nombre> te está esperando» y entra con un toque. Si los dos tocan a la vez queda una sola sala y los dos terminan en ella.
 - **Una a la vez:** mientras jugás una partida del torneo no podés empezar otra. Tampoco con una partida en línea sin terminar.
+- **La misma cuenta en otro dispositivo:** abrir ahí el torneo no toca la partida en juego, y «Jugar» avisa que la cuenta ya la juega desde otro dispositivo. Vale mientras haya alguien conectado a la sala, aunque sea solo el rival, que espera a que vuelvas. Cuando no queda nadie, abrir el torneo o tocar «Jugar» desde cualquier dispositivo de la cuenta borra esa sala y la partida vuelve a pendiente: así no queda trabada si perdiste el dispositivo o borraste los datos del navegador. Si esperabas al rival a solas y pasaste la app a segundo plano, tampoco hay nadie: abrir el torneo en otro dispositivo cancela esa espera.
 - **El resultado se anota solo:** al terminar, cada dispositivo escribe su informe (ganador, tiros y aciertos propios) una sola vez. Si la app se cerró antes de escribirlo, se escribe la próxima vez que se abre el torneo. La tabla suma la partida cuando llegaron los dos informes.
 - **Abandonar:** con la batalla empezada es una derrota (el diálogo lo avisa) y los dos informes lo dicen. Abandonar mientras se ubica la flota, o que la partida termine sin ganador porque nadie volvió en 5 minutos, la deja pendiente para jugarla de nuevo.
 - **Final sin revancha:** el botón de la pantalla final vuelve al torneo.
@@ -431,6 +434,7 @@ Las partidas no se guardan: son todas las parejas de anotados una vez que el tor
 - `TournamentTrackerTest` (JVM y web): el resultado de una partida del torneo, sobre la sesión en línea de verdad con un transporte falso. Los dos informes con el mismo ganador y los tiros de cada uno; el informe decidido una sola vez al girar, al restaurar la pantalla final y al reabrir; abandono en batalla (derrota) y al ubicar la flota (pendiente); 5 minutos sin conexión (pendiente).
 - `TournamentPlayTest` (instrumentado, contra el emulador): el que toca «Jugar» espera y el rival entra sin código; los dos tocan a la vez y terminan en la misma sala; cancelar la espera; no empezar una segunda partida mientras se juega otra; el informe escrito una sola vez y también al reabrir el torneo; el resultado de un torneo cerrado no suma.
 - `TournamentServiceTest` y `TournamentRulesTest` (instrumentados, contra el emulador): crear y anotarse, código inexistente, torneo empezado, noveno jugador, salir y sacar, empezar con 2 y con 3, presencia, cerrar y borrar; las reglas de arriba, y los informes escritos directo en la base (dos iguales entran en la tabla, uno solo queda por confirmar, dos distintos no cuentan), y las reglas de `games` y `playing`, cada rechazo con su control positivo. Corren con `scripts/online-tests.sh`, junto con los del modo en línea.
+- `BrowserTournamentTest` (web, contra el emulador): las acciones del torneo desde el navegador. Crear, anotarse, salir, sacar, empezar, cerrar y borrar; código inexistente, torneo empezado y completo; una liga de tres jugada entera hasta la tabla final; «Jugar» a la vez; una partida a la vez; recargar en la pantalla final; el informe pendiente escrito al reabrir; abandono en batalla y al ubicar la flota; un segundo dispositivo con la misma cuenta durante la batalla, también con el primero en segundo plano, y la limpieza cuando no queda nadie; presencia al cortarse la conexión. Corre con `scripts/web-online-tests.sh`.
 
 ## Puntos de integración
 

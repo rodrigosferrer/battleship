@@ -42,7 +42,7 @@
     <string name="tournament_code_hint">Pasales este código a tus amigos para que se anoten desde «Torneos».</string>
     <string name="tournament_code_hint_player">El código del torneo, por si querés invitar a alguien más.</string>
     <string name="tournament_share">Compartir código</string>
-    <string name="tournament_share_text">¡Te invito al torneo «%1$s» de Batalla Naval! Abrí la app, tocá «Torneos», «Anotarme con un código» y escribí: %2$s</string>
+    <string name="tournament_share_text">¡Te invito al torneo «%1$s» de Batalla Naval! Abrí la app o la página del juego, tocá «Torneos», «Anotarme con un código» y escribí: %2$s</string>
     <string name="tournament_share_title">Compartir el código del torneo</string>
     <string name="tournament_enrolled">Anotados (%1$d de %2$d)</string>
     <string name="tournament_you">%1$s (vos)</string>
@@ -91,6 +91,7 @@
     <string name="tournament_play_entering">Entrando a la partida contra %1$s…</string>
     <string name="tournament_play_room_closed_text">Quien esperaba canceló o la sala ya no existe. La partida sigue pendiente: volvé al torneo y tocá «Jugar» de nuevo.</string>
     <string name="tournament_play_busy">Ya estás en otra partida del torneo. Se juega una a la vez.</string>
+    <string name="tournament_play_already_in">Tu cuenta ya juega esa partida desde otro dispositivo. Seguila ahí.</string>
     <string name="tournament_play_not_pending">Esa partida ya no está pendiente.</string>
     <string name="tournament_play_other_online">Tenés una partida en línea sin terminar. Terminala o abandonala desde el menú antes de jugar la del torneo.</string>
     <string name="tournament_abandon_battle_text">La batalla ya empezó: si abandonás ahora, perdés la partida del torneo contra %1$s.</string>

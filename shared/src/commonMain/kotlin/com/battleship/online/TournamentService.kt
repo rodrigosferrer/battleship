@@ -31,6 +31,9 @@ sealed interface PlayResult {
     /** Está en otra partida del torneo: se juega una a la vez. */
     data object Busy : PlayResult
 
+    /** La cuenta ya está en esa partida, desde otro dispositivo. */
+    data object AlreadyIn : PlayResult
+
     /** La partida ya no está pendiente, o el torneo no está en juego. */
     data object NotPending : PlayResult
 }
@@ -253,8 +256,11 @@ class TournamentService(
      * «Jugar» la partida contra [rival]: si nadie la espera, crea una sala con las reglas del torneo
      * y la partida queda apuntando a ella; si el rival ya espera, entra a su sala. Si los dos lo
      * hacen a la vez, el servidor acepta una sola sala y el otro borra la suya y entra a esa.
+     *
+     * Con [device], una sala de esta cuenta a la que no entró este dispositivo es la partida de otro y no
+     * se toca mientras haya alguien conectado a ella ([tidy]); si no hay nadie, se borra y se sigue.
      */
-    suspend fun play(code: String, rival: String, rooms: RoomService, attempts: Int = 4): PlayResult {
+    suspend fun play(code: String, rival: String, rooms: RoomService, device: OnlineMatchStore? = null, attempts: Int = 4): PlayResult {
         val me = uid()
         val (a, b) = Tournament.pair(me, rival)
         val game = "$TOURNAMENTS/$code/games/$a/$b"
@@ -263,21 +269,31 @@ class TournamentService(
             val tournament = fetch(code) ?: return PlayResult.NotPending
             val match = tournament.match(me, rival) ?: return PlayResult.NotPending
             if (tournament.state != TournamentState.PLAYING || match.status != MatchStatus.PENDING) return PlayResult.NotPending
-            if (tournament.playing[me].let { it != null && it != rival }) return PlayResult.Busy
+            val other = tournament.playing[me]
+            if (other != null && other != rival) {
+                val room = tournament.match(me, other)?.game?.room
+                if (device == null || room == null || room == device.lastRoom || rooms.occupied(room)) return PlayResult.Busy
+                abandon(code, other, room, rooms)
+                return@repeat
+            }
             val current = match.game
             if (current == null) {
                 val room = rooms.create(tournament.config)
+                device?.entering(room.code)
                 val error = update(mapOf(game to mapOf("room" to room.code, "host" to me), marker to rival))
                 if (error == null) return PlayResult.Ready(room)
                 rooms.delete(room.code)
                 // El rival llegó primero (o algo cambió mientras tanto): se mira de nuevo.
                 if (!error.permissionDenied) throw OnlineException("No se pudo crear la partida: ${error.message}", error)
             } else {
-                val room = if (current.host == me) rooms.fetch(current.room) else (rooms.join(current.room) as? JoinResult.Joined)?.room
-                if (room != null) {
+                val joined = rooms.join(current.room, device)
+                if (joined is JoinResult.Joined) {
                     val error = update(mapOf(marker to rival))
-                    if (error == null) return PlayResult.Ready(room)
+                    if (error == null) return PlayResult.Ready(joined.room)
                     if (!error.permissionDenied) throw OnlineException("No se pudo entrar a la partida: ${error.message}", error)
+                } else if (joined == JoinResult.AlreadyIn) {
+                    if (rooms.occupied(current.room)) return PlayResult.AlreadyIn
+                    abandon(code, rival, current.room, rooms)
                 } else {
                     // La sala ya no existe (quien esperaba se fue sin avisar): la partida vuelve a pendiente.
                     release(code, rival, current.room)
@@ -290,7 +306,8 @@ class TournamentService(
     /**
      * Deja la partida contra [rival]: ya no figura jugándola y, si la partida apunta a la sala
      * [room], deja de apuntar (queda pendiente, o jugada si ya están los informes). Si apunta a
-     * otra sala (el rival ya creó una nueva), esa no se toca.
+     * otra sala (el rival ya creó una nueva), esa no se toca; y si esta cuenta ya está en ella, desde otro
+     * dispositivo, sigue figurando jugándola.
      */
     suspend fun release(code: String, rival: String, room: String) {
         val me = uid()
@@ -302,9 +319,10 @@ class TournamentService(
             if (e.error?.permissionDenied == true) return else throw e
         }
         val marker = read("${path(code)}/playing/$me")?.string
+        val elsewhere = current != null && current != room && marker == rival && isPlayer(current)
         val values = buildMap<String, Any?> {
             if (current == room) put("$TOURNAMENTS/$code/games/$a/$b", null)
-            if (marker == rival) put("$TOURNAMENTS/$code/playing/$me", null)
+            if (marker == rival && !elsewhere) put("$TOURNAMENTS/$code/playing/$me", null)
         }
         if (values.isEmpty()) return
         val error = update(values)
@@ -313,25 +331,48 @@ class TournamentService(
         }
     }
 
+    /** Si esta cuenta es uno de los jugadores de la sala [room]: solo ellos la pueden leer. */
+    private suspend fun isPlayer(room: String): Boolean = try {
+        read("rooms/$room/host") != null
+    } catch (e: OnlineException) {
+        if (e.error?.permissionDenied == true) false else throw e
+    }
+
+    /** Suelta la partida contra [rival] y borra su sala, en la que ya no hay nadie. */
+    private suspend fun abandon(code: String, rival: String, room: String, rooms: RoomService) {
+        release(code, rival, room)
+        rooms.delete(room)
+    }
+
     /**
      * Lo que quedó de partidas a las que este dispositivo ya no puede volver ([keep]: el rival de la
      * partida que sí sigue, si hay): deja de figurar jugando y las salas que creó y nadie espera
      * dejan de estar apuntadas. Se llama al abrir el torneo.
+     *
+     * Una sala que no está en [known] (las de este dispositivo) puede ser la partida que esta cuenta
+     * juega en otro: no se toca mientras haya alguien conectado a ella, aunque sea solo el rival, que
+     * espera a que el otro dispositivo vuelva.
      */
-    suspend fun tidy(tournament: Tournament, keep: String? = null, rooms: RoomService? = null) {
+    suspend fun tidy(tournament: Tournament, rooms: RoomService, known: Set<String> = emptySet(), keep: String? = null) {
         val me = uid()
+        val elsewhere = tournament.matches.filter { it.includes(me) }.mapNotNull { match ->
+            val rival = match.rivalOf(me).uid
+            val game = match.game?.takeIf { it.host == me || tournament.playing[me] == rival } ?: return@mapNotNull null
+            rival.takeIf { game.room !in known && rooms.occupied(game.room) }
+        }
+        val kept = elsewhere + listOfNotNull(keep)
         val abandoned = mutableListOf<String>()
         val values = buildMap<String, Any?> {
-            tournament.playing[me]?.let { if (it != keep) put("$TOURNAMENTS/${tournament.code}/playing/$me", null) }
+            tournament.playing[me]?.let { if (it !in kept) put("$TOURNAMENTS/${tournament.code}/playing/$me", null) }
             for ((pair, game) in tournament.games) {
                 val rival = if (pair.first == me) pair.second else pair.first
-                if (game.host != me || rival == keep) continue
+                if (game.host != me || rival in kept) continue
                 put("$TOURNAMENTS/${tournament.code}/games/${pair.first}/${pair.second}", null)
                 abandoned += game.room
             }
         }
         if (values.isNotEmpty()) update(values)
-        if (rooms != null) for (room in abandoned) rooms.delete(room)
+        for (room in abandoned) rooms.delete(room)
     }
 
     /**

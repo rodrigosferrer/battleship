@@ -13,7 +13,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -194,11 +198,14 @@ private fun Navigation(host: Host, modifier: Modifier) {
             })
         }
         composable(Route.Online) {
-            OnlineScreen(settings.current.playerName, onExit = {
+            var tournament by remember { mutableStateOf(false) }
+            val exit = {
                 if (!nav.popBackStack(Route.Menu, inclusive = false)) {
                     nav.navigate(Route.Menu) { popUpTo(0) }
                 }
-            })
+            }
+            if (tournament) TournamentsScreen(settings.current.playerName, exit)
+            else OnlineScreen(settings.current.playerName, onTournament = { tournament = true }, exit)
         }
         composable(Route.Tournaments) {
             TournamentsScreen(settings.current.playerName, onExit = {

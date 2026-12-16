@@ -102,10 +102,11 @@ private enum class Page { Home, Create, Join }
  * Jugar en línea: si el modo no está configurado o no hay internet lo dice y vuelve al menú; si no
  * hay sesión pide iniciarla con Google. Con sesión se crea una sala (con reglas y un código de 6
  * letras para compartir) o se une con el código, y se juega la partida igual que en dos
- * dispositivos ([RemoteGame]).
+ * dispositivos ([RemoteGame]). [onTournament]: la partida guardada es de un torneo y la dejó otra
+ * pestaña, así que el menú no lo sabía; se vuelve a ella desde el torneo, que anota el resultado.
  */
 @Composable
-fun OnlineScreen(playerName: String, onExit: () -> Unit) {
+fun OnlineScreen(playerName: String, onTournament: () -> Unit, onExit: () -> Unit) {
     val host = LocalHost.current
     val store = host.online
     // Al salir del modo se cierra la partida y se borra la sala. No al rotar, ni cuando el sistema
@@ -120,7 +121,11 @@ fun OnlineScreen(playerName: String, onExit: () -> Unit) {
         is OnlineSetup.Ready -> {
             val game = OnlineGames.game
             var mine by remember { mutableStateOf(if (host.openOnline == null || game != null) true else null) }
-            LaunchedEffect(Unit) { if (mine == null) mine = host.openOnline?.invoke() }
+            LaunchedEffect(Unit) {
+                if (mine != null) return@LaunchedEffect
+                val open = host.openOnline?.invoke()
+                if (open == true && TournamentGames.active(host.tournament, store) != null) onTournament() else mine = open
+            }
             when {
                 mine == null -> Screen(Res.string.online_title, onExit) { CircularProgressIndicator() }
                 mine == false -> Notice(Res.string.online_other_tab_title, stringResource(Res.string.online_other_tab_text), onExit)
