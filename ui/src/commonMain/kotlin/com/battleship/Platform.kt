@@ -13,9 +13,12 @@ expect fun BackHandler(enabled: Boolean = true, onBack: () -> Unit)
 @Composable
 internal expect fun HideFromRecents()
 
-/** Ofrece un texto a otras apps; en un navegador que no comparte, lo copia. */
+/**
+ * Ofrece un texto a otras apps. En un navegador que no comparte, lo copia y avisa en [onCopied] si
+ * pudo. La web agrega su dirección al texto.
+ */
 @Composable
-internal expect fun rememberShare(): (title: String, text: String) -> Unit
+internal expect fun rememberShare(onCopied: (Boolean) -> Unit): (title: String, text: String) -> Unit
 
 /** Si hay una red con internet, al día con los cambios de red. */
 @Composable
