@@ -215,7 +215,7 @@ fun BattleScreen(
                     queued -> Placement.Queued
                     else -> Placement.Selected
                 }
-                target[c].toBoardCell(placement)
+                target.cellAt(position, null, placement)
             },
             modifier = modifier,
             onCellClick = { position ->

@@ -37,7 +37,7 @@ Las pantallas, los temas, los textos, las fuentes y los sonidos están en `:ui`,
 
 | Pieza | Qué da | En Android | En la web |
 | --- | --- | --- | --- |
-| `Host` (`LocalHost`) | Guardados, modos del menú, primer y segundo plano, configuración en línea | `MainActivity.kt` | `Main.kt` |
+| `Host` (`LocalHost`) | Guardados, modos del menú, primer y segundo plano, configuración en línea, descarga de un tema | `MainActivity.kt` | `Main.kt` |
 | `Feedback` (`LocalFeedback`) | Sonido y vibración | `AndroidFeedback.kt` | `WebFeedback.kt` |
 | `Platform.kt` (`expect`) | «Atrás», compartir, internet, reloj | `ui/src/androidMain` | `ui/src/wasmJsMain` |
 
@@ -134,11 +134,11 @@ Lo que baja cada visita, medido en diciembre de 2026 en Chromium con el emulador
 
 | Visita | Descarga |
 |---|---|
-| Primera, con la caché vacía | 7,2 MB |
+| Primera, con la caché vacía y el tema Naval | 6,1 MB |
 | Otra, sin versión nueva | menos de 0,01 MB |
 | La primera después de una versión nueva que cambia código y textos | 1,7 MB |
 
-Con 360 MB por día alcanza para unas 50 visitas nuevas diarias. El emulador no responde «sin cambios» (304) como el sitio real, así que las dos últimas filas se midieron con un proxy que agrega esa respuesta.
+La primera visita baja solo los recursos del tema guardado (ver «Recursos de un tema»). Con 360 MB por día alcanza para unas 59 visitas nuevas diarias. El emulador no responde «sin cambios» (304) como el sitio real, así que las dos últimas filas se midieron con un proxy que agrega esa respuesta.
 
 El consumo se ve en la consola, en **Hosting → Uso** (`https://console.firebase.google.com/project/<id-del-proyecto>/hosting/usage`). Cada versión publicada ocupa espacio; cuántas se guardan se elige en el historial de versiones, en la configuración de almacenamiento.
 
@@ -515,7 +515,32 @@ Las partidas no se guardan: son todas las parejas de anotados una vez que el tor
 - `:engine` (las reglas y la computadora) y `:shared` (todo lo demás que no es pantalla) no dependen de Android: su código entra en `src/commonMain/kotlin`. `:ui` tiene las pantallas y los temas; `:app` es la aplicación de Android y `:web`, la del navegador.
 - `BattleshipApp.kt` (`:ui`) registra las rutas `local_game`, `computer_game`, `nearby_game` y `online`; las partidas de un dispositivo y contra la computadora se juegan en `local_match`.
 - `com.battleship.online` tiene, en `:app`, la configuración de Firebase (`OnlineFirebase`), la cuenta de Google (`GoogleAccount`) y la base sobre su SDK (`FirebaseBackend`); en `:web`, lo mismo sobre el SDK de JavaScript (`BrowserFirebase`, `BrowserAccount` y `BrowserDatabase`); y en `:shared`, las salas (`RoomService`) y el transporte (`RoomTransport`, que se conecta a `NearbySession` con `playInRoom`), y la partida abierta (`OnlineGames`). Los torneos están en `TournamentService`; la partida de un torneo es una partida en línea que `TournamentGames` sigue para anotar el resultado (`TournamentTracker`, `TournamentMatchStore`). Las pantallas del modo están en `ui/online/`. Las de ubicar la flota, batalla y fin que comparten los modos dos dispositivos y en línea están en `ui/remote/RemoteGame.kt`.
-- Cada tema implementa `BattleshipTheme` desde su paquete en `ui/src/commonMain/kotlin/com/battleship/theme/`. Sus fuentes van en `ui/src/commonMain/composeResources/font/` y sus sonidos en `composeResources/files/`, con prefijo `naval_`, `minimal_` o `paper_` para evitar colisiones. Cada paquete tiene su propio `CREDITS.md` y las licencias.
+- Cada tema implementa `BattleshipTheme` desde su paquete en `ui/src/commonMain/kotlin/com/battleship/theme/`. Sus fuentes van en `ui/src/commonMain/composeResources/font/` y sus sonidos en `composeResources/files/`, con prefijo `naval_`, `minimal_` o `paper_` para evitar colisiones. Cada paquete tiene su propio `CREDITS.md` y las licencias. Qué recibe para dibujar está en «Datos del barco que recibe un tema».
 - `BattleBoard` usa posiciones de base cero (`row`, `column`) y toma las celdas de un proveedor. Las pantallas pueden usar `LocalBattleshipTheme` para renderizar la flota y los efectos, y `LocalFeedback` para reproducir los eventos según los ajustes del jugador. Arriba y a la izquierda están la proa vertical y la horizontal.
 - El build incluye animaciones de Compose y soporte para fuentes descargadas y empaquetadas. Los sonidos cortos usan `SoundPool` en Android y Web Audio en el navegador.
-- Abrí **Ajustes → Galería de temas** para revisar los estados del tablero, la flota en ambas orientaciones y los cinco efectos.
+- Abrí **Ajustes → Galería de temas** para revisar los estados del tablero, los cinco tipos de barco a flote, un barco hundido en cada orientación, la flota en ambas orientaciones y los cinco efectos.
+
+### Datos del barco que recibe un tema
+
+Una casilla con barco llega a `drawCell` como `CellContent.Ship`, con tres datos:
+
+- `kind`: el tipo (`ShipKind`). El crucero y el submarino miden 3: solo el tipo los distingue.
+- `orientation`: horizontal o vertical.
+- `index`: el lugar en el barco, desde 0 en la proa (a la izquierda o arriba) hasta `kind.length - 1` en la popa. `part` da proa, medio o popa a partir de ese número.
+
+| Casilla | Qué recibe el tema |
+| --- | --- |
+| Barco a la vista | `Ship` |
+| Impacto en el tablero propio | `Hit(ship)`, con el barco que está debajo |
+| Impacto en un barco rival a flote | `Hit(null)`: ningún dato del barco |
+| Hundido, en el tablero propio o en el rival | `Sunk(ship)` |
+
+`drawShip` dibuja un barco entero (el que se arrastra, los del muelle y los de la galería) y recibe `kind` y `orientation`.
+
+### Recursos de un tema
+
+Cada tema declara sus letras en `fonts` y, si usa, sus imágenes en `images` (archivos de `composeResources/drawable/`, con el prefijo del tema). Los sonidos salen de `sound`. Lo que un tema no declara no se baja al elegirlo y puede aparecer tarde.
+
+- **En Android** los recursos vienen dentro de la app y el cambio de tema es inmediato (`Host.loadTheme` es null).
+- **En la web**, al abrir se bajan solo los del tema guardado. La app los espera hasta 15 segundos y, si no llegan, abre igual.
+- **Al elegir otro tema en la web**, se bajan los suyos (`ThemeLoader.kt`). Mientras tanto la app sigue con el tema anterior y Ajustes avisa que está cargando. Si algo falla, queda el tema anterior y Ajustes pide volver a elegirlo.

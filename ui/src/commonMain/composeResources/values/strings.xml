@@ -196,6 +196,8 @@
     <string name="sound">Sonido</string>
     <string name="vibration">Vibración</string>
     <string name="appearance">Tema de la app</string>
+    <string name="theme_loading">Cargando el tema…</string>
+    <string name="theme_load_failed">No se pudo cargar el tema. Revisá la conexión a internet y volvé a elegirlo.</string>
     <string name="theme_naval">Naval moderna</string>
     <string name="theme_naval_description">Azul profundo, trazos de sonar y acentos turquesa.</string>
     <string name="theme_minimal">Minimal plano</string>

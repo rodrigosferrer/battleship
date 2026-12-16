@@ -354,7 +354,7 @@ fun PlacementScreen(
                         .align(Alignment.TopStart)
                         .alpha(.85f)
                 ) {
-                    with(theme) { drawShip(length, floating.orientation.theme) }
+                    with(theme) { drawShip(floating.type.theme, floating.orientation.theme) }
                 }
             }
         }
@@ -449,7 +449,7 @@ private fun DockShip(
     ) {
         with(LocalDensity.current) {
             Canvas(Modifier.size((segmentPx * type.length).toDp(), segmentPx.toDp())) {
-                with(theme) { drawShip(type.length, Orientation.HORIZONTAL.theme) }
+                with(theme) { drawShip(type.theme, Orientation.HORIZONTAL.theme) }
             }
         }
     }

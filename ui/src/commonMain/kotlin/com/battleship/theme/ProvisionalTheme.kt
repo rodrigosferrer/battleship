@@ -69,7 +69,7 @@ abstract class ProvisionalTheme(
                 unit * .2f,
                 style = Stroke(stroke, pathEffect = PathEffect.dashPathEffect(floatArrayOf(unit * .1f, unit * .08f))),
             )
-            CellContent.Sunk -> {
+            is CellContent.Sunk -> {
                 drawRect(damage, Offset(stroke, stroke), Size(size.width - 2 * stroke, size.height - 2 * stroke))
                 markHit(colors.background, stroke)
             }
@@ -133,8 +133,7 @@ abstract class ProvisionalTheme(
             CornerRadius(radius / 3))
     }
 
-    override fun DrawScope.drawShip(length: Int, orientation: ShipOrientation) {
-        require(length in 2..10)
+    override fun DrawScope.drawShip(kind: ShipKind, orientation: ShipOrientation) {
         hull(orientation, null, colors.primary)
     }
 

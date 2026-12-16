@@ -12,6 +12,7 @@ import com.battleship.theme.BattleOutcome
 import com.battleship.theme.BattleshipTheme
 import com.battleship.theme.BoardCell
 import com.battleship.theme.FeedbackEvent
+import com.battleship.theme.ShipKind
 import com.battleship.theme.ShipOrientation
 import com.battleship.theme.ShotOutcome
 import com.battleship.theme.SpecialKind
@@ -22,15 +23,22 @@ object NavalTheme : BattleshipTheme {
     override val description: StringResource = Res.string.theme_naval_description
     override val colors: ColorScheme = NavalPalette.colors
     override val typography: Typography @Composable get() = navalTypography()
+    override val fonts = listOf(
+        Res.font.naval_chakra_petch_medium,
+        Res.font.naval_chakra_petch_semibold,
+        Res.font.naval_chakra_petch_bold,
+        Res.font.naval_barlow_regular,
+        Res.font.naval_barlow_medium,
+        Res.font.naval_barlow_semibold,
+    )
 
     @Composable
     override fun Background(modifier: Modifier) = NavalBackground(modifier)
 
     override fun DrawScope.drawCell(cell: BoardCell) = drawNavalCell(cell)
 
-    override fun DrawScope.drawShip(length: Int, orientation: ShipOrientation) {
-        require(length in 2..10)
-        drawNavalShip(length, HullFrame(Offset.Zero, size.minDimension, orientation == ShipOrientation.Horizontal))
+    override fun DrawScope.drawShip(kind: ShipKind, orientation: ShipOrientation) {
+        drawNavalShip(kind.length, HullFrame(Offset.Zero, size.minDimension, orientation == ShipOrientation.Horizontal))
     }
 
     @Composable

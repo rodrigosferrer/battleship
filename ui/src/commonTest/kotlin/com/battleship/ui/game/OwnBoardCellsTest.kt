@@ -10,6 +10,7 @@ import com.battleship.engine.ShipPlacement
 import com.battleship.engine.ShipType
 import com.battleship.theme.BoardPosition
 import com.battleship.theme.CellContent
+import com.battleship.theme.ShipKind
 import com.battleship.theme.ShipOrientation
 import com.battleship.theme.ShipPart
 import kotlin.test.assertEquals
@@ -48,37 +49,112 @@ class OwnBoardCellsTest {
 
     private fun ownCell(row: Int, column: Int) = own.cellAt(BoardPosition(row, column), state.fleet(Player.ONE)).content
 
-    private fun hitOn(orientation: ShipOrientation, part: ShipPart) = CellContent.Hit(CellContent.Ship(orientation, part))
+    private fun hitOn(kind: ShipKind, orientation: ShipOrientation, index: Int) =
+        CellContent.Hit(CellContent.Ship(kind, orientation, index))
 
-    @Test
-    fun `un impacto en un barco horizontal conserva su parte`() {
-        assertEquals(hitOn(ShipOrientation.Horizontal, ShipPart.Bow), ownCell(0, 0))
-        assertEquals(hitOn(ShipOrientation.Horizontal, ShipPart.Middle), ownCell(0, 2))
-        assertEquals(hitOn(ShipOrientation.Horizontal, ShipPart.Stern), ownCell(0, 4))
+    /** Las casillas de [ship], desde la proa, en el tablero de quien no conoce la flota. */
+    private fun GameState.rivalCells(ship: ShipPlacement) =
+        targetBoard(Player.TWO).let { board -> ship.cells.map { board.cellAt(BoardPosition(it.row, it.column), null).content } }
+
+    /** El jugador 2 le tira a [ships] hasta hundirlos; el jugador 1 tira al agua entre medio. */
+    private fun sinking(fleet: Fleet, vararg ships: ShipPlacement): GameState {
+        var s = GameState.start(config, fleet, fleet).getOrNull()!!
+        val water = config.boardSize.coordinates.filter { fleet.shipAt(it) == null }
+        ships.flatMap { it.cells }.forEachIndexed { i, shot ->
+            s = s.fire(Player.ONE, water[i]).getOrNull()!!.state
+            s = s.fire(Player.TWO, shot).getOrNull()!!.state
+        }
+        return s
     }
 
     @Test
-    fun `un impacto en un barco vertical conserva su parte`() {
-        assertEquals(hitOn(ShipOrientation.Vertical, ShipPart.Bow), ownCell(0, 9))
-        assertEquals(hitOn(ShipOrientation.Vertical, ShipPart.Middle), ownCell(1, 9))
-        assertEquals(hitOn(ShipOrientation.Vertical, ShipPart.Stern), ownCell(3, 9))
+    fun `un impacto en un barco horizontal conserva el barco y el lugar`() {
+        assertEquals(hitOn(ShipKind.Carrier, ShipOrientation.Horizontal, 0), ownCell(0, 0))
+        assertEquals(hitOn(ShipKind.Carrier, ShipOrientation.Horizontal, 2), ownCell(0, 2))
+        assertEquals(hitOn(ShipKind.Carrier, ShipOrientation.Horizontal, 4), ownCell(0, 4))
     }
 
     @Test
-    fun `el resto del tablero propio no cambia`() {
-        assertEquals(CellContent.Ship(ShipOrientation.Horizontal, ShipPart.Middle), ownCell(0, 1))
-        assertEquals(CellContent.Sunk, ownCell(9, 7))
-        assertEquals(CellContent.Sunk, ownCell(9, 8))
+    fun `un impacto en un barco vertical conserva el barco y el lugar`() {
+        assertEquals(hitOn(ShipKind.Battleship, ShipOrientation.Vertical, 0), ownCell(0, 9))
+        assertEquals(hitOn(ShipKind.Battleship, ShipOrientation.Vertical, 1), ownCell(1, 9))
+        assertEquals(hitOn(ShipKind.Battleship, ShipOrientation.Vertical, 3), ownCell(3, 9))
+    }
+
+    @Test
+    fun `el resto del tablero propio informa el barco de cada casilla`() {
+        assertEquals(CellContent.Ship(ShipKind.Carrier, ShipOrientation.Horizontal, 1), ownCell(0, 1))
+        assertEquals(CellContent.Sunk(CellContent.Ship(ShipKind.Destroyer, ShipOrientation.Horizontal, 0)), ownCell(9, 7))
+        assertEquals(CellContent.Sunk(CellContent.Ship(ShipKind.Destroyer, ShipOrientation.Horizontal, 1)), ownCell(9, 8))
         assertEquals(CellContent.Miss, ownCell(2, 5))
         assertEquals(CellContent.Water, ownCell(5, 5))
     }
 
     @Test
-    fun `en el tablero rival un impacto sigue sin parte`() {
+    fun `el crucero y el submarino informan tipos distintos a flote y hundidos`() {
+        assertEquals(List(3) { CellContent.Ship(ShipKind.Cruiser, ShipOrientation.Horizontal, it) }, (2..4).map { ownCell(5, it) })
+        assertEquals(List(3) { CellContent.Ship(ShipKind.Submarine, ShipOrientation.Vertical, it) }, (4..6).map { ownCell(it, 0) })
+
+        val cruiser = fleet.ships.first { it.type == ShipType.CRUISER }
+        val submarine = fleet.ships.first { it.type == ShipType.SUBMARINE }
+        val sunk = sinking(fleet, cruiser, submarine)
+        assertEquals(
+            List(3) { CellContent.Sunk(CellContent.Ship(ShipKind.Cruiser, ShipOrientation.Horizontal, it)) },
+            sunk.rivalCells(cruiser),
+        )
+        assertEquals(
+            List(3) { CellContent.Sunk(CellContent.Ship(ShipKind.Submarine, ShipOrientation.Vertical, it)) },
+            sunk.rivalCells(submarine),
+        )
+    }
+
+    @Test
+    fun `un barco de 5 informa cinco lugares en orden en las dos orientaciones`() {
+        for (orientation in Orientation.entries) {
+            val carrier = ShipPlacement(ShipType.CARRIER, Coordinate(0, 0), orientation)
+            val others = listOf(
+                ShipPlacement(ShipType.BATTLESHIP, Coordinate(9, 6), Orientation.HORIZONTAL),
+                ShipPlacement(ShipType.CRUISER, Coordinate(7, 7), Orientation.HORIZONTAL),
+                ShipPlacement(ShipType.SUBMARINE, Coordinate(5, 7), Orientation.HORIZONTAL),
+                ShipPlacement(ShipType.DESTROYER, Coordinate(3, 8), Orientation.HORIZONTAL),
+            )
+            val fleet = Fleet.create(config, listOf(carrier) + others).getOrNull()!!
+            val expected = List(5) { CellContent.Ship(ShipKind.Carrier, orientation.theme, it) }
+            val start = GameState.start(config, fleet, fleet).getOrNull()!!
+            val board = start.ownBoard(Player.ONE).getOrNull()!!
+            for (known in listOf(fleet, null)) { // sin la flota, el lugar sale del propio tablero
+                assertEquals(expected, carrier.cells.map { board.cellAt(BoardPosition(it.row, it.column), known).content })
+            }
+            assertEquals(expected.map(CellContent::Sunk), sinking(fleet, carrier).rivalCells(carrier))
+            assertEquals(listOf(ShipPart.Bow, ShipPart.Middle, ShipPart.Middle, ShipPart.Middle, ShipPart.Stern), expected.map { it.part })
+        }
+    }
+
+    @Test
+    fun `sin la flota, un barco a flote conserva el lugar aunque tenga impactos`() {
+        assertEquals(
+            CellContent.Ship(ShipKind.Carrier, ShipOrientation.Horizontal, 3),
+            own.cellAt(BoardPosition(0, 3), null).content,
+        )
+        assertEquals(
+            CellContent.Ship(ShipKind.Battleship, ShipOrientation.Vertical, 2),
+            own.cellAt(BoardPosition(2, 9), null).content,
+        )
+    }
+
+    @Test
+    fun `en el tablero rival un impacto no informa el barco`() {
         val rival = state.targetBoard(Player.TWO)
         for (shot in received.take(6)) {
-            assertEquals(CellContent.Hit(), rival.cellAt(BoardPosition(shot.row, shot.column), null).content)
+            assertEquals(CellContent.Hit(null), rival.cellAt(BoardPosition(shot.row, shot.column), null).content)
         }
-        assertEquals(CellContent.Sunk, rival.cellAt(BoardPosition(9, 7), null).content)
+    }
+
+    @Test
+    fun `un barco rival hundido informa todas sus casillas`() {
+        assertEquals(
+            List(2) { CellContent.Sunk(CellContent.Ship(ShipKind.Destroyer, ShipOrientation.Horizontal, it)) },
+            state.rivalCells(fleet.ships.first { it.type == ShipType.DESTROYER }),
+        )
     }
 }

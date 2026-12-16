@@ -79,7 +79,7 @@ internal fun DrawScope.drawMinimalCell(cell: BoardCell) {
                 cross(p.white, unit * .1f, unit * .065f)
             }
         }
-        CellContent.Sunk -> {
+        is CellContent.Sunk -> {
             fillTile(p.ink)
             cross(p.accent, unit * .26f, unit * .085f)
         }
