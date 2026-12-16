@@ -63,7 +63,6 @@ import androidx.lifecycle.Lifecycle
 import com.battleship.BackHandler
 import com.battleship.LocalHost
 import com.battleship.rememberInternet
-import com.battleship.rememberShare
 import com.battleship.ui.online.ErrorSaver
 import com.battleship.res.*
 import org.jetbrains.compose.resources.StringResource
@@ -99,6 +98,7 @@ import com.battleship.ui.online.EmulatorNote
 import com.battleship.ui.online.ErrorText
 import com.battleship.ui.online.OnlineMatch
 import com.battleship.ui.online.ResumeOnline
+import com.battleship.ui.online.ShareButton
 import com.battleship.ui.online.onlineMode
 import com.battleship.ui.online.SignIn
 import com.battleship.ui.online.serverCall
@@ -641,7 +641,6 @@ private fun Header(tournament: Tournament) {
 /** Inscripción: el código para compartir, los anotados y, para quien organiza, sacar y empezar. */
 @Composable
 private fun Signup(tournament: Tournament, myUid: String, owner: Boolean, actions: TournamentActions, onBack: () -> Unit) {
-    val share = rememberShare()
     val shareTitle = stringResource(Res.string.tournament_share_title)
     val shareText = stringResource(Res.string.tournament_share_text, tournament.name, tournament.code)
     TwoPanes(
@@ -663,10 +662,7 @@ private fun Signup(tournament: Tournament, myUid: String, owner: Boolean, action
                     contentDescription = tournament.code.toList().joinToString(" ")
                 },
             )
-            Button(
-                onClick = { share(shareTitle, shareText) },
-                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-            ) { Text(stringResource(Res.string.tournament_share)) }
+            ShareButton(shareTitle, shareText, stringResource(Res.string.tournament_share), Modifier.fillMaxWidth())
             RulesCard(tournament.config)
         },
         second = {

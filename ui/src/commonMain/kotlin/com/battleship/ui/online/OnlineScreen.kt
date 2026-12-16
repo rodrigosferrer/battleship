@@ -119,7 +119,11 @@ fun OnlineScreen(playerName: String, onExit: () -> Unit) {
         OnlineSetup.NotConfigured -> Notice(Res.string.online_not_configured_title, stringResource(Res.string.online_not_configured_text), onExit)
         is OnlineSetup.Ready -> {
             val game = OnlineGames.game
+            var mine by remember { mutableStateOf(if (host.openOnline == null || game != null) true else null) }
+            LaunchedEffect(Unit) { if (mine == null) mine = host.openOnline?.invoke() }
             when {
+                mine == null -> Screen(Res.string.online_title, onExit) { CircularProgressIndicator() }
+                mine == false -> Notice(Res.string.online_other_tab_title, stringResource(Res.string.online_other_tab_text), onExit)
                 ended -> Notice(Res.string.online_rival_closed_title, stringResource(Res.string.online_resume_ended_text), onExit)
                 game != null -> OnlineMatch(game, onExit)
                 else -> OnlineLobby(setup, store, playerName, onEnded = { ended = true }, onExit)
@@ -196,7 +200,7 @@ private fun OnlineLobby(
         }
         Page.Join -> {
             BackHandler { page = Page.Home }
-            JoinRoom(service, onJoined = open, onBack = { page = Page.Home })
+            JoinRoom(service, store, onJoined = open, onBack = { page = Page.Home })
         }
     }
 }
@@ -224,6 +228,7 @@ internal fun SignIn(
                     busy = false
                     error = when (result) {
                         is SignInResult.SignedIn, SignInResult.Cancelled -> null
+                        SignInResult.WindowClosed -> Res.string.online_sign_in_window_closed
                         SignInResult.NoAccount -> Res.string.online_sign_in_no_account
                         is SignInResult.Failed -> {
                             logWarning(TAG, "Inicio de sesión fallido: ${result.detail}")
@@ -314,7 +319,7 @@ private fun CreateRoom(service: RoomService, onCreated: (Room) -> Unit, onBack: 
 }
 
 @Composable
-private fun JoinRoom(service: RoomService, onJoined: (Room) -> Unit, onBack: () -> Unit) {
+private fun JoinRoom(service: RoomService, store: OnlineMatchStore, onJoined: (Room) -> Unit, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     var input by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -326,11 +331,12 @@ private fun JoinRoom(service: RoomService, onJoined: (Room) -> Unit, onBack: () 
                 busy = true
                 error = null
                 scope.launch {
-                    val result = serverCall { service.join(input) }
+                    val result = serverCall { service.join(input, store) }
                     busy = false
                     when (result) {
                         is JoinResult.Joined -> onJoined(result.room)
                         JoinResult.Full -> error = Res.string.online_join_full
+                        JoinResult.AlreadyIn -> error = Res.string.online_join_already_in
                         JoinResult.NotFound -> error = Res.string.online_join_not_found
                         null -> error = Res.string.online_server_error
                     }
@@ -531,6 +537,7 @@ internal fun onlineMode(
     reconnectLeft = { seconds -> stringResource(Res.string.online_reconnecting_left, "${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}") },
     // En línea el transporte no falla al anunciar ni al buscar; queda el texto general.
     failureText = { stringResource(Res.string.online_server_error) },
+    versionText = Res.string.online_version_text,
     rematch = rematch,
     exitLabel = exitLabel,
     overExitLabel = overExitLabel,
@@ -562,10 +569,10 @@ private fun HostRoom(room: Room, onCancel: () -> Unit) {
         val short = LocalWindowInfo.current.containerDpSize.height < 480.dp
         if (short) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                ShareButton(room, Modifier.weight(1f))
+                ShareRoomButton(room, Modifier.weight(1f))
                 CancelRoomButton(onCancel, Modifier.weight(1f))
             }
-        } else ShareButton(room, Modifier.fillMaxWidth())
+        } else ShareRoomButton(room, Modifier.fillMaxWidth())
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             CircularProgressIndicator()
             Text(
@@ -580,12 +587,27 @@ private fun HostRoom(room: Room, onCancel: () -> Unit) {
 }
 
 @Composable
-private fun ShareButton(room: Room, modifier: Modifier) {
-    val share = rememberShare()
-    val title = stringResource(Res.string.online_share_title)
-    val text = stringResource(Res.string.online_share_text, room.code)
-    Button(onClick = { share(title, text) }, modifier = modifier.heightIn(min = 52.dp)) {
-        Text(stringResource(Res.string.online_share))
+private fun ShareRoomButton(room: Room, modifier: Modifier) = ShareButton(
+    title = stringResource(Res.string.online_share_title),
+    text = stringResource(Res.string.online_share_text, room.code),
+    label = stringResource(Res.string.online_share),
+    modifier = modifier,
+)
+
+/** Comparte [text] y, si el navegador lo copió en vez de compartirlo, lo dice. */
+@Composable
+internal fun ShareButton(title: String, text: String, label: String, modifier: Modifier) {
+    var copied by remember { mutableStateOf<Boolean?>(null) }
+    val share = rememberShare { copied = it }
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Button(onClick = { share(title, text) }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text(label) }
+        copied?.let {
+            Text(
+                stringResource(if (it) Res.string.share_copied else Res.string.share_not_copied),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        }
     }
 }
 

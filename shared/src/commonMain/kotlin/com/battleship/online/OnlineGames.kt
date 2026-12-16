@@ -102,6 +102,7 @@ object OnlineGames {
 
     fun open(backend: OnlineBackend, room: Room, playerName: String, store: OnlineMatchStore? = null): OnlineGame {
         game?.let { if (it.room.code == room.code) return it else close() }
+        store?.entering(room.code)
         val transport = RoomTransport(backend, room)
         val (session, job) = onlineSession(transport, room, scope, playerName)
         return start(OnlineGame(room, transport, session, backend, job, store), store)
