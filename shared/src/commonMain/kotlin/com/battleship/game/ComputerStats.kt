@@ -166,6 +166,11 @@ class ComputerStatsLog(
         return current
     }
 
+    fun reload(): ComputerStats {
+        current = ComputerStatsCodec.decode(read())
+        return current
+    }
+
     private fun update(transform: (ComputerStats) -> ComputerStats): ComputerStats {
         val next = transform(current)
         if (next != current) {

@@ -2,9 +2,15 @@
   "database": {
     "rules": "database.rules.json"
   },
+  "hosting": {
+    "public": "web/build/dist/wasmJs/productionExecutable",
+    "rewrites": [{ "source": "**", "destination": "/index.html" }],
+    "headers": [{ "source": "**", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] }]
+  },
   "emulators": {
     "auth": { "host": "127.0.0.1", "port": 9099 },
     "database": { "host": "127.0.0.1", "port": 9000 },
+    "hosting": { "host": "127.0.0.1", "port": 5002 },
     "ui": { "enabled": false },
     "singleProjectMode": true
   }

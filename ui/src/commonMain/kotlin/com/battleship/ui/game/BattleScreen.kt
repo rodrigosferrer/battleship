@@ -185,7 +185,8 @@ fun BattleScreen(
                 Text(
                     stringResource(Res.string.rival_afloat, opponentName, rivalAfloat),
                     style = MaterialTheme.typography.bodyMedium,
-                    maxLines = titleLines,
+                    // Dos renglones también en vertical: el número va al final y no se puede cortar.
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -308,7 +309,7 @@ fun BattleScreen(
                 ) { Text(label, maxLines = 2) }
             }
             canFire -> {
-                val ready = selection.size == shotsAllowed
+                val ready = selection.size in 1..shotsAllowed
                 val label = when {
                     salvo && selection.isEmpty() -> stringResource(Res.string.pick_targets, shotsAllowed)
                     salvo -> stringResource(Res.string.fire_salvo, selection.size, shotsAllowed)

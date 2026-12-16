@@ -36,7 +36,7 @@ internal actual fun HideFromRecents() {
 }
 
 @Composable
-internal actual fun rememberShare(): (title: String, text: String) -> Unit {
+internal actual fun rememberShare(onCopied: (Boolean) -> Unit): (title: String, text: String) -> Unit {
     val context = LocalContext.current
     return remember(context) {
         { title, text ->

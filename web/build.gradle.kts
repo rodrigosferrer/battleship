@@ -7,11 +7,19 @@ plugins {
     alias(libs.plugins.compose)
 }
 
+/**
+ * Emulador local de Firebase para desarrollo y pruebas: `-Pbattleship.firebaseEmulator=127.0.0.1`.
+ * Sin esto, la app usa el proyecto de web/firebase-config.json y las pruebas en línea no corren.
+ */
+val firebaseEmulatorHost: String? = providers.gradleProperty("battleship.firebaseEmulator").orNull?.trim()?.ifEmpty { null }
+
 /** Lleva web/firebase-config.json (opcional, fuera de git; ver README) al código de la app. */
 val firebaseConfig by tasks.registering {
     val file = layout.projectDirectory.file("firebase-config.json").asFile
     val out = layout.buildDirectory.dir("generated/firebaseConfig")
+    val emulator = firebaseEmulatorHost?.let { "\"$it\"" }
     inputs.files(file)
+    inputs.property("emulator", emulator).optional(true)
     outputs.dir(out)
     doLast {
         val value = if (!file.exists()) "null" else {
@@ -24,7 +32,8 @@ val firebaseConfig by tasks.registering {
             "FirebaseConfig($fields)"
         }
         out.get().file("FirebaseConfigValue.kt").asFile.writeText(
-            "package com.battleship.web\n\ninternal val firebaseConfig: FirebaseConfig? = $value\n"
+            "package com.battleship.web\n\ninternal val firebaseConfig: FirebaseConfig? = $value\n" +
+                "internal val firebaseEmulatorHost: String? = $emulator\n"
         )
     }
 }
@@ -34,7 +43,10 @@ kotlin {
     wasmJs {
         browser {
             commonWebpackConfig { outputFileName = "web.js" }
-            testTask { useKarma { useChromeHeadless() } }
+            testTask {
+                useKarma { useChromeHeadless() }
+                if (firebaseEmulatorHost == null) filter.excludeTestsMatching("com.battleship.web.emulator.*")
+            }
         }
         binaries.executable()
     }
@@ -42,7 +54,11 @@ kotlin {
     sourceSets {
         wasmJsMain {
             kotlin.srcDir(firebaseConfig)
-            dependencies { implementation(project(":ui")) }
+            dependencies {
+                implementation(project(":ui"))
+                implementation(libs.serialization.json)
+                implementation(npm("firebase", libs.versions.firebaseJs.get()))
+            }
         }
         wasmJsTest.dependencies {
             implementation(kotlin("test"))
@@ -50,4 +66,10 @@ kotlin {
             implementation(libs.cmp.navigation)
         }
     }
+}
+
+// El emulador es solo para desarrollo: una web publicada con él no conectaría a nadie.
+tasks.named("compileProductionExecutableKotlinWasmJs") {
+    val emulator = firebaseEmulatorHost
+    doFirst { check(emulator == null) { "Quita battleship.firebaseEmulator para compilar la versión de producción de la web." } }
 }
