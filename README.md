@@ -1,13 +1,13 @@
 # Batalla Naval
 
-Base del juego para Android, en español, en vertical u horizontal (gira con el dispositivo). Incluye ajustes, tres temas provisorios y una galería para probarlos. Se juega en un solo dispositivo por turnos, contra la computadora en dos dispositivos cercanos con Nearby Connections o en línea con un amigo, por Firebase.
+Base del juego para Android y para el navegador, en español, en vertical u horizontal (gira con el dispositivo). Incluye ajustes, tres temas provisorios y una galería para probarlos. Se juega en un solo dispositivo por turnos, contra la computadora en dos dispositivos cercanos con Nearby Connections o en línea con un amigo, por Firebase.
 
 ## Compilar y correr los tests
 
 Necesitás un JDK 17 o 21, Android SDK Platform 37.0, Build Tools 36.0.0 y Platform Tools para instalar por USB. Indicá dónde está el SDK con `ANDROID_HOME` o con `sdk.dir` en un `local.properties` local. El wrapper descarga la versión de Gradle indicada por el proyecto.
 
 ```sh
-./gradlew :app:assembleDebug :app:testDebugUnitTest :engine:allTests :shared:allTests
+./gradlew :app:assembleDebug :app:testDebugUnitTest :ui:testAndroidHostTest :engine:allTests :shared:allTests
 ```
 
 El APK de debug queda en `app/build/outputs/apk/debug/app-debug.apk`. La app requiere Android 8.0 (API 26) o superior y apunta a Android 17 (API 37).
@@ -29,9 +29,76 @@ La primera compilación para la web descarga Node, Yarn y Binaryen; no hace falt
 | Pieza | Interfaz en `:shared` | En Android |
 | --- | --- | --- |
 | Base de datos | `OnlineDatabase` | `FirebaseBackend.kt` |
-| Cuenta | `OnlineBackend.uid` | `FirebaseBackend.kt` (el ingreso con Google está en `OnlineAccount`) |
+| Cuenta | `OnlineBackend.uid` | `FirebaseBackend.kt` (el ingreso con Google está en `GoogleAccount`) |
 | Reloj | `GameClock` | `FirebaseBackend.kt` |
 | Guardado | `Storage` | `AndroidStores.kt` (SharedPreferences) |
+
+Las pantallas, los temas, los textos, las fuentes y los sonidos están en `:ui`, en Compose Multiplatform, y los usan las dos apps. `:app` queda con lo propio de Android (la actividad, Firebase, Nearby y sus pantallas) y `:web` con lo propio del navegador. Lo que una pantalla necesita y cambia entre las dos está en `ui/src/commonMain/kotlin/com/battleship/`:
+
+| Pieza | Qué da | En Android | En la web |
+| --- | --- | --- | --- |
+| `Host` (`LocalHost`) | Guardados, modos del menú, primer y segundo plano, configuración en línea | `MainActivity.kt` | `Main.kt` |
+| `Feedback` (`LocalFeedback`) | Sonido y vibración | `AndroidFeedback.kt` | `WebFeedback.kt` |
+| `Platform.kt` (`expect`) | «Atrás», compartir, internet, reloj | `ui/src/androidMain` | `ui/src/wasmJsMain` |
+
+## App web
+
+Para abrirla en esta computadora (queda en `http://localhost:8080/`):
+
+```sh
+./gradlew :web:wasmJsBrowserDevelopmentRun
+```
+
+Para armar la versión de producción:
+
+```sh
+./gradlew :web:wasmJsBrowserDistribution
+```
+
+Queda en `web/build/dist/wasmJs/productionExecutable/`: son archivos estáticos para cualquier servidor web. Publicala en https, porque sin https el navegador no tiene Web Locks (ver «Una partida, una pestaña»).
+
+Necesita un navegador con WasmGC: Chrome o Edge 119, Firefox 120 o Safari 18.2, o más nuevos; en iPhone, iOS 18.2. En otro navegador la página muestra un aviso con esas versiones.
+
+El menú de la web no muestra los modos de un dispositivo ni de dispositivos cercanos. Los demás tienen cada uno su interruptor en `webModes` (`web/src/wasmJsMain/kotlin/com/battleship/web/Main.kt`). Hoy están todos apagados: el modo se ve en el menú y avisa que todavía no está disponible.
+
+Los tests corren en Chrome sin ventana. Si Chrome no está en la ubicación habitual, indicá el ejecutable con `CHROME_BIN`.
+
+```sh
+./gradlew :web:wasmJsBrowserTest
+```
+
+### Configuración de Firebase para la web
+
+La web lee los datos de Firebase de un solo archivo local y opcional, `web/firebase-config.json`. Está en `.gitignore`. Si no existe, los modos en línea muestran que no están configurados; si le falta una clave, el build falla y dice cuál. Los valores son los de `firebaseConfig` que da la consola de Firebase al agregar una app web:
+
+```json
+{
+  "apiKey": "...",
+  "authDomain": "<proyecto>.firebaseapp.com",
+  "databaseURL": "https://<proyecto>-default-rtdb.firebaseio.com",
+  "projectId": "<proyecto>",
+  "appId": "..."
+}
+```
+
+El build deja los datos en `firebaseConfig` (`FirebaseConfig?`, null sin el archivo). Todavía no los usa ninguna pantalla: la conexión con Firebase de la web no está hecha, así que los modos en línea aparecen como no configurados también con el archivo.
+
+### Pestaña oculta y visible
+
+`Host.lifecycle` es la actividad en Android y la pestaña (`TabLifecycle`) en la web. Una pantalla que escucha ese ciclo de vida recibe `ON_STOP` al ocultar la pestaña y `ON_START` al volver a verla, una vez por cambio, igual que al pasar la app de Android a segundo plano.
+
+### Una partida, una pestaña
+
+Todas las pestañas comparten el almacenamiento del navegador. Para que dos no pisen la misma partida, `SavedGameOwner` deja que una sola sea la dueña de cada partida guardada. La app web tiene que usar una única instancia. Antes de leer o escribir su partida, un modo hace:
+
+```kotlin
+if (owner.own("local_match")) { /* abrir la partida */ } else { /* avisar que está abierta en otra pestaña */ }
+```
+
+- El nombre identifica la partida guardada; los modos que comparten guardado usan el mismo nombre.
+- `owner.takenByAnotherTab("local_match")` pregunta si otra pestaña la tiene, sin tomarla.
+- La partida queda libre cuando la pestaña dueña se cierra o se recarga. No hay que liberarla a mano.
+- Usa Web Locks, que existe solo en https y en localhost. En otra dirección, `own` siempre da `true` y lo avisa en la consola.
 
 ## Generar el APK firmado
 
@@ -323,10 +390,10 @@ Las partidas no se guardan: son todas las parejas de anotados una vez que el tor
 
 ## Puntos de integración
 
-- `:engine` (las reglas y la computadora) y `:shared` (todo lo demás que no es pantalla) no dependen de Android: su código entra en `src/commonMain/kotlin`. `:app` es la aplicación de Android.
-- `MainActivity.kt` registra las rutas `local_game`, `computer_game`, `nearby_game` y `online`; las partidas de un dispositivo y contra la computadora se juegan en `local_match`.
-- `com.battleship.online` tiene, en `:app`, la configuración de Firebase (`OnlineFirebase`), la cuenta (`OnlineAccount`) y la base sobre su SDK (`FirebaseBackend`); y en `:shared`, las salas (`RoomService`) y el transporte (`RoomTransport`, que se conecta a `NearbySession` con `playInRoom`), y la partida abierta (`OnlineGames`). Los torneos están en `TournamentService`; la partida de un torneo es una partida en línea que `TournamentGames` sigue para anotar el resultado (`TournamentTracker`, `TournamentMatchStore`). Las pantallas del modo están en `ui/online/`. Las de ubicar la flota, batalla y fin que comparten los modos dos dispositivos y en línea están en `ui/remote/RemoteGame.kt`.
-- Cada tema implementa `BattleshipTheme` desde su paquete en `app/src/main/java/com/battleship/theme/`. En ese mismo paquete puede agregar recursos en `res/` con prefijo `naval_`, `minimal_` o `paper_` para evitar colisiones. Cada paquete tiene su propio `CREDITS.md`.
+- `:engine` (las reglas y la computadora) y `:shared` (todo lo demás que no es pantalla) no dependen de Android: su código entra en `src/commonMain/kotlin`. `:ui` tiene las pantallas y los temas; `:app` es la aplicación de Android y `:web`, la del navegador.
+- `BattleshipApp.kt` (`:ui`) registra las rutas `local_game`, `computer_game`, `nearby_game` y `online`; las partidas de un dispositivo y contra la computadora se juegan en `local_match`.
+- `com.battleship.online` tiene, en `:app`, la configuración de Firebase (`OnlineFirebase`), la cuenta de Google (`GoogleAccount`) y la base sobre su SDK (`FirebaseBackend`); y en `:shared`, las salas (`RoomService`) y el transporte (`RoomTransport`, que se conecta a `NearbySession` con `playInRoom`), y la partida abierta (`OnlineGames`). Los torneos están en `TournamentService`; la partida de un torneo es una partida en línea que `TournamentGames` sigue para anotar el resultado (`TournamentTracker`, `TournamentMatchStore`). Las pantallas del modo están en `ui/online/`. Las de ubicar la flota, batalla y fin que comparten los modos dos dispositivos y en línea están en `ui/remote/RemoteGame.kt`.
+- Cada tema implementa `BattleshipTheme` desde su paquete en `ui/src/commonMain/kotlin/com/battleship/theme/`. Sus fuentes van en `ui/src/commonMain/composeResources/font/` y sus sonidos en `composeResources/files/`, con prefijo `naval_`, `minimal_` o `paper_` para evitar colisiones. Cada paquete tiene su propio `CREDITS.md` y las licencias.
 - `BattleBoard` usa posiciones de base cero (`row`, `column`) y toma las celdas de un proveedor. Las pantallas pueden usar `LocalBattleshipTheme` para renderizar la flota y los efectos, y `LocalFeedback` para reproducir los eventos según los ajustes del jugador. Arriba y a la izquierda están la proa vertical y la horizontal.
-- El build incluye animaciones de Compose y soporte para fuentes descargadas y empaquetadas. Los sonidos cortos usan `SoundPool` de Android.
+- El build incluye animaciones de Compose y soporte para fuentes descargadas y empaquetadas. Los sonidos cortos usan `SoundPool` en Android y Web Audio en el navegador.
 - Abrí **Ajustes → Galería de temas** para revisar los estados del tablero, la flota en ambas orientaciones y los cinco efectos.

@@ -1,0 +1,87 @@
+package com.battleship
+
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.os.Build
+import android.os.SystemClock
+import android.util.Log
+import android.view.WindowManager
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+
+@Composable
+actual fun BackHandler(enabled: Boolean, onBack: () -> Unit) =
+    androidx.activity.compose.BackHandler(enabled, onBack)
+
+@Composable
+internal actual fun HideFromRecents() {
+    val activity = LocalContext.current as? Activity ?: return
+    DisposableEffect(activity) {
+        if (Build.VERSION.SDK_INT >= 33) activity.setRecentsScreenshotEnabled(false)
+        else activity.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        onDispose {
+            if (Build.VERSION.SDK_INT >= 33) activity.setRecentsScreenshotEnabled(true)
+            else activity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+    }
+}
+
+@Composable
+internal actual fun rememberShare(): (title: String, text: String) -> Unit {
+    val context = LocalContext.current
+    return remember(context) {
+        { title, text ->
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, text)
+            }
+            context.startActivity(Intent.createChooser(send, title))
+        }
+    }
+}
+
+@Composable
+internal actual fun rememberInternet(): Boolean {
+    val context = LocalContext.current
+    var internet by remember { mutableStateOf(hasInternet(context)) }
+    DisposableEffect(context) {
+        val manager = context.getSystemService(ConnectivityManager::class.java)
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                internet = hasInternet(context)
+            }
+
+            override fun onLost(network: Network) {
+                internet = hasInternet(context)
+            }
+
+            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+                internet = hasInternet(context)
+            }
+        }
+        runCatching { manager?.registerDefaultNetworkCallback(callback) }
+        onDispose { runCatching { manager?.unregisterNetworkCallback(callback) } }
+    }
+    return internet
+}
+
+private fun hasInternet(context: Context): Boolean {
+    val manager = context.getSystemService(ConnectivityManager::class.java) ?: return true
+    val capabilities = manager.getNetworkCapabilities(manager.activeNetwork) ?: return false
+    return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+}
+
+internal actual fun elapsedMs(): Long = SystemClock.elapsedRealtime()
+
+internal actual fun logWarning(tag: String, message: String, error: Throwable?) {
+    Log.w(tag, message, error)
+}

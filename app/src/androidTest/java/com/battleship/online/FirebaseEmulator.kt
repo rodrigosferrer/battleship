@@ -38,7 +38,7 @@ object FirebaseEmulator {
     suspend fun signIn(app: FirebaseApp, sub: String, name: String): String {
         val auth = auth(app)
         auth.signOut()
-        val credential = OnlineAccount.fakeGoogleCredential(sub, name, "$sub@example.com")
+        val credential = GoogleAccount.fakeGoogleCredential(sub, name, "$sub@example.com")
         return auth.signInWithCredential(credential).await().user!!.uid
     }
 
