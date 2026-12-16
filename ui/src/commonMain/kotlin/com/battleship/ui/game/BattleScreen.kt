@@ -1,7 +1,6 @@
 package com.battleship.ui.game
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -65,6 +64,7 @@ import com.battleship.theme.Placement
 import com.battleship.theme.SpecialKind
 import com.battleship.ui.BattleBoard
 import com.battleship.ui.BoardOverlayScope
+import com.battleship.ui.SoundButton
 import com.battleship.ui.isLandscape
 import kotlinx.coroutines.delay
 
@@ -370,11 +370,17 @@ fun BattleScreen(
         Modifier.widthIn(max = 520.dp).fillMaxSize().padding(horizontal = 12.dp, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) { header(1) }
-            abandon()
+        // El botón de sonido va debajo de «Abandonar»: al lado, a 360 dp de ancho, cortaría el título.
+        Row(verticalAlignment = Alignment.Bottom) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                header(1)
+                rivalTitle()
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                abandon()
+                SoundButton()
+            }
         }
-        rivalTitle()
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             // En salvas, el alto que le sobra al tablero cuadrado por encima del ancho pasa a los
             // mensajes (hasta BOTTOM_EXTRA_MAX). Nunca se le quita alto al tablero y depende solo
@@ -497,7 +503,10 @@ private fun LandscapeBattle(
                 Modifier.weight(1f).fillMaxHeight(),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) { abandon() }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    SoundButton()
+                    abandon()
+                }
                 header(2)
                 messages(Modifier.weight(1f).fillMaxWidth())
                 action()

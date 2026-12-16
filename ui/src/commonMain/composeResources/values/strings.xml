@@ -194,6 +194,8 @@
     <string name="back">Volver</string>
     <string name="player_name">Nombre del jugador</string>
     <string name="sound">Sonido</string>
+    <string name="sound_mute">Silenciar los sonidos</string>
+    <string name="sound_unmute">Activar los sonidos</string>
     <string name="vibration">Vibración</string>
     <string name="appearance">Tema de la app</string>
     <string name="theme_naval">Naval moderna</string>
