@@ -88,6 +88,7 @@ import com.battleship.ui.remote.RemoteGame
 import com.battleship.ui.remote.RemoteMode
 import com.battleship.ui.remote.RulesCard
 import com.battleship.ui.remote.Waiting
+import com.battleship.ui.shownName
 import com.battleship.ui.remote.isLobby
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
@@ -430,7 +431,7 @@ internal fun ResumeOnline(
             }
         }
     } else {
-        Waiting(title, stringResource(Res.string.online_resuming, saved.rivalName), onExit)
+        Waiting(title, stringResource(Res.string.online_resuming, shownName(saved.rivalName)), onExit)
     }
 }
 
@@ -498,9 +499,9 @@ internal fun OnlineMatch(
         // El otro esperó todo el plazo y se rindió; o salió antes (por ejemplo, abandonó sin
         // conexión) y su aviso no llegó.
         val gaveUp = game.transport.downWhenClosedMs >= ONLINE_RECONNECT_WINDOW_MS - TournamentGames.GAVE_UP_MARGIN_MS
-        val notice = closedNotice?.invoke(gaveUp, state.rivalName.orEmpty())
+        val notice = closedNotice?.invoke(gaveUp, shownName(state.rivalName.orEmpty()))
             ?: if (gaveUp) NoticeText(Res.string.nearby_lost_title, stringResource(Res.string.online_lost_text))
-            else NoticeText(Res.string.online_rival_closed_title, stringResource(Res.string.online_rival_closed_text, state.rivalName.orEmpty()))
+            else NoticeText(Res.string.online_rival_closed_title, stringResource(Res.string.online_rival_closed_text, shownName(state.rivalName.orEmpty())))
         Notice(notice.title, notice.text, onExit, mode.exitLabel)
         return
     }

@@ -49,7 +49,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.battleship.LocalFeedback
@@ -68,8 +67,10 @@ import com.battleship.theme.LocalBattleshipTheme
 import com.battleship.theme.Placement
 import com.battleship.ui.BattleBoard
 import com.battleship.ui.BoardGrid
+import com.battleship.ui.NameText
 import com.battleship.ui.SoundButton
 import com.battleship.ui.isLandscape
+import com.battleship.ui.usableInPause
 import kotlin.math.roundToInt
 
 private val DOCK_SEGMENT = 26.dp
@@ -170,14 +171,14 @@ fun PlacementScreen(
     Box(Modifier.fillMaxSize().onGloballyPositioned { geometry.container = it }, contentAlignment = Alignment.TopCenter) {
         val header: @Composable () -> Unit = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
+                NameText(
                     stringResource(Res.string.place_title, playerName),
+                    playerName,
                     style = MaterialTheme.typography.titleLarge,
                     maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                TextButton(onClick = onAbandon) { Text(stringResource(Res.string.abandon)) }
+                TextButton(onClick = onAbandon, modifier = Modifier.usableInPause()) { Text(stringResource(Res.string.abandon)) }
             }
             val hint = when {
                 pending != null -> stringResource(Res.string.place_invalid, stringResource(pending.type.label))

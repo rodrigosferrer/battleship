@@ -193,7 +193,7 @@ fun GameOverScreen(
                 statistics()
                 buttons()
             }
-            fleets(Modifier.weight(1.2f).fillMaxHeight())
+            fleets(Modifier.weight(1f).fillMaxHeight())
         }
         return
     }
@@ -213,7 +213,7 @@ fun GameOverScreen(
 }
 
 /** Peso de la columna de etiquetas; cada jugador tiene peso 1. */
-private const val LABEL_WEIGHT = .7f
+private const val LABEL_WEIGHT = .75f
 
 /**
  * Una fila de la tabla de estadísticas: la etiqueta y un valor por jugador. Todas las filas usan

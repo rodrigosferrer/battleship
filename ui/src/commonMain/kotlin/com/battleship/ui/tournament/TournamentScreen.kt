@@ -107,6 +107,7 @@ import com.battleship.ui.remote.NoticeText
 import com.battleship.ui.remote.OnLifecycle
 import com.battleship.ui.remote.RulesCard
 import com.battleship.ui.remote.Waiting
+import com.battleship.ui.shownName
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
@@ -577,8 +578,8 @@ private fun TournamentDetail(
             }
             kicking?.let { player ->
                 ConfirmDialog(
-                    title = stringResource(Res.string.tournament_kick_title, player.name),
-                    text = stringResource(Res.string.tournament_kick_text, player.name),
+                    title = stringResource(Res.string.tournament_kick_title, shownName(player.name)),
+                    text = stringResource(Res.string.tournament_kick_text, shownName(player.name)),
                     confirm = stringResource(Res.string.tournament_kick),
                     onConfirm = {
                         kicking = null
@@ -805,7 +806,7 @@ private fun Champion(tournament: Tournament) {
                 )
                 champions.forEach { champion ->
                     Text(
-                        "🏆 ${champion.name}",
+                        "🏆 ${shownName(champion.name)}",
                         style = MaterialTheme.typography.headlineMedium,
                         color = MaterialTheme.colorScheme.primary,
                         textAlign = TextAlign.Center,
@@ -891,7 +892,7 @@ private fun TableRow(
 
 @Composable
 private fun MatchRow(match: TournamentMatch, myUid: String, closed: Boolean, rivalBusy: Boolean, enabled: Boolean, onPlay: () -> Unit) {
-    val rival = match.rivalOf(myUid)
+    val rivalName = shownName(match.rivalOf(myUid).name)
     val mine = if (match.a.uid == myUid) match.reportA else match.reportB
     val playable = !closed && match.status == MatchStatus.PENDING
     // El rival ya creó la sala y espera: se entra con un toque.
@@ -899,23 +900,23 @@ private fun MatchRow(match: TournamentMatch, myUid: String, closed: Boolean, riv
     val status = when (match.status) {
         MatchStatus.PENDING -> when {
             closed -> stringResource(Res.string.tournament_match_unplayed)
-            waiting -> stringResource(Res.string.tournament_match_waiting_you, rival.name)
-            rivalBusy -> stringResource(Res.string.tournament_match_rival_busy, rival.name)
+            waiting -> stringResource(Res.string.tournament_match_waiting_you, rivalName)
+            rivalBusy -> stringResource(Res.string.tournament_match_rival_busy, rivalName)
             else -> stringResource(Res.string.tournament_match_pending)
         }
         MatchStatus.UNCONFIRMED ->
             if (closed) stringResource(Res.string.tournament_match_not_counted)
-            else if (mine != null) stringResource(Res.string.tournament_match_unconfirmed_rival, rival.name)
+            else if (mine != null) stringResource(Res.string.tournament_match_unconfirmed_rival, rivalName)
             else stringResource(Res.string.tournament_match_unconfirmed_mine)
         MatchStatus.DISPUTED -> stringResource(Res.string.tournament_match_disputed)
         MatchStatus.CONFIRMED ->
             if (match.winner?.uid == myUid) stringResource(Res.string.tournament_match_won)
-            else stringResource(Res.string.tournament_match_lost, rival.name)
+            else stringResource(Res.string.tournament_match_lost, rivalName)
     }
     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
             Text(
-                stringResource(Res.string.tournament_match_vs, rival.name),
+                stringResource(Res.string.tournament_match_vs, rivalName),
                 style = MaterialTheme.typography.bodyLarge,
             )
             Text(
@@ -927,7 +928,7 @@ private fun MatchRow(match: TournamentMatch, myUid: String, closed: Boolean, riv
         }
         if (playable) {
             val label = stringResource(Res.string.tournament_play)
-            val description = "$label. ${stringResource(Res.string.tournament_match_vs, rival.name)}"
+            val description = "$label. ${stringResource(Res.string.tournament_match_vs, rivalName)}"
             if (waiting) Button(onClick = onPlay, enabled = enabled, modifier = Modifier.semantics { contentDescription = description }) { Text(label) }
             else OutlinedButton(onClick = onPlay, enabled = enabled, modifier = Modifier.semantics { contentDescription = description }) { Text(label) }
         }
@@ -945,11 +946,12 @@ private fun MatchRow(match: TournamentMatch, myUid: String, closed: Boolean, riv
 @Composable
 private fun TournamentMatchScreen(play: TournamentPlay, onBack: () -> Unit) {
     val game = play.game
+    val rivalName = shownName(play.rivalName)
     val pendingNotice = @Composable {
-        NoticeText(Res.string.tournament_pending_title, stringResource(Res.string.tournament_rival_left_early_text, play.rivalName))
+        NoticeText(Res.string.tournament_pending_title, stringResource(Res.string.tournament_rival_left_early_text, rivalName))
     }
     val wonNotice = @Composable {
-        NoticeText(Res.string.nearby_won_abandon_title, stringResource(Res.string.tournament_won_abandon_text, play.rivalName))
+        NoticeText(Res.string.nearby_won_abandon_title, stringResource(Res.string.tournament_won_abandon_text, rivalName))
     }
     val mode = remember(game) {
         onlineMode(
@@ -962,7 +964,7 @@ private fun TournamentMatchScreen(play: TournamentPlay, onBack: () -> Unit) {
             abandonText = { state ->
                 stringResource(
                     if (state.stage is Stage.Battle) Res.string.tournament_abandon_battle_text else Res.string.tournament_abandon_early_text,
-                    play.rivalName,
+                    rivalName,
                 )
             },
             rivalAbandoned = { if (play.end is TournamentEnd.Counted) wonNotice() else pendingNotice() },
@@ -983,7 +985,7 @@ private fun TournamentMatchScreen(play: TournamentPlay, onBack: () -> Unit) {
         lobby = { stage ->
             Waiting(
                 Res.string.tournament_play_title,
-                stringResource(if (stage == Stage.Hosting) Res.string.tournament_play_wait_text else Res.string.tournament_play_entering, play.rivalName),
+                stringResource(if (stage == Stage.Hosting) Res.string.tournament_play_wait_text else Res.string.tournament_play_entering, rivalName),
                 onBack,
             )
         },
@@ -994,7 +996,7 @@ private fun TournamentMatchScreen(play: TournamentPlay, onBack: () -> Unit) {
 
 @Composable
 private fun playerLabel(player: TournamentPlayer, myUid: String): String =
-    if (player.uid == myUid) stringResource(Res.string.tournament_you, player.name) else player.name
+    if (player.uid == myUid) stringResource(Res.string.tournament_you, shownName(player.name)) else shownName(player.name)
 
 @Composable
 private fun SectionTitle(text: String) {

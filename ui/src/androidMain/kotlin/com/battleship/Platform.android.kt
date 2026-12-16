@@ -16,7 +16,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import java.util.Locale
 
 @Composable
 actual fun BackHandler(enabled: Boolean, onBack: () -> Unit) =
@@ -47,6 +49,14 @@ internal actual fun rememberShare(onCopied: (Boolean) -> Unit): (title: String, 
             context.startActivity(Intent.createChooser(send, title))
         }
     }
+}
+
+@Composable
+internal actual fun ApplyLanguage(language: Language) {
+    // Android vuelve a poner el idioma del teléfono en cada cambio de configuración: leerla acá
+    // recompone y lo corrige antes de que se lean los textos.
+    LocalConfiguration.current
+    Locale.setDefault(Locale.forLanguageTag(language.tag))
 }
 
 @Composable

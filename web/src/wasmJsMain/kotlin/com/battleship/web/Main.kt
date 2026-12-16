@@ -19,6 +19,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import com.battleship.BattleshipApp
 import com.battleship.GameMode
 import com.battleship.Host
+import com.battleship.Language
 import com.battleship.Settings
 import com.battleship.game.CampaignStore
 import com.battleship.game.ComputerStatsStore
@@ -29,6 +30,7 @@ import com.battleship.online.OnlineMatchStore
 import com.battleship.online.OnlineSetup
 import com.battleship.online.TournamentMatchStore
 import com.battleship.res.*
+import com.battleship.setPageLanguage
 import com.battleship.theme.ThemeId
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.ExperimentalResourceApi
@@ -95,7 +97,9 @@ fun main() {
         },
     )
     ComposeViewport("app") {
-        if (resourcesLoaded()) {
+        val language = settings.current.language
+        if (resourcesLoaded(language)) {
+            LaunchedEffect(language) { setTitle(getString(Res.string.app_name)) }
             BrowserBack()
             BattleshipApp(host, feedback)
             LaunchedEffect(Unit) { removeLoading() }
@@ -109,14 +113,19 @@ fun main() {
  */
 @OptIn(ExperimentalResourceApi::class)
 @Composable
-private fun resourcesLoaded(): Boolean {
+internal fun resourcesLoaded(chosen: Language): Boolean {
     var texts by remember { mutableStateOf(false) }
     var waited by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
-        // Uno por archivo de textos: el archivo se lee entero.
-        getString(Res.string.app_name)
-        getString(Res.string.theme_minimal)
-        getString(Res.string.theme_paper)
+        // Uno por archivo de textos: el archivo se lee entero. Los dos idiomas, para que cambiar no espere a la red.
+        // Termina en el elegido. Si la app ya se abrió por la espera máxima, no se le cambia el idioma.
+        for (language in Language.entries.sortedBy { it == chosen }) {
+            if (waited) break
+            setPageLanguage(language.tag)
+            getString(Res.string.app_name)
+            getString(Res.string.minimal_description)
+            getString(Res.string.paper_description)
+        }
         texts = true
     }
     LaunchedEffect(Unit) {
@@ -127,6 +136,8 @@ private fun resourcesLoaded(): Boolean {
     val fonts = ThemeId.entries.map { id -> id.theme.typography.run { displayLarge.loaded() && bodyLarge.loaded() } }
     return waited || texts && mark != null && fonts.all { it }
 }
+
+private fun setTitle(text: String): Unit = js("{ document.title = text; }")
 
 private const val MAX_WAIT_MS = 15_000L
 

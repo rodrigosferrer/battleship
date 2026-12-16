@@ -1,8 +1,5 @@
 package com.battleship.ui.remote
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -23,8 +20,10 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -36,8 +35,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -66,9 +69,13 @@ import com.battleship.nearby.Stage
 import com.battleship.nearby.TransportEvent
 import com.battleship.nearby.TurnClock
 import com.battleship.theme.BattleOutcome
+import com.battleship.ui.LocalPauseButtons
+import com.battleship.ui.PauseButtons
 import com.battleship.ui.Screen
 import com.battleship.ui.game.label
 import com.battleship.ui.isLandscape
+import com.battleship.ui.pausedExcept
+import com.battleship.ui.shownName
 import com.battleship.ui.game.BattleScreen
 import com.battleship.ui.game.markKey
 import com.battleship.ui.game.myShots
@@ -124,6 +131,11 @@ internal fun Stage.isLobby(): Boolean = when (this) {
     else -> false
 }
 
+/** El estado con los nombres como se muestran ([shownName]). */
+@Composable
+private fun NearbyState.withShownNames(): NearbyState =
+    copy(myName = shownName(myName), rivalName = rivalName?.let { shownName(it) })
+
 /**
  * La partida contra otro dispositivo, desde que el invitado espera las reglas hasta el final:
  * reglas, colocación, batalla, final con revancha, abandono y la pausa mientras se reconecta.
@@ -132,12 +144,14 @@ internal fun Stage.isLobby(): Boolean = when (this) {
 @Composable
 fun RemoteGame(
     session: NearbySession,
-    state: NearbyState,
+    received: NearbyState,
     mode: RemoteMode,
     onLobbyBack: () -> Unit,
     onExit: () -> Unit,
     lobby: @Composable (Stage) -> Unit,
 ) {
+    val state = received.withShownNames()
+    val buttons = remember { PauseButtons() }
     var abandoning by rememberSaveable { mutableStateOf(false) }
     val rival = state.rivalName.orEmpty()
     val stage = state.stage
@@ -157,47 +171,56 @@ fun RemoteGame(
         }
     }
 
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        when (stage) {
-            Stage.Idle, Stage.Hosting, is Stage.Browsing, is Stage.Requesting, is Stage.Verifying -> lobby(stage)
-            Stage.AwaitingRules -> Waiting(mode.title, stringResource(Res.string.nearby_awaiting_rules, rival)) { abandoning = true }
-            Stage.Rules -> RulesPreview(rival, state.config ?: GameConfig.CLASSIC, session::startPlacing) { abandoning = true }
-            is Stage.Placing -> key(state.game) {
-                PlacementScreen(
-                    playerName = state.myName,
-                    layout = stage.layout,
-                    onLayoutChange = session::updateLayout,
-                    onReady = session::ready,
-                    onAbandon = { abandoning = true },
-                )
-            }
-            Stage.Ready -> Waiting(mode.title, stringResource(Res.string.nearby_waiting_rival, rival)) { abandoning = true }
-            is Stage.Battle -> key(state.game) {
-                RemoteBattle(session, state, stage.state, stage.pending != null, stage.lastReport, stage.incoming, timedOut = stage.timedOut) {
-                    abandoning = true
+    val reconnecting = state.link == Link.RECONNECTING
+    // Durante el turno del rival el aviso no tapa el tablero rival: las marcas de los próximos
+    // disparos son locales y se pueden seguir haciendo sin conexión.
+    val marking = stage is Stage.Battle && stage.pending == null &&
+        stage.state.currentPlayer.let { it != null && it != state.me }
+    val paused = reconnecting && !marking
+    val scrim = MaterialTheme.colorScheme.scrim.copy(alpha = .6f)
+    SideEffect { buttons.paused = paused }
+    Box(buttons.track(Modifier.fillMaxSize())) {
+        CompositionLocalProvider(LocalPauseButtons provides buttons) {
+            Box(
+                Modifier.fillMaxSize().then(if (paused) Modifier.pausedExcept(buttons, scrim) else Modifier),
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                when (stage) {
+                    Stage.Idle, Stage.Hosting, is Stage.Browsing, is Stage.Requesting, is Stage.Verifying -> lobby(stage)
+                    Stage.AwaitingRules -> Waiting(mode.title, stringResource(Res.string.nearby_awaiting_rules, rival)) { abandoning = true }
+                    Stage.Rules -> RulesPreview(rival, state.config ?: GameConfig.CLASSIC, session::startPlacing) { abandoning = true }
+                    is Stage.Placing -> key(state.game) {
+                        PlacementScreen(
+                            playerName = state.myName,
+                            layout = stage.layout,
+                            onLayoutChange = session::updateLayout,
+                            onReady = session::ready,
+                            onAbandon = { abandoning = true },
+                        )
+                    }
+                    Stage.Ready -> Waiting(mode.title, stringResource(Res.string.nearby_waiting_rival, rival)) { abandoning = true }
+                    is Stage.Battle -> key(state.game) {
+                        RemoteBattle(session, state, stage.state, stage.pending != null, stage.lastReport, stage.incoming, timedOut = stage.timedOut) {
+                            abandoning = true
+                        }
+                    }
+                    is Stage.Over -> key(state.game) { RemoteOver(session, state, stage, mode, onExit) }
+                    Stage.RivalAbandoned -> {
+                        val notice = mode.rivalAbandoned?.invoke(state)
+                            ?: NoticeText(Res.string.nearby_won_abandon_title, stringResource(Res.string.nearby_won_abandon_text, rival))
+                        Notice(notice.title, notice.text, onExit, mode.exitLabel)
+                    }
+                    is Stage.Ended -> when (stage.reason) {
+                        EndReason.CONNECTION_LOST -> Notice(Res.string.nearby_lost_title, stringResource(mode.lostText), onExit, mode.exitLabel)
+                        EndReason.VERSION_MISMATCH -> Notice(Res.string.nearby_version_title, stringResource(mode.versionText), onExit, mode.exitLabel)
+                        EndReason.TRANSPORT_FAILED -> Notice(Res.string.nearby_failed_title, mode.failureText(stage.failure), onExit, mode.exitLabel)
+                        EndReason.RIVAL_LEFT ->
+                            Notice(Res.string.nearby_rival_left_title, stringResource(Res.string.nearby_rival_left_text, rival), onExit, mode.exitLabel)
+                    }
                 }
             }
-            is Stage.Over -> key(state.game) { RemoteOver(session, state, stage, mode, onExit) }
-            Stage.RivalAbandoned -> {
-                val notice = mode.rivalAbandoned?.invoke(state)
-                    ?: NoticeText(Res.string.nearby_won_abandon_title, stringResource(Res.string.nearby_won_abandon_text, rival))
-                Notice(notice.title, notice.text, onExit, mode.exitLabel)
-            }
-            is Stage.Ended -> when (stage.reason) {
-                EndReason.CONNECTION_LOST -> Notice(Res.string.nearby_lost_title, stringResource(mode.lostText), onExit, mode.exitLabel)
-                EndReason.VERSION_MISMATCH -> Notice(Res.string.nearby_version_title, stringResource(mode.versionText), onExit, mode.exitLabel)
-                EndReason.TRANSPORT_FAILED -> Notice(Res.string.nearby_failed_title, mode.failureText(stage.failure), onExit, mode.exitLabel)
-                EndReason.RIVAL_LEFT ->
-                    Notice(Res.string.nearby_rival_left_title, stringResource(Res.string.nearby_rival_left_text, rival), onExit, mode.exitLabel)
-            }
         }
-        if (state.link == Link.RECONNECTING) {
-            // Durante el turno del rival el aviso no tapa el tablero rival: las marcas de los próximos
-            // disparos son locales y se pueden seguir haciendo sin conexión.
-            val marking = stage is Stage.Battle && stage.pending == null &&
-                stage.state.currentPlayer.let { it != null && it != state.me }
-            Reconnecting(mode, state, modal = !marking)
-        }
+        if (reconnecting) Reconnecting(mode, state, buttons.areas, modal = !marking)
     }
 
     if (abandoning && inGame) {
@@ -245,11 +268,12 @@ fun Waiting(title: StringResource, text: String, onCancel: () -> Unit) {
 }
 
 /**
- * Cubre la pantalla mientras se intenta reconectar: la partida queda en pausa. Si no es [modal]
- * (turno del rival), es una tarjeta abajo que deja tocar el tablero rival para marcar.
+ * El aviso mientras se intenta reconectar. Si es [modal], la partida queda en pausa ([pausedExcept]).
+ * Si no (turno del rival), deja tocar el tablero rival para marcar. Nunca tapa [buttons], las áreas
+ * de «Silenciar» y «Abandonar».
  */
 @Composable
-private fun BoxScope.Reconnecting(mode: RemoteMode, state: NearbyState, modal: Boolean = true) {
+private fun BoxScope.Reconnecting(mode: RemoteMode, state: NearbyState, buttons: List<Rect>, modal: Boolean) {
     // Una partida retomada espera lo que le quedaba al otro, no el plazo entero.
     val windowS = ((state.reconnectWindowMs ?: mode.reconnectWindowMs) / 1000).toInt()
     val since = remember { elapsedMs() }
@@ -260,45 +284,45 @@ private fun BoxScope.Reconnecting(mode: RemoteMode, state: NearbyState, modal: B
             left = (windowS - (elapsedMs() - since) / 1000).toInt().coerceAtLeast(0)
         }
     }
+    val landscape = isLandscape()
+    val below = with(LocalDensity.current) { (buttons.maxOfOrNull { it.bottom } ?: 0f).toDp() }
+    var width by remember { mutableIntStateOf(0) }
+    val beside = with(LocalDensity.current) { (buttons.maxOfOrNull { width - it.left } ?: 0f).coerceAtLeast(0f).toDp() }
+    val measured = Modifier.matchParentSize().onSizeChanged { width = it.width }
     if (!modal) {
         // Arriba, sobre el encabezado de la batalla y sin velo: no tapa el tablero rival ni la fila de
-        // mensajes (vertical) ni los mensajes de la columna lateral (horizontal, donde va encima de
-        // «Abandonar» y del título). Dos líneas cortas para que no crezca sobre lo que hay debajo.
-        val landscape = isLandscape()
+        // mensajes (vertical, al lado de los botones) ni los mensajes de la columna lateral (horizontal,
+        // debajo de los botones y encima del título). Textos cortos para que no crezca sobre lo que
+        // hay debajo.
+        Box(measured)
         Card(
-            Modifier.align(if (landscape) Alignment.TopEnd else Alignment.TopCenter)
+            Modifier.align(if (landscape) Alignment.TopEnd else Alignment.TopStart)
+                .padding(top = if (landscape) below else 0.dp, end = if (landscape) 0.dp else beside)
                 .padding(horizontal = 12.dp, vertical = 2.dp)
                 .then(if (landscape) Modifier.widthIn(max = 200.dp) else Modifier.widthIn(max = 520.dp).fillMaxWidth()),
         ) {
-            Row(
-                Modifier.padding(horizontal = 12.dp, vertical = 6.dp).semantics { liveRegion = LiveRegionMode.Polite },
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.5.dp)
-                Column {
-                    Text(
-                        mode.reconnectTitle(state),
-                        style = MaterialTheme.typography.titleSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.semantics { heading() },
-                    )
-                    Text(
-                        mode.reconnectLeft(left),
-                        style = MaterialTheme.typography.bodySmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+            Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
+                Text(
+                    mode.reconnectTitle(state),
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.semantics { heading() },
+                )
+                // Acá solo entra el tiempo; un lector de pantalla dice el detalle entero.
+                val detail = mode.reconnectLeft(left)
+                Text(
+                    stringResource(Res.string.reconnecting_time, "${left / 60}:${(left % 60).toString().padStart(2, '0')}"),
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.semantics { contentDescription = detail },
+                )
             }
         }
         return
     }
+    // Al lado de los botones en horizontal, debajo en vertical.
     Box(
-        Modifier.fillMaxSize()
-            .background(MaterialTheme.colorScheme.scrim.copy(alpha = .6f))
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
+        measured.padding(top = if (landscape) 0.dp else below, end = if (landscape) beside else 0.dp),
         contentAlignment = Alignment.Center,
     ) {
         Card(Modifier.padding(24.dp).widthIn(max = 420.dp)) {

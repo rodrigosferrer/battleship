@@ -1,6 +1,6 @@
 # Batalla Naval
 
-Base del juego para Android y para el navegador, en español, en vertical u horizontal (gira con el dispositivo). Incluye ajustes, tres temas provisorios y una galería para probarlos. Se juega en un solo dispositivo por turnos, contra la computadora en dos dispositivos cercanos con Nearby Connections o en línea con un amigo, por Firebase.
+Base del juego para Android y para el navegador, en inglés («Naval Battle») y en español («Batalla Naval»), en vertical u horizontal (gira con el dispositivo). Incluye ajustes, tres temas provisorios y una galería para probarlos. Se juega en un solo dispositivo por turnos, contra la computadora en dos dispositivos cercanos con Nearby Connections o en línea con un amigo, por Firebase.
 
 ## Compilar y correr los tests
 
@@ -39,7 +39,20 @@ Las pantallas, los temas, los textos, las fuentes y los sonidos están en `:ui`,
 | --- | --- | --- | --- |
 | `Host` (`LocalHost`) | Guardados, modos del menú, primer y segundo plano, configuración en línea | `MainActivity.kt` | `Main.kt` |
 | `Feedback` (`LocalFeedback`) | Sonido y vibración | `AndroidFeedback.kt` | `WebFeedback.kt` |
-| `Platform.kt` (`expect`) | «Atrás», compartir, internet, reloj | `ui/src/androidMain` | `ui/src/wasmJsMain` |
+| `Platform.kt` (`expect`) | «Atrás», compartir, internet, reloj, aplicar el idioma | `ui/src/androidMain` | `ui/src/wasmJsMain` |
+
+### Textos en inglés y en español
+
+El juego empieza en inglés, sea cual sea el idioma del teléfono o del navegador. Se cambia con «EN / ES» en el menú o en Ajustes, y la elección queda guardada. Las capturas y los nombres de botones de este documento son los del español.
+
+Cada texto está dos veces, con la misma clave: en inglés en `ui/src/commonMain/composeResources/values/` y en español en `ui/src/commonMain/composeResources/values-es/`. Para agregar uno:
+
+1. Escribilo en `strings.xml` de las dos carpetas. Los textos propios de un tema van en `minimal_strings.xml` o `paper_strings.xml`.
+2. Usá los mismos datos (`%1$s`, `%2$d`) en los dos idiomas. Si cambia con la cantidad, usá `<plurals>` con `one` y `other`.
+3. Leelo en la pantalla con `stringResource` o `pluralStringResource`. No lo guardes ya traducido en un estado ni en una partida: quedaría en el idioma anterior.
+4. Corré `./gradlew :web:wasmJsBrowserTest`. `LanguageTest` falla si falta una traducción o si los datos no coinciden.
+
+Tres textos están fuera de esas carpetas: el nombre de la app en la pantalla de inicio de Android (`app/src/main/res/values/` y `values-es/`, que sigue el idioma del teléfono) y los de la página de carga y el aviso de navegador sin soporte (`web/src/wasmJsMain/resources/index.html`).
 
 ## App web
 
