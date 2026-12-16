@@ -1,6 +1,9 @@
 package com.battleship.game
 
 import android.content.SharedPreferences
+import com.battleship.PlayerSettings
+import com.battleship.Settings
+import com.battleship.theme.ThemeId
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -18,7 +21,7 @@ class PreferencesStorageTest {
         override fun putStringSet(key: String, values: MutableSet<String>?) = error("sin uso")
         override fun putLong(key: String, value: Long) = error("sin uso")
         override fun putFloat(key: String, value: Float) = error("sin uso")
-        override fun putBoolean(key: String, value: Boolean) = error("sin uso")
+        override fun putBoolean(key: String, value: Boolean) = apply { saved[key] = value }
         override fun clear() = error("sin uso")
     }
 
@@ -43,6 +46,16 @@ class PreferencesStorageTest {
         assertEquals(3, CampaignStore(storage).progress.won)
         storage.write(mapOf(CampaignStore.KEY_WON to "4"))
         assertEquals(mapOf<String, Any?>("won" to 4), saved)
+    }
+
+    @Test
+    fun theSettingsKeepTheirBooleans() {
+        saved["theme"] = "paper"
+        saved["sound"] = false
+        val settings = Settings(PreferencesStorage(prefs, booleans = setOf(Settings.KEY_SOUND, Settings.KEY_VIBRATION)))
+        assertEquals(PlayerSettings(ThemeId.Paper, sound = false, vibration = true, playerName = ""), settings.current)
+        settings.update(settings.current.copy(sound = true, playerName = "Ana"))
+        assertEquals(mapOf<String, Any?>("theme" to "paper", "sound" to true, "vibration" to true, "player_name" to "Ana"), saved)
     }
 
     @Test

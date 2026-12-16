@@ -39,6 +39,7 @@ sealed interface GameError {
     data class ShotOutOfBounds(val cell: Coordinate) : GameError
     data class CellAlreadyShot(val cell: Coordinate) : GameError
     data class RepeatedShotInSalvo(val cell: Coordinate) : GameError
+    /** Ningún tiro, o más que el máximo del turno ([expected]). */
     data class WrongShotCount(val expected: Int, val actual: Int) : GameError
 
     /** Tiros especiales apagados, o [kind] ya usado por ese jugador en esta partida. */

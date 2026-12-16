@@ -167,6 +167,22 @@ class TurnTimerTest {
     }
 
     @Test
+    fun with2CellsMarkedOf5TheTimeoutFiresThemAndCompletes3RandomCells() = runTest {
+        val duo = Duo(this, seed = 8)
+        duo.start(GameConfig(salvo = true, turnTimer = TurnTimer.SECONDS_30))
+        val shooter = duo.shooter()
+        val marked = duo.water(shooter).takeLast(2)
+        shooter.aim(marked)
+        duo.advance(timing.drawLeadMs + 29_999)
+        assertTrue(duo.shotsFrom(shooter).isEmpty())
+        duo.advance(1)
+        val salvo = duo.shotsFrom(shooter).getValue(0)
+        assertEquals(marked, salvo.take(2))
+        assertEquals(5, salvo.toSet().size)
+        assertEquals(5, salvo.size)
+    }
+
+    @Test
     fun queuedCellsGoFirstAndRandomCellsCompleteTheSalvo() = runTest {
         val duo = Duo(this, seed = 3)
         duo.start(GameConfig(salvo = true, turnTimer = TurnTimer.SECONDS_30))

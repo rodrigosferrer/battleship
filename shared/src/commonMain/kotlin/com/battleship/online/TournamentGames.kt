@@ -156,7 +156,8 @@ object TournamentGames {
     /**
      * Pone al día lo que este dispositivo le debe al torneo, al abrirlo: cierra la partida a la que
      * ya no puede volver (pendiente, salvo que el rival ya haya informado que la perdió), escribe los
-     * informes que quedaron en la cola y limpia lo que haya quedado de partidas viejas.
+     * informes que quedaron en la cola y limpia lo que haya quedado de partidas viejas. No toca la
+     * partida que la misma cuenta juega en otro dispositivo ([TournamentService.tidy]).
      */
     suspend fun settle(service: TournamentService, rooms: RoomService, store: TournamentMatchStore, online: OnlineMatchStore, tournament: Tournament) {
         val uid = service.myUid ?: return
@@ -174,7 +175,12 @@ object TournamentGames {
             }
             writing.withLock { flushReports(service, store) }
             if (tournament.player(uid) != null) {
-                service.tidy(tournament, keep = active?.takeIf { it.tournament == tournament.code && it.myUid == uid }?.rival, rooms = rooms)
+                service.tidy(
+                    tournament,
+                    rooms,
+                    known = setOfNotNull(online.lastRoom, link?.room),
+                    keep = active?.takeIf { it.tournament == tournament.code && it.myUid == uid }?.rival,
+                )
             }
         } catch (e: TimeoutCancellationException) {
             // Sin respuesta del servidor: queda para la próxima vez que se abra el torneo.

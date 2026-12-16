@@ -56,10 +56,10 @@ data class QueuedReport(
 class TournamentMatchStore(private val storage: Storage) {
     private val json = Json { ignoreUnknownKeys = true }
 
-    var link by mutableStateOf(load(KEY_LINK) { json.decodeFromString(TournamentLink.serializer(), it) })
+    var link by mutableStateOf(loadLink())
         private set
 
-    var queue by mutableStateOf(load(KEY_QUEUE) { json.decodeFromString(ListSerializer(QueuedReport.serializer()), it) }.orEmpty())
+    var queue by mutableStateOf(loadQueue())
         private set
 
     /** Empieza (o espera) la partida de [link]. */
@@ -103,6 +103,16 @@ class TournamentMatchStore(private val storage: Storage) {
         queue = queue - report
         write(sync = true)
     }
+
+    /** Vuelve a leer lo guardado: en la web, otra pestaña pudo cambiarlo antes de que esta fuera la dueña. */
+    fun reload() {
+        link = loadLink()
+        queue = loadQueue()
+    }
+
+    private fun loadLink() = load(KEY_LINK) { json.decodeFromString(TournamentLink.serializer(), it) }
+
+    private fun loadQueue() = load(KEY_QUEUE) { json.decodeFromString(ListSerializer(QueuedReport.serializer()), it) }.orEmpty()
 
     private fun write(sync: Boolean) {
         storage.write(

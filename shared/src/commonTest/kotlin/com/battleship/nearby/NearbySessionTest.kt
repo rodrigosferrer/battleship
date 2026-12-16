@@ -181,6 +181,40 @@ class NearbySessionTest {
     }
 
     @Test
+    fun partialSalvosFromBothPhonesAreAlwaysAnsweredUntilTheEnd() = runTest {
+        for ((index, config) in listOf(GameConfig(salvo = true), GameConfig(salvo = true, repeatTurnOnHit = true)).withIndex()) {
+            val duo = Duo(this, seed = 40 + index)
+            duo.connect(config)
+            duo.placeBoth()
+            val partialFrom = mutableSetOf<NearbySession>()
+            while (duo.stageOf(duo.host) is Stage.Battle) {
+                val shooter = duo.shooter()!!
+                val state = duo.battle(shooter).state
+                val shots = duo.randomShots(shooter).take(duo.random.nextInt(1, state.shotsAllowed + 1))
+                if (shots.size < state.shotsAllowed) partialFrom += shooter
+                shooter.fire(shots)
+                duo.settle()
+                // Cada salva recibe su resultado: nadie queda esperando y los dos tienen el mismo historial.
+                val histories = listOf(duo.host, duo.guest).map { session ->
+                    when (val stage = duo.stageOf(session)) {
+                        is Stage.Battle -> stage.also { assertNull(it.pending) }.state.history
+                        else -> (stage as Stage.Over).state.history
+                    }
+                }
+                assertEquals(histories[0], histories[1])
+                assertEquals(state.history.size + 1, histories[0].size)
+                assertEquals(shots, histories[0].last().shots.map { it.target })
+            }
+            assertEquals(setOf(duo.host, duo.guest), partialFrom)
+            val hostOver = duo.stageOf(duo.host) as Stage.Over
+            val guestOver = duo.stageOf(duo.guest) as Stage.Over
+            assertEquals(hostOver.state.winner, guestOver.state.winner)
+            assertEquals(guestOver.state.ownBoard(Player.TWO).getOrNull(), hostOver.rivalBoard)
+            assertEquals(hostOver.state.ownBoard(Player.ONE).getOrNull(), guestOver.rivalBoard)
+        }
+    }
+
+    @Test
     fun noShipPositionLeavesAPhoneBeforeItIsSunkOrTheGameEnds() = runTest {
         for ((index, config) in GameConfig.ALL.withIndex()) {
             val duo = Duo(this, seed = 10 + index)
@@ -408,7 +442,7 @@ class NearbySessionTest {
     @Test
     fun aPhoneFromBeforeTheHideShipsRuleAsksToUpdate() = runTest {
         // La versión 1 no conoce GameConfig.hideUnfoundShips y la ignoraría sin avisar.
-        assertEquals(3, PROTOCOL_VERSION)
+        assertEquals(4, PROTOCOL_VERSION)
         val duo = Duo(this, guestVersion = 1)
         duo.connect(GameConfig(hideUnfoundShips = true))
         advanceTimeBy(2_000)
@@ -422,6 +456,18 @@ class NearbySessionTest {
         // La versión 2 no conoce boardSize, specialShots ni turnTimer y los ignoraría sin avisar.
         val duo = Duo(this, guestVersion = 2)
         duo.connect(GameConfig.CLASSIC)
+        advanceTimeBy(2_000)
+        duo.settle()
+        assertEquals(Stage.Ended(EndReason.VERSION_MISMATCH), duo.stageOf(duo.host))
+        assertEquals(Stage.Ended(EndReason.VERSION_MISMATCH), duo.stageOf(duo.guest))
+        assertEquals(0, duo.network.connectedLinks)
+    }
+
+    @Test
+    fun aVersion3PhoneAndAVersion4PhoneAskToUpdateAndDoNotStartAGame() = runTest {
+        // La versión 3 rechazaría una salva parcial sin contestar.
+        val duo = Duo(this, guestVersion = 3)
+        duo.connect(GameConfig(salvo = true))
         advanceTimeBy(2_000)
         duo.settle()
         assertEquals(Stage.Ended(EndReason.VERSION_MISMATCH), duo.stageOf(duo.host))

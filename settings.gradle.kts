@@ -33,4 +33,4 @@ fun RepositoryHandler.toolRepository(url: String, group: String, pattern: String
 }
 
 rootProject.name = "BatallaNaval"
-include(":app", ":shared", ":engine")
+include(":app", ":web", ":ui", ":shared", ":engine")

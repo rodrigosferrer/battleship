@@ -110,6 +110,21 @@ class OnlineMatchStore(private val storage: Storage) {
         storage.write(mapOf(KEY_MATCH to null, KEY_ALIVE to null), sync = true)
     }
 
+    /**
+     * El código de la última sala a la que entró este dispositivo. Queda aunque no haya partida guardada:
+     * si la app se cierra mientras espera al otro, es lo que permite volver a entrar con el código
+     * ([RoomService.join]).
+     */
+    val lastRoom: String? get() = storage.read(KEY_ROOM)
+
+    fun entering(code: String) = storage.write(mapOf(KEY_ROOM to code), sync = true)
+
+    /** Vuelve a leer lo guardado: en la web, otra pestaña pudo cambiarlo antes de que esta fuera la dueña. */
+    fun reload() {
+        lastText = null
+        saved = load()
+    }
+
     private fun load(): SavedOnlineMatch? {
         val text = storage.read(KEY_MATCH) ?: return null
         val decoded = OnlineMatchCodec.decode(text) ?: run {
@@ -123,5 +138,6 @@ class OnlineMatchStore(private val storage: Storage) {
     companion object {
         private const val KEY_MATCH = "match"
         private const val KEY_ALIVE = "alive_at"
+        private const val KEY_ROOM = "room"
     }
 }
