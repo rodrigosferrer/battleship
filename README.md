@@ -55,7 +55,7 @@ Para armar la versión de producción:
 ./gradlew :web:wasmJsBrowserDistribution
 ```
 
-Queda en `web/build/dist/wasmJs/productionExecutable/`: son archivos estáticos para cualquier servidor web. Publicala en https, porque sin https el navegador no tiene Web Locks (ver «Una partida, una pestaña»).
+Queda en `web/build/dist/wasmJs/productionExecutable/`: son archivos estáticos para cualquier servidor web, en la raíz del dominio. Para publicarla en Firebase Hosting, ver «Publicar la web». Publicala en https, porque sin https el navegador no tiene Web Locks (ver «Una partida, una pestaña»).
 
 Necesita un navegador con WasmGC: Chrome o Edge 119, Firefox 120 o Safari 18.2, o más nuevos; en iPhone, iOS 18.2. En otro navegador la página muestra un aviso con esas versiones.
 
@@ -82,6 +82,70 @@ La web lee los datos de Firebase de un solo archivo local y opcional, `web/fireb
 ```
 
 El build deja los datos en `firebaseConfig` (`FirebaseConfig?`, null sin el archivo). Todavía no los usa ninguna pantalla: la conexión con Firebase de la web no está hecha, así que los modos en línea aparecen como no configurados también con el archivo.
+
+### Publicar la web
+
+La web se publica en Firebase Hosting, en el mismo proyecto que el juego en línea (ver «Configurar el proyecto real»). Necesitás firebase-tools y tu cuenta de Google.
+
+1. **Registrá la app web.** En la consola de Firebase, en **Configuración del proyecto → Tus apps**, agregá una app **Web**.
+2. **Guardá sus datos.** Copiá los valores de `firebaseConfig` que muestra la consola en `web/firebase-config.json`, con el formato de «Configuración de Firebase para la web». Si falta `databaseURL`, es la dirección que aparece arriba de los datos en **Realtime Database**.
+3. **Revisá los dominios del ingreso con Google.** En **Authentication → Configuración → Dominios autorizados** tienen que estar `<id-del-proyecto>.web.app` y `<id-del-proyecto>.firebaseapp.com`. Si falta alguno, agregalo.
+4. **Revisá las reglas de la base.** En **Realtime Database → Reglas**, compará lo publicado con `database.rules.json`: tienen que ser iguales. Si no lo son, publicalas con el paso 6 de «Configurar el proyecto real». El comando del paso siguiente no las publica.
+5. **Publicá.** El comando arma la versión de producción y sube solo el sitio. Si falta el proyecto o `web/firebase-config.json`, o si el proyecto es `demo-battleship`, avisa y no publica.
+
+   ```sh
+   firebase login
+   scripts/publish-web.sh <id-del-proyecto>
+   ```
+
+   El sitio queda en `https://<id-del-proyecto>.web.app`.
+
+**Los teléfonos** necesitan una app con la versión 3 del protocolo, es decir, armada desde `main` después del 14 de diciembre de 2026. Con una anterior, la partida no empieza y aparece el aviso de actualizar la app.
+
+**Para volver a una versión anterior**, en la consola abrí **Hosting**. En el historial de versiones, abrí el menú de la versión que querés y elegí **Revertir** («Roll back»). Las reglas de la base no cambian.
+
+**Cuando publicás una versión nueva**, quien vuelve la recibe al abrir o recargar la página. El navegador pregunta por cada archivo (`Cache-Control: no-cache` en `firebase.json`) y baja solo los que cambiaron. No les pongas una caché más larga: los sonidos, las letras y los textos conservan el nombre entre versiones, y se mezclarían los viejos con los nuevos.
+
+#### Después de publicar
+
+- [ ] El sitio abre en una computadora y en el navegador de un teléfono.
+- [ ] En la computadora, iniciá sesión con Google.
+- [ ] En el navegador del teléfono, iniciá sesión con Google.
+- [ ] Jugá una partida en línea completa entre la web y un teléfono con la app.
+
+Los tres últimos se pueden probar cuando la web tenga el modo en línea conectado y encendido en `webModes`.
+
+#### Límites gratis y consumo
+
+El plan gratuito (Spark), según las páginas de Firebase consultadas en diciembre de 2026:
+
+| | Límite |
+|---|---|
+| Espacio | 10 GB, sumando las versiones guardadas |
+| Descargas | 360 MB por día según la página de precios; 10 GB por mes según la documentación de Hosting |
+
+Si el sitio pasa el límite de descargas, Firebase lo desactiva después de un período corto de gracia, hasta el mes siguiente o hasta cambiar de plan.
+
+Lo que baja cada visita, medido en diciembre de 2026 en Chromium con el emulador de Hosting:
+
+| Visita | Descarga |
+|---|---|
+| Primera, con la caché vacía | 7,2 MB |
+| Otra, sin versión nueva | menos de 0,01 MB |
+| La primera después de una versión nueva que cambia código y textos | 1,7 MB |
+
+Con 360 MB por día alcanza para unas 50 visitas nuevas diarias. El emulador no responde «sin cambios» (304) como el sitio real, así que las dos últimas filas se midieron con un proxy que agrega esa respuesta.
+
+El consumo se ve en la consola, en **Hosting → Uso** (`https://console.firebase.google.com/project/<id-del-proyecto>/hosting/usage`). Cada versión publicada ocupa espacio; cuántas se guardan se elige en el historial de versiones, en la configuración de almacenamiento.
+
+#### Probarla antes en el emulador
+
+```sh
+./gradlew :web:wasmJsBrowserDistribution
+firebase emulators:start --project demo-battleship --only hosting
+```
+
+Queda en `http://127.0.0.1:5002/`.
 
 ### Pestaña oculta y visible
 

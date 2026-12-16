@@ -15,3 +15,6 @@ app/google-services.json
 
 # Datos de Firebase de la app web (ver README)
 /web/firebase-config.json
+
+# Caché de subida de Firebase Hosting
+.firebase/

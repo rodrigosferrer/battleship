@@ -49,7 +49,7 @@
         function failToLoad() { fail("No se pudo cargar Batalla Naval. Revisá la conexión y recargá la página."); }
         window.addEventListener("unhandledrejection", failToLoad);
         var script = document.createElement("script");
-        script.src = "web.js";
+        script.src = "/web.js";
         script.onerror = failToLoad;
         document.body.appendChild(script);
     })();
