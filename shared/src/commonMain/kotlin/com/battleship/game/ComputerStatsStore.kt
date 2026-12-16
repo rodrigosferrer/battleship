@@ -30,6 +30,11 @@ class ComputerStatsStore(private val storage: Storage) {
         stats = log.clear()
     }
 
+    /** Vuelve a leer lo guardado: en la web pudo cambiarlo otra pestaña. */
+    fun reload() {
+        stats = log.reload()
+    }
+
     companion object {
         private const val KEY_STATS = "stats"
     }

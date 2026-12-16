@@ -38,8 +38,8 @@ import org.jetbrains.compose.resources.preloadImageVector
 
 /** Los modos de la web. En false, el menú lo muestra y avisa que todavía no está disponible. */
 private val webModes = mapOf(
-    GameMode.Computer to false,
-    GameMode.Campaign to false,
+    GameMode.Computer to true,
+    GameMode.Campaign to true,
     GameMode.Online to true,
     GameMode.Tournaments to true,
 )
@@ -54,15 +54,19 @@ fun main() {
     tab.lifecycle.addObserver(LifecycleEventObserver { _, event ->
         if (event == Lifecycle.Event.ON_STOP) feedback.stop()
     })
+    val matches = LocalMatchStore(BrowserStorage("local_match"))
+    val stats = ComputerStatsStore(BrowserStorage("computer_stats"))
+    val campaign = CampaignStore(BrowserStorage("campaign"))
     val online = OnlineMatchStore(BrowserStorage("online_match"))
     val tournament = TournamentMatchStore(BrowserStorage("tournament_match"))
     val savedGames = SavedGameOwner()
+    var localMatchIsMine = false
     val firebase by lazy { BrowserFirebase.create() }
     val host = Host(
         settings = settings,
-        matches = LocalMatchStore(BrowserStorage("local_match")),
-        stats = ComputerStatsStore(BrowserStorage("computer_stats")),
-        campaign = CampaignStore(BrowserStorage("campaign")),
+        matches = matches,
+        stats = stats,
+        campaign = campaign,
         online = online,
         tournament = tournament,
         rules = RulesStore(BrowserStorage("remembered_rules")),
@@ -78,6 +82,17 @@ fun main() {
             }
         },
         lifecycle = tab,
+        ownSavedGame = { game ->
+            val mine = savedGames.own(game)
+            // Desde que se abrió esta pestaña, otra pudo jugar y cerrarse: lo leído al abrir ya no vale.
+            if (mine && game == "local_match" && !localMatchIsMine) {
+                localMatchIsMine = true
+                matches.reload()
+                stats.reload()
+                campaign.reload()
+            }
+            mine
+        },
     )
     ComposeViewport("app") {
         if (resourcesLoaded()) {

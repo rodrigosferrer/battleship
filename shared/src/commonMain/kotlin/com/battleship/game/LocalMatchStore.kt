@@ -23,6 +23,11 @@ class LocalMatchStore(private val storage: Storage) {
 
     fun discard() = set(null)
 
+    /** Vuelve a leer lo guardado: en la web pudo cambiarlo otra pestaña. */
+    fun reload() {
+        match = load()
+    }
+
     /** Partida guardada que se puede continuar desde el menú (las terminadas no cuentan). */
     val resumable: LocalMatch? get() = match?.takeIf { it.phase !is MatchPhase.Finished }
 

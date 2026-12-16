@@ -42,6 +42,11 @@ class Host(
     val recreating: () -> Boolean = { false },
     /** El sistema está cerrando la app o recreándola: la partida queda guardada para volver. */
     val closing: () -> Boolean = { false },
+    /**
+     * Pide la partida guardada con ese nombre antes de leerla o escribirla. En la web da false si
+     * otra pestaña la tiene abierta; en Android no hay otra y siempre da true.
+     */
+    val ownSavedGame: suspend (game: String) -> Boolean = { true },
     /** La pantalla del modo de dos dispositivos cercanos, donde exista. */
     val nearby: @Composable (playerName: String, onExit: () -> Unit) -> Unit = { _, _ -> },
 )
