@@ -16,6 +16,9 @@ import com.battleship.online.TournamentMatchStore
 /** Los modos de juego del menú. */
 enum class GameMode { Local, Computer, Campaign, Nearby, Online, Tournaments }
 
+/** Lo que la web ofrece sobre la app de Android: bajarla o, en un iPhone o iPad, el aviso de que se juega en el navegador. */
+enum class AndroidApp { Download, UseBrowser }
+
 /**
  * Lo que la app de Android o la web le da a las pantallas compartidas. Las pantallas lo leen de
  * [LocalHost] y no preguntan en cuál de las dos están.
@@ -30,6 +33,8 @@ class Host(
     val rules: RulesStore,
     /** Los modos que muestra el menú. En false, el modo se ve pero avisa que todavía no está disponible. */
     val modes: Map<GameMode, Boolean>,
+    /** La opción del menú para bajar la app de Android. Null en esa app, que no la muestra. */
+    val androidApp: AndroidApp? = null,
     val onlineSetup: () -> OnlineSetup,
     /**
      * En la web, lo que hace falta antes de leer la partida en línea guardada o la del torneo: recuperar la

@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.Density
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
+import com.battleship.AndroidApp
 import com.battleship.BattleshipApp
 import com.battleship.GameMode
 import com.battleship.Host
@@ -91,7 +92,8 @@ class LanguageTest {
     private val server = FakeServer(scope)
     private val account = FakeAccount()
     private var onlineSetup: OnlineSetup = OnlineSetup.NotConfigured
-    private val host = Host(
+    private val host = host(AndroidApp.Download)
+    private fun host(androidApp: AndroidApp?) = Host(
         settings = settings,
         matches = matches,
         stats = stats,
@@ -100,6 +102,7 @@ class LanguageTest {
         tournament = TournamentMatchStore(MemoryStorage()),
         rules = RulesStore(MemoryStorage()),
         modes = GameMode.entries.associateWith { it != GameMode.Nearby },
+        androidApp = androidApp,
         onlineSetup = { onlineSetup },
         lifecycle = object : LifecycleOwner {
             override val lifecycle = LifecycleRegistry(this).apply { currentState = Lifecycle.State.RESUMED }
@@ -229,12 +232,38 @@ class LanguageTest {
     @Test
     fun screensOnAComputer() = walk(1280f, 720f, density = .5f) // menos píxeles: el navegador de las pruebas dibuja sin placa de video
 
+    @Test
+    fun iPhoneNoticeOnAPhone() = walk(360f, 640f, host = host(AndroidApp.UseBrowser)) { iPhoneNotice(it) }
+
+    @Test
+    fun iPhoneNoticeOnAPhoneOnItsSide() = walk(640f, 360f, host = host(AndroidApp.UseBrowser)) { iPhoneNotice(it) }
+
+    @Test
+    fun iPhoneNoticeOnAComputer() = walk(1280f, 720f, density = .5f, host = host(AndroidApp.UseBrowser)) { iPhoneNotice(it) }
+
+    private suspend fun SkikoComposeUiTest.iPhoneNotice(check: suspend (String) -> Unit) {
+        tap(Res.string.android_app)
+        waitFor(getString(Res.string.android_app_use_browser))
+        assertEquals(0, onAllNodes(hasText(getString(Res.string.android_app_download))).fetchSemanticsNodes().size)
+        check("la app de Android en un iPhone")
+    }
+
     /** Recorre la app una vez y mira cada pantalla en los tres temas y en los dos idiomas. */
-    private fun walk(width: Float, height: Float, density: Float = 1f) = runSkikoComposeUiTest(
-        Size(width * density, height * density), Density(density),
-    ) {
+    private fun walk(
+        width: Float,
+        height: Float,
+        density: Float = 1f,
+        host: Host = this.host,
+        screens: suspend SkikoComposeUiTest.(check: suspend (String) -> Unit) -> Unit = { check ->
+            menuAndTexts(check)
+            localGame(check)
+            computer(check)
+            onlineGame(check)
+            tournament(check)
+        },
+    ) = runSkikoComposeUiTest(Size(width * density, height * density), Density(density)) {
         settings.update(settings.current.copy(playerName = "Ana"))
-        open()
+        open(host)
         suspend fun check(screen: String) {
             val before = settings.current
             for (theme in ThemeId.entries) for (language in Language.entries) {
@@ -244,11 +273,7 @@ class LanguageTest {
             settings.update(before)
             settle()
         }
-        menuAndTexts(::check)
-        localGame(::check)
-        computer(::check)
-        onlineGame(::check)
-        tournament(::check)
+        screens(::check)
         assertEquals("", failures.joinToString("\n\n"))
     }
 
@@ -271,6 +296,10 @@ class LanguageTest {
         tap(Res.string.back)
         tap(Res.string.how_to_play)
         check("reglas")
+        tap(Res.string.back)
+        tap(Res.string.android_app)
+        waitFor(getString(Res.string.android_app_download))
+        check("la app de Android")
         tap(Res.string.back)
         tap(Res.string.stats)
         check("estadísticas")
@@ -493,7 +522,7 @@ class LanguageTest {
 
     // ------------------------------------------------------------ Ayudas
 
-    private suspend fun SkikoComposeUiTest.open() {
+    private suspend fun SkikoComposeUiTest.open(host: Host = this@LanguageTest.host) {
         setContent { BattleshipApp(host, WebFeedback(settings)) }
         mainClock.advanceTimeBy(1_000)
         waitForIdle()

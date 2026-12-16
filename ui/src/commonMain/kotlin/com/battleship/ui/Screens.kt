@@ -39,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.platform.LocalUriHandler
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.semantics.Role
@@ -162,6 +163,8 @@ internal fun MainMenu(
     onSettings: () -> Unit,
     onStats: () -> Unit,
     onRules: () -> Unit,
+    /** Null: el menú no ofrece la app de Android. */
+    onAndroidApp: (() -> Unit)?,
 ) {
     var discarding by remember { mutableStateOf(false) }
     var discardingOnline by remember { mutableStateOf(false) }
@@ -220,6 +223,9 @@ internal fun MainMenu(
         }
         TextButton(onClick = onRules, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(Res.string.how_to_play))
+        }
+        if (onAndroidApp != null) TextButton(onClick = onAndroidApp, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(Res.string.android_app))
         }
     }
     if (isLandscape()) {
@@ -379,5 +385,31 @@ internal fun Rules(onBack: () -> Unit) {
             Text(stringResource(title), style = MaterialTheme.typography.titleLarge)
             Text(stringResource(detail))
         }
+    }
+}
+
+/**
+ * El APK de la última Release de GitHub: la dirección no cambia al publicar otro. El repositorio y el
+ * nombre del archivo son los de scripts/publish-apk.sh.
+ */
+private const val APK_URL = "https://github.com/rodrigosferrer/battleship/releases/latest/download/naval-battle.apk"
+
+@Composable
+internal fun AndroidAppScreen(canInstall: Boolean, onBack: () -> Unit) {
+    Screen(Res.string.android_app, onBack) {
+        if (!canInstall) {
+            Text(stringResource(Res.string.android_app_use_browser))
+            return@Screen
+        }
+        val uriHandler = LocalUriHandler.current
+        Text(stringResource(Res.string.android_app_requires))
+        // Abre otra pestaña: la app y la partida siguen en esta.
+        Button(onClick = { uriHandler.openUri(APK_URL) }, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(Res.string.android_app_download))
+        }
+        Text(stringResource(Res.string.android_app_steps_title), style = MaterialTheme.typography.titleLarge)
+        Text(stringResource(Res.string.android_app_steps))
+        Text(stringResource(Res.string.android_app_replace_title), style = MaterialTheme.typography.titleLarge)
+        Text(stringResource(Res.string.android_app_replace))
     }
 }

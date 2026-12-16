@@ -192,6 +192,14 @@
     <string name="settings">Ajustes</string>
     <string name="gallery">Galería de temas</string>
     <string name="how_to_play">Cómo se juega</string>
+    <string name="android_app">App para Android</string>
+    <string name="android_app_use_browser">El juego se juega acá, en el navegador. La app es solo para Android.</string>
+    <string name="android_app_requires">La app necesita Android 8.0 o superior.</string>
+    <string name="android_app_download">Descargar la app</string>
+    <string name="android_app_steps_title">Cómo instalarla</string>
+    <string name="android_app_steps">1. En tu teléfono Android, tocá «Descargar la app».\n2. Cuando termine la descarga, abrí el archivo.\n3. Android pide permiso para instalar apps desde el navegador. Permitilo y volvé.\n4. Tocá «Instalar».</string>
+    <string name="android_app_replace_title">Si ya tenés la app</string>
+    <string name="android_app_replace">Si Android no la instala sobre la app que tenés, esa copia está firmada con otra clave. Desinstalala primero. Se borran sus datos del teléfono: ajustes, partidas guardadas, estadísticas y progreso de la campaña.</string>
     <string name="back">Volver</string>
     <string name="player_name">Nombre del jugador</string>
     <string name="sound">Sonido</string>

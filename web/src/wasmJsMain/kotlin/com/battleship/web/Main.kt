@@ -16,6 +16,7 @@ import androidx.compose.ui.text.platform.SystemFont
 import androidx.compose.ui.window.ComposeViewport
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import com.battleship.AndroidApp
 import com.battleship.BattleshipApp
 import com.battleship.GameMode
 import com.battleship.Host
@@ -73,6 +74,7 @@ fun main() {
         tournament = tournament,
         rules = RulesStore(BrowserStorage("remembered_rules")),
         modes = webModes,
+        androidApp = androidAppFor(userAgent(), touchPoints()),
         onlineSetup = { firebase?.setup ?: OnlineSetup.NotConfigured },
         openOnline = {
             firebase?.account?.restored()
@@ -136,6 +138,15 @@ internal fun resourcesLoaded(chosen: Language): Boolean {
     val fonts = ThemeId.entries.map { id -> id.theme.typography.run { displayLarge.loaded() && bodyLarge.loaded() } }
     return waited || texts && mark != null && fonts.all { it }
 }
+
+/** Un iPad se presenta como una Mac; se lo distingue porque tiene pantalla táctil. */
+internal fun androidAppFor(userAgent: String, touchPoints: Int): AndroidApp =
+    if (Regex("iPhone|iPad|iPod").containsMatchIn(userAgent) || "Macintosh" in userAgent && touchPoints > 1) AndroidApp.UseBrowser
+    else AndroidApp.Download
+
+private fun userAgent(): String = js("navigator.userAgent")
+
+private fun touchPoints(): Int = js("navigator.maxTouchPoints")
 
 private fun setTitle(text: String): Unit = js("{ document.title = text; }")
 

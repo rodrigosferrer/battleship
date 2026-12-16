@@ -33,6 +33,7 @@ import com.battleship.online.TournamentGames
 import com.battleship.res.*
 import com.battleship.theme.FeedbackEvent
 import com.battleship.theme.LocalBattleshipTheme
+import com.battleship.ui.AndroidAppScreen
 import com.battleship.ui.Brand
 import com.battleship.ui.Gallery
 import com.battleship.ui.MainMenu
@@ -91,6 +92,7 @@ private object Route {
     const val NearbyGame = "nearby_game"
     const val Online = "online"
     const val Tournaments = "tournaments"
+    const val AndroidApp = "android_app"
 }
 
 @Composable
@@ -162,6 +164,7 @@ private fun Navigation(host: Host, modifier: Modifier) {
                 onSettings = { go(Route.Settings) },
                 onStats = { go(Route.Stats) },
                 onRules = { go(Route.Rules) },
+                onAndroidApp = host.androidApp?.let { { go(Route.AndroidApp) } },
             )
         }
         composable(Route.Settings) {
@@ -174,6 +177,7 @@ private fun Navigation(host: Host, modifier: Modifier) {
         }
         composable(Route.Gallery) { Gallery(back) }
         composable(Route.Rules) { Rules(back) }
+        composable(Route.AndroidApp) { AndroidAppScreen(canInstall = host.androidApp == AndroidApp.Download, back) }
         composable(Route.Stats) {
             val withLocalMatch = rememberWithLocalMatch()
             StatsScreen(

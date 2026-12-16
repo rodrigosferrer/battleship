@@ -192,6 +192,14 @@
     <string name="settings">Settings</string>
     <string name="gallery">Theme gallery</string>
     <string name="how_to_play">How to play</string>
+    <string name="android_app">Android app</string>
+    <string name="android_app_use_browser">The game is played here, in the browser. The app is only for Android.</string>
+    <string name="android_app_requires">The app needs Android 8.0 or later.</string>
+    <string name="android_app_download">Download the app</string>
+    <string name="android_app_steps_title">How to install it</string>
+    <string name="android_app_steps">1. On your Android phone, tap “Download the app”.\n2. When the download ends, open the file.\n3. Android asks for permission to install apps from the browser. Allow it and go back.\n4. Tap “Install”.</string>
+    <string name="android_app_replace_title">If you already have the app</string>
+    <string name="android_app_replace">If Android does not install it over the app you have, that copy is signed with another key. Uninstall it first. Its data on the phone is deleted: settings, saved games, statistics and campaign progress.</string>
     <string name="back">Back</string>
     <string name="player_name">Player name</string>
     <string name="sound">Sound</string>
