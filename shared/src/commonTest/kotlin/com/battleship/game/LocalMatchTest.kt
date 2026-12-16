@@ -83,7 +83,7 @@ class LocalMatchTest {
     }
 
     @Test
-    fun `salvo asks for one shot per ship afloat and reports them together`() {
+    fun `salvo allows up to one shot per ship afloat and reports them together`() {
         val config = GameConfig(salvo = true, repeatTurnOnHit = true)
         val match = battle(config)
         val state = match.battleState()
@@ -92,7 +92,12 @@ class LocalMatchTest {
         val after = match.fire(targets).getOrNull()!!
         assertEquals(5, (after.phase as MatchPhase.Battle).lastReport!!.shots.size)
         assertTrue(after.needsHandoff)
-        assertNull(match.fire(targets.take(4)).getOrNull(), "con menos tiros la salva se rechaza")
+
+        val partial = match.fire(targets.take(2)).getOrNull()!!
+        assertEquals(2, (partial.phase as MatchPhase.Battle).lastReport!!.shots.size)
+        assertTrue(partial.needsHandoff)
+        assertEquals(partial.battleState(), LocalMatchCodec.decode(LocalMatchCodec.encode(partial)!!)!!.battleState())
+        assertNull(match.fire(emptyList()).getOrNull(), "sin tiros la salva se rechaza")
     }
 
     @Test

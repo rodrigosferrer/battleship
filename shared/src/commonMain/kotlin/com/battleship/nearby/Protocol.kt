@@ -21,8 +21,10 @@ import kotlinx.serialization.json.jsonPrimitive
  * y mostraría la flota que la regla oculta.
  * 3: [GameConfig] suma `boardSize`, `specialShots` y `turnTimer`. Una app con la versión 2 los
  * ignoraría sin avisar y jugaría con reglas distintas a las del rival.
+ * 4: con «salvas», una [Wire.Salvo] puede traer menos tiros que el máximo del turno. Una app con la
+ * versión 3 la rechazaría sin contestar y la partida quedaría esperando.
  */
-const val PROTOCOL_VERSION = 3
+const val PROTOCOL_VERSION = 4
 
 /**
  * Mensajes del modo dos dispositivos. Ninguno lleva la flota propia salvo [GameOver], que se envía
@@ -57,7 +59,7 @@ sealed interface Wire {
     data class Shot(val game: Int, val turn: Int, val target: Coordinate) : Wire
 
     /**
-     * Salva completa (variante «salvas»), o un tiro especial con cualquier regla: [special] con
+     * Salva (variante «salvas»), de 1 tiro al máximo del turno, o un tiro especial con cualquier regla: [special] con
      * las celdas de la bomba en [targets], o ninguna para el sonar. Quien lo recibe recalcula las
      * celdas desde el centro y responde en [Result] (el sonar, con lo que barrió).
      */

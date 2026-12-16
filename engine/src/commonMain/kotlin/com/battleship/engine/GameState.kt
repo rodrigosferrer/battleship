@@ -84,8 +84,9 @@ data class GameState internal constructor(
     fun shipsAfloat(player: Player): Int = config.boardSize.fleet.size - sunkShips(player).size
 
     /**
-     * Tiros que debe disparar el jugador de turno: 1 en reglas clásicas; con «salvas», uno por
-     * barco propio a flote, limitado a las celdas rivales que quedan sin disparar. 0 si terminó.
+     * Máximo de tiros del jugador de turno: 1 en reglas clásicas; con «salvas», uno por barco
+     * propio a flote, limitado a las celdas rivales que quedan sin disparar. Puede disparar menos,
+     * pero al menos 1; los que no usa se pierden. 0 si terminó.
      */
     val shotsAllowed: Int
         get() {
@@ -103,7 +104,7 @@ data class GameState internal constructor(
         shots.firstOrNull { !seen.add(it) }?.let { return EngineResult.Err(GameError.RepeatedShotInSalvo(it)) }
         val shot = shotsReceived(shooter.opponent).map { it.target }.toSet()
         shots.firstOrNull { it in shot }?.let { return EngineResult.Err(GameError.CellAlreadyShot(it)) }
-        if (shots.size != shotsAllowed) return EngineResult.Err(GameError.WrongShotCount(shotsAllowed, shots.size))
+        if (shots.size !in 1..shotsAllowed) return EngineResult.Err(GameError.WrongShotCount(shotsAllowed, shots.size))
         return EngineResult.Ok(Salvo(shooter, shots))
     }
 

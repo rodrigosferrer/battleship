@@ -53,14 +53,14 @@ class NewRulesCompatTest {
 
     @Test
     fun aVersion2ConfigMessageDecodesWithDefaults() {
-        val text = """{"v":3,"seq":1,"ack":0,"body":{"type":"config","config":{"salvo":true}}}"""
+        val text = """{"v":4,"seq":1,"ack":0,"body":{"type":"config","config":{"salvo":true}}}"""
         val decoded = WireCodec.decode(text) as Decoded.Ok
         assertEquals(GameConfig(salvo = true), (decoded.envelope.body as Wire.Config).config)
     }
 
     @Test
     fun everyNewFieldTravelsThroughTheProtocol() {
-        val text = WireCodec.encode(Envelope(3, 1, 0, Wire.Config(everything)))
+        val text = WireCodec.encode(Envelope(4, 1, 0, Wire.Config(everything)))
         val decoded = WireCodec.decode(text) as Decoded.Ok
         assertEquals(everything, (decoded.envelope.body as Wire.Config).config)
     }

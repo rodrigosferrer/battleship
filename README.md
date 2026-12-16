@@ -102,7 +102,7 @@ La web se publica en Firebase Hosting, en el mismo proyecto que el juego en lín
 
    El sitio queda en `https://<id-del-proyecto>.web.app`.
 
-**Los teléfonos** necesitan una app con la versión 3 del protocolo, es decir, armada desde `main` después del 14 de diciembre de 2026. Con una anterior, la partida no empieza y aparece el aviso de actualizar la app.
+**Los teléfonos** necesitan una app con la versión 4 del protocolo, es decir, armada desde una versión de `main` que ya incluya las salvas parciales (`PROTOCOL_VERSION = 4` en `Protocol.kt`). Con una anterior, la partida no empieza y aparece el aviso de actualizar la app.
 
 **Para volver a una versión anterior**, en la consola abrí **Hosting**. En el historial de versiones, abrí el menú de la versión que querés y elegí **Revertir** («Roll back»). Las reglas de la base no cambian.
 
@@ -227,6 +227,10 @@ Qué controles se ven lo decide una lista única en `AvailableRules.kt`; cada fu
 
 Cada pantalla de configuración abre con las últimas reglas usadas en ese modo (y, contra la computadora, el último nivel). Se guardan en el dispositivo, por separado para cada uno de los cinco modos, al empezar la partida o al crear la sala o el torneo, no al mover un interruptor. Unirse a lo de otro no cambia lo recordado.
 
+### Salvas
+
+Con «Salvas», en cada turno se dispara **desde 1 tiro hasta uno por cada barco propio a flote** (nunca más que las casillas sin disparar). El botón se habilita con la primera casilla marcada y muestra cuántas hay del máximo: «Disparar salva (2/5)». Los tiros que no se usan se pierden: no pasan al turno siguiente. El turno pasa o se repite igual que con la salva completa. La computadora siempre dispara todos sus tiros. Vale en todos los modos.
+
 ### Tiros especiales
 
 Con «Tiros especiales» (por defecto no, y se juega como siempre) cada jugador, también la computadora, tiene **un sonar y una bomba en cruz por partida**. La batalla muestra cuántos le quedan de cada uno («Sonar ×1», «Bomba ×1»): se toca uno, se elige el centro en el tablero del rival (se marcan las casillas que alcanza) y se confirma. Usar uno ocupa el turno entero.
@@ -245,7 +249,7 @@ Con las otras reglas:
 
 La computadora usa los dos en todos los niveles, con lo mismo que vería una persona. Fácil los usa en momentos y lugares al azar; Normal, Difícil y Extremo usan la bomba para rematar un barco tocado o encontrado por el sonar, centrada donde alcanza más casillas prometedoras y solo si cubre más casillas que los tiros del turno, y el sonar para buscar, centrado donde esperan más barcos, cuando el turno vale 2 tiros o menos (con salvas, recién cuando les quedan 2 barcos a flote o menos; si no llega ese momento, no lo usan). En las simulaciones de `docs/simulaciones.md` (sección «Niveles en el tablero … con tiros especiales») el orden Fácil > Normal > Difícil > Extremo se cumple en los tres tamaños.
 
-En dos dispositivos y en línea, los especiales viajan en el mensaje de salva del protocolo 3: el que recibe responde el sonar y resuelve la bomba sobre su propia flota, como cualquier tiro, y la flota nunca viaja antes del final. Las partidas guardadas (un dispositivo, contra la computadora, en línea) vuelven con los especiales que quedan y las marcas del sonar. Las reglas viven en `engine/src/commonMain/kotlin/com/battleship/engine/Shots.kt` (`SpecialShot`) y `GameState.kt`; los tests, en `engine/src/commonTest/kotlin/com/battleship/engine/SpecialShotsTest.kt`. Capturas: `docs/capturas/tiros-especiales/`.
+En dos dispositivos y en línea, los especiales viajan en el mensaje de salva del protocolo: el que recibe responde el sonar y resuelve la bomba sobre su propia flota, como cualquier tiro, y la flota nunca viaja antes del final. Las partidas guardadas (un dispositivo, contra la computadora, en línea) vuelven con los especiales que quedan y las marcas del sonar. Las reglas viven en `engine/src/commonMain/kotlin/com/battleship/engine/Shots.kt` (`SpecialShot`) y `GameState.kt`; los tests, en `engine/src/commonTest/kotlin/com/battleship/engine/SpecialShotsTest.kt`. Capturas: `docs/capturas/tiros-especiales/`.
 
 ### Tiempo por turno
 
@@ -260,6 +264,8 @@ En dos dispositivos, en línea y en los torneos, quien crea la partida, la sala 
 El reloj vive en `NearbySession` (sección «Reloj del turno»); los tests están en `shared/src/commonTest/kotlin/com/battleship/nearby/TurnTimerTest.kt` y `OnlineResumeTest.kt`. Capturas: `docs/capturas/tiempo-por-turno/`.
 
 El protocolo entre dispositivos pasó a la **versión 3** porque `GameConfig` suma esos campos: un dispositivo con la versión 2 y otro con la 3 no juegan y piden actualizar la app. Las partidas guardadas, salas y torneos anteriores se cargan con 10×10, sin tiros especiales y sin tiempo por turno.
+
+Después pasó a la **versión 4** por las salvas parciales (ver «Salvas»): una app con la versión 3 rechaza sin contestar una salva con menos tiros que el máximo, y la partida quedaría esperando. Un dispositivo con la versión 3 y otro con la 4 no juegan y piden actualizar la app. Lo guardado antes se carga igual.
 
 ## Jugar contra la computadora
 

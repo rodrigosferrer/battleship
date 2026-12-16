@@ -4,30 +4,30 @@ package com.battleship
 internal object GoldenFormats {
     /** Un mensaje de cada tipo, y uno por cada regla. */
     const val MESSAGES = """
-{"v":3,"seq":0,"ack":5000000000,"body":{"type":"hello","name":"Ana \"Ñandú\" 🚢","token":"token-1","received":7}}
-{"v":3,"seq":0,"ack":5000000001,"body":{"type":"heartbeat"}}
-{"v":3,"seq":2,"ack":5000000002,"body":{"type":"ready","game":1}}
-{"v":3,"seq":3,"ack":5000000003,"body":{"type":"start","game":1,"firstPlayer":"TWO"}}
-{"v":3,"seq":4,"ack":5000000004,"body":{"type":"shot","game":1,"turn":4,"target":{"row":2,"column":9}}}
-{"v":3,"seq":5,"ack":5000000005,"body":{"type":"salvo","game":1,"turn":4,"targets":[{"row":0,"column":0},{"row":7,"column":7}]}}
-{"v":3,"seq":6,"ack":5000000006,"body":{"type":"salvo","game":1,"turn":5,"targets":[{"row":0,"column":7},{"row":1,"column":7},{"row":0,"column":6}],"special":{"kind":"BOMB","centre":{"row":0,"column":7}}}}
-{"v":3,"seq":7,"ack":5000000007,"body":{"type":"salvo","game":1,"turn":6,"targets":[],"special":{"kind":"SONAR","centre":{"row":3,"column":3}}}}
-{"v":3,"seq":8,"ack":5000000008,"body":{"type":"result","game":1,"turn":4,"report":{"shooter":"ONE","shots":[{"target":{"row":0,"column":0},"result":{"type":"miss"}},{"target":{"row":6,"column":0},"result":{"type":"hit"}},{"target":{"row":7,"column":0},"result":{"type":"sunk","ship":{"type":"DESTROYER","origin":{"row":6,"column":0},"orientation":"VERTICAL"}}}]}}}
-{"v":3,"seq":9,"ack":5000000009,"body":{"type":"result","game":1,"turn":6,"report":{"shooter":"TWO","shots":[],"special":{"kind":"SONAR","centre":{"row":3,"column":3}},"scan":[{"target":{"row":2,"column":2},"ship":true},{"target":{"row":2,"column":3},"ship":false}]}}}
-{"v":3,"seq":10,"ack":5000000010,"body":{"type":"game_over","game":1,"fleet":[{"type":"CARRIER","origin":{"row":0,"column":0},"orientation":"HORIZONTAL"},{"type":"BATTLESHIP","origin":{"row":2,"column":0},"orientation":"HORIZONTAL"},{"type":"CRUISER","origin":{"row":4,"column":0},"orientation":"HORIZONTAL"},{"type":"SUBMARINE","origin":{"row":6,"column":0},"orientation":"HORIZONTAL"},{"type":"DESTROYER","origin":{"row":8,"column":0},"orientation":"HORIZONTAL"}]}}
-{"v":3,"seq":11,"ack":5000000011,"body":{"type":"rematch","game":2}}
-{"v":3,"seq":12,"ack":5000000012,"body":{"type":"abandon","game":2}}
-{"v":3,"seq":13,"ack":5000000013,"body":{"type":"config","config":{}}}
-{"v":3,"seq":14,"ack":5000000014,"body":{"type":"config","config":{"repeatTurnOnHit":true}}}
-{"v":3,"seq":15,"ack":5000000015,"body":{"type":"config","config":{"shipsCanTouch":true}}}
-{"v":3,"seq":16,"ack":5000000016,"body":{"type":"config","config":{"salvo":true}}}
-{"v":3,"seq":17,"ack":5000000017,"body":{"type":"config","config":{"hideUnfoundShips":true}}}
-{"v":3,"seq":18,"ack":5000000018,"body":{"type":"config","config":{"boardSize":"SMALL"}}}
-{"v":3,"seq":19,"ack":5000000019,"body":{"type":"config","config":{"boardSize":"LARGE"}}}
-{"v":3,"seq":20,"ack":5000000020,"body":{"type":"config","config":{"specialShots":true}}}
-{"v":3,"seq":21,"ack":5000000021,"body":{"type":"config","config":{"turnTimer":"SECONDS_30"}}}
-{"v":3,"seq":22,"ack":5000000022,"body":{"type":"config","config":{"turnTimer":"SECONDS_60"}}}
-{"v":3,"seq":23,"ack":5000000023,"body":{"type":"config","config":{"repeatTurnOnHit":true,"shipsCanTouch":true,"salvo":true,"hideUnfoundShips":true,"boardSize":"SMALL","specialShots":true,"turnTimer":"SECONDS_30"}}}
+{"v":4,"seq":0,"ack":5000000000,"body":{"type":"hello","name":"Ana \"Ñandú\" 🚢","token":"token-1","received":7}}
+{"v":4,"seq":0,"ack":5000000001,"body":{"type":"heartbeat"}}
+{"v":4,"seq":2,"ack":5000000002,"body":{"type":"ready","game":1}}
+{"v":4,"seq":3,"ack":5000000003,"body":{"type":"start","game":1,"firstPlayer":"TWO"}}
+{"v":4,"seq":4,"ack":5000000004,"body":{"type":"shot","game":1,"turn":4,"target":{"row":2,"column":9}}}
+{"v":4,"seq":5,"ack":5000000005,"body":{"type":"salvo","game":1,"turn":4,"targets":[{"row":0,"column":0},{"row":7,"column":7}]}}
+{"v":4,"seq":6,"ack":5000000006,"body":{"type":"salvo","game":1,"turn":5,"targets":[{"row":0,"column":7},{"row":1,"column":7},{"row":0,"column":6}],"special":{"kind":"BOMB","centre":{"row":0,"column":7}}}}
+{"v":4,"seq":7,"ack":5000000007,"body":{"type":"salvo","game":1,"turn":6,"targets":[],"special":{"kind":"SONAR","centre":{"row":3,"column":3}}}}
+{"v":4,"seq":8,"ack":5000000008,"body":{"type":"result","game":1,"turn":4,"report":{"shooter":"ONE","shots":[{"target":{"row":0,"column":0},"result":{"type":"miss"}},{"target":{"row":6,"column":0},"result":{"type":"hit"}},{"target":{"row":7,"column":0},"result":{"type":"sunk","ship":{"type":"DESTROYER","origin":{"row":6,"column":0},"orientation":"VERTICAL"}}}]}}}
+{"v":4,"seq":9,"ack":5000000009,"body":{"type":"result","game":1,"turn":6,"report":{"shooter":"TWO","shots":[],"special":{"kind":"SONAR","centre":{"row":3,"column":3}},"scan":[{"target":{"row":2,"column":2},"ship":true},{"target":{"row":2,"column":3},"ship":false}]}}}
+{"v":4,"seq":10,"ack":5000000010,"body":{"type":"game_over","game":1,"fleet":[{"type":"CARRIER","origin":{"row":0,"column":0},"orientation":"HORIZONTAL"},{"type":"BATTLESHIP","origin":{"row":2,"column":0},"orientation":"HORIZONTAL"},{"type":"CRUISER","origin":{"row":4,"column":0},"orientation":"HORIZONTAL"},{"type":"SUBMARINE","origin":{"row":6,"column":0},"orientation":"HORIZONTAL"},{"type":"DESTROYER","origin":{"row":8,"column":0},"orientation":"HORIZONTAL"}]}}
+{"v":4,"seq":11,"ack":5000000011,"body":{"type":"rematch","game":2}}
+{"v":4,"seq":12,"ack":5000000012,"body":{"type":"abandon","game":2}}
+{"v":4,"seq":13,"ack":5000000013,"body":{"type":"config","config":{}}}
+{"v":4,"seq":14,"ack":5000000014,"body":{"type":"config","config":{"repeatTurnOnHit":true}}}
+{"v":4,"seq":15,"ack":5000000015,"body":{"type":"config","config":{"shipsCanTouch":true}}}
+{"v":4,"seq":16,"ack":5000000016,"body":{"type":"config","config":{"salvo":true}}}
+{"v":4,"seq":17,"ack":5000000017,"body":{"type":"config","config":{"hideUnfoundShips":true}}}
+{"v":4,"seq":18,"ack":5000000018,"body":{"type":"config","config":{"boardSize":"SMALL"}}}
+{"v":4,"seq":19,"ack":5000000019,"body":{"type":"config","config":{"boardSize":"LARGE"}}}
+{"v":4,"seq":20,"ack":5000000020,"body":{"type":"config","config":{"specialShots":true}}}
+{"v":4,"seq":21,"ack":5000000021,"body":{"type":"config","config":{"turnTimer":"SECONDS_30"}}}
+{"v":4,"seq":22,"ack":5000000022,"body":{"type":"config","config":{"turnTimer":"SECONDS_60"}}}
+{"v":4,"seq":23,"ack":5000000023,"body":{"type":"config","config":{"repeatTurnOnHit":true,"shipsCanTouch":true,"salvo":true,"hideUnfoundShips":true,"boardSize":"SMALL","specialShots":true,"turnTimer":"SECONDS_30"}}}
 """
 
     /** Las reglas recordadas: cada campo de GameConfig solo, y todos juntos. */
