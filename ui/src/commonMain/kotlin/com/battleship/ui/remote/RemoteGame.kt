@@ -102,6 +102,8 @@ class RemoteMode(
     val reconnectLeft: @Composable (seconds: Int) -> String,
     /** Texto del final por falla del transporte ([EndReason.TRANSPORT_FAILED]). */
     val failureText: @Composable (TransportEvent.Failure?) -> String,
+    /** Texto del final entre versiones distintas ([EndReason.VERSION_MISMATCH]). */
+    val versionText: StringResource = Res.string.nearby_version_text,
     /** Si la pantalla final ofrece la revancha (en una partida de torneo, no). */
     val rematch: Boolean = true,
     /** El botón con el que se sale de un aviso y de la pantalla final. */
@@ -183,7 +185,7 @@ fun RemoteGame(
             }
             is Stage.Ended -> when (stage.reason) {
                 EndReason.CONNECTION_LOST -> Notice(Res.string.nearby_lost_title, stringResource(mode.lostText), onExit, mode.exitLabel)
-                EndReason.VERSION_MISMATCH -> Notice(Res.string.nearby_version_title, stringResource(Res.string.nearby_version_text), onExit, mode.exitLabel)
+                EndReason.VERSION_MISMATCH -> Notice(Res.string.nearby_version_title, stringResource(mode.versionText), onExit, mode.exitLabel)
                 EndReason.TRANSPORT_FAILED -> Notice(Res.string.nearby_failed_title, mode.failureText(stage.failure), onExit, mode.exitLabel)
                 EndReason.RIVAL_LEFT ->
                     Notice(Res.string.nearby_rival_left_title, stringResource(Res.string.nearby_rival_left_text, rival), onExit, mode.exitLabel)

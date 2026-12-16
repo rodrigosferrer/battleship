@@ -31,6 +31,11 @@ class Host(
     /** Los modos que muestra el menú. En false, el modo se ve pero avisa que todavía no está disponible. */
     val modes: Map<GameMode, Boolean>,
     val onlineSetup: () -> OnlineSetup,
+    /**
+     * En la web, lo que hace falta antes de leer la partida en línea guardada: recuperar la sesión y ser
+     * la pestaña dueña. Da false si la tiene otra pestaña. Null en Android, donde no hace falta nada.
+     */
+    val openOnline: (suspend () -> Boolean)? = null,
     /** Primer y segundo plano de la app entera: la actividad en Android, la pestaña en la web. */
     val lifecycle: LifecycleOwner,
     /** Android está recreando la actividad (por ejemplo, al girar): la app no se fue a segundo plano. */

@@ -38,7 +38,7 @@ class TournamentPlayTest {
     private lateinit var code: String
     private val config = GameConfig(salvo = true)
 
-    private class MemoryStorage : Storage {
+    class MemoryStorage : Storage {
         val values = mutableMapOf<String, String>()
         override fun readAll(): Map<String, String> = values.toMap()
         override fun write(values: Map<String, String?>, sync: Boolean) {

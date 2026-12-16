@@ -127,6 +127,7 @@
     <string name="online_sign_in">Iniciar sesión con Google</string>
     <string name="online_sign_in_no_account">No hay cuentas de Google en este dispositivo. Agregá una desde la configuración de Android.</string>
     <string name="online_sign_in_failed">No se pudo iniciar sesión. Revisá la conexión a internet y probá de nuevo.</string>
+    <string name="online_sign_in_window_closed">La ventana de Google se cerró o el navegador la bloqueó. Permití las ventanas emergentes de esta página y probá de nuevo.</string>
     <string name="online_signed_in_as">Sesión iniciada</string>
     <string name="online_playing_as">Vas a jugar como «%1$s». Podés cambiar el nombre en Ajustes.</string>
     <string name="online_offline_title">Sin conexión a internet</string>
@@ -141,13 +142,16 @@
     <string name="online_join_button">Entrar</string>
     <string name="online_join_not_found">No hay ninguna sala con ese código. Revisá que esté bien escrito o pedile a tu amigo que te lo pase de nuevo.</string>
     <string name="online_join_full">Esa sala ya tiene dos jugadores.</string>
+    <string name="online_join_already_in">Tu cuenta ya juega en esa sala desde otro dispositivo u otra pestaña. Seguí la partida ahí, o creá otra sala.</string>
     <string name="online_join_invalid">El código tiene 6 letras.</string>
     <string name="online_room_title">Tu sala</string>
     <string name="online_room_code_hint">Pasale este código a tu amigo para que se una desde «Jugar en línea».</string>
     <string name="online_room_waiting">Esperando a tu amigo…</string>
     <string name="online_share">Compartir código</string>
-    <string name="online_share_text">¡Juguemos a la Batalla Naval! Abrí la app, tocá «Jugar en línea», «Unirme con un código» y escribí: %1$s</string>
+    <string name="online_share_text">¡Juguemos a la Batalla Naval! Abrí la app o la página del juego, tocá «Jugar en línea», «Unirme con un código» y escribí: %1$s</string>
     <string name="online_share_title">Compartir el código de la sala</string>
+    <string name="share_copied">Copiamos el texto. Pegalo en un mensaje para compartirlo.</string>
+    <string name="share_not_copied">No se pudo compartir ni copiar el texto. Pasá el código a mano.</string>
     <string name="online_cancel_room">Cancelar sala</string>
     <string name="online_entering">Entrando a la sala %1$s…</string>
     <string name="online_room_closed_title">La sala se cerró</string>
@@ -158,6 +162,9 @@
     <string name="online_lost_text">Nadie volvió en 5 minutos. La partida terminó sin ganador.</string>
     <string name="online_rival_closed_title">La partida terminó</string>
     <string name="online_rival_closed_text">%1$s salió de la partida mientras no había conexión. Terminó sin ganador.</string>
+    <string name="online_version_text">Los dos tienen versiones distintas del juego. Actualizá la app en el teléfono o recargá la página en el navegador.</string>
+    <string name="online_other_tab_title">Abierto en otra pestaña</string>
+    <string name="online_other_tab_text">El juego en línea está abierto en otra pestaña de este navegador. Seguí ahí, o cerrá esa pestaña y volvé a entrar.</string>
     <string name="online_resume_ended_text">Pasaron más de 5 minutos o la sala ya no existe, así que no se puede volver a la partida.</string>
     <string name="online_resuming">Volviendo a la partida contra %1$s…</string>
     <string name="online_sign_out">Cerrar sesión</string>

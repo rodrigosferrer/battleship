@@ -1,12 +1,13 @@
 package com.battleship.online
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
  * Realtime Database en memoria: un árbol compartido y un [OnlineBackend] por jugador, con lo que
  * importa a las salas y los torneos. Los avisos llegan después de la llamada, como con el SDK; lo
- * escrito sin conexión espera a que vuelva, y al perderla se cumple lo pedido con onDisconnect. Las
+ * escrito sin conexión y los avisos esperan a que vuelva, y al perderla se cumple lo pedido con onDisconnect. Las
  * reglas de acceso no están (las prueba scripts/online-tests.sh), salvo lo que rechace [deny].
  */
 class FakeOnlineServer(private val scope: CoroutineScope, private val now: () -> Long) {
@@ -17,9 +18,13 @@ class FakeOnlineServer(private val scope: CoroutineScope, private val now: () ->
     /** Si el servidor rechaza esta escritura, por permisos. */
     var deny: (Map<String, Any?>) -> Boolean = { false }
 
-    private class Watch(val path: String, var last: Any?, val onChange: (DataNode) -> Unit)
+    /** Cuánto tarda en llegar cada aviso, como en una red de verdad; además llegan de a uno ([GAP_MS]). */
+    var latencyMs = 0L
 
-    fun player(uid: String) = Player(uid)
+    private class Watch(val path: String, var last: Any?, val owner: Player, val onChange: (DataNode) -> Unit)
+
+    /** Un jugador. La misma cuenta en dos dispositivos son dos, con otro [device]. */
+    fun player(uid: String, device: String = uid) = Player(uid, device)
 
     fun exists(path: String) = read(path) != null
 
@@ -41,21 +46,34 @@ class FakeOnlineServer(private val scope: CoroutineScope, private val now: () ->
     private fun changed() {
         for (watch in watches) {
             val value = read(watch.path)
-            if (value == watch.last) continue
+            if (value == watch.last || !watch.owner.listens(watch.path)) continue
             watch.last = value
-            scope.launch { if (watch in watches) watch.onChange(DataNode(watch.path.substringAfterLast('/'), value)) }
+            val wait = watch.owner.arrival()
+            scope.launch {
+                delay(wait)
+                if (watch in watches) watch.onChange(DataNode(watch.path.substringAfterLast('/'), value))
+            }
         }
     }
 
-    inner class Player(uid: String) : OnlineDatabase, GameClock {
+    inner class Player(uid: String, device: String) : OnlineDatabase, GameClock {
         val backend = OnlineBackend(this, { uid }, this)
-        private val connectedPath = "$uid$CONNECTED_PATH"
+        private val connectedPath = "$device$CONNECTED_PATH"
         private val onDisconnect = mutableSetOf<String>()
         private val waiting = mutableListOf<() -> Unit>()
         private var online = true
+        private var lastArrival = 0L
 
         init {
             write(connectedPath, true)
+        }
+
+        fun listens(path: String) = online || path == connectedPath
+
+        fun arrival(): Long {
+            if (latencyMs == 0L) return 0
+            lastArrival = maxOf(now() + latencyMs, lastArrival + GAP_MS)
+            return lastArrival - now()
         }
 
         override fun now(): Long = this@FakeOnlineServer.now()
@@ -76,7 +94,7 @@ class FakeOnlineServer(private val scope: CoroutineScope, private val now: () ->
         override fun push(path: String, value: Any?) = set("$path/${(++pushes).toString().padStart(8, '0')}", value)
 
         override fun watch(path: String, onCancelled: (DatabaseFailure) -> Unit, onChange: (DataNode) -> Unit): AutoCloseable {
-            val watch = Watch(if (path == CONNECTED_PATH) connectedPath else path, NOTHING_YET, onChange)
+            val watch = Watch(if (path == CONNECTED_PATH) connectedPath else path, NOTHING_YET, this, onChange)
             watches += watch
             changed()
             return AutoCloseable { watches -= watch }
@@ -114,5 +132,6 @@ class FakeOnlineServer(private val scope: CoroutineScope, private val now: () ->
 
     private companion object {
         val NOTHING_YET = Any()
+        const val GAP_MS = 5L
     }
 }

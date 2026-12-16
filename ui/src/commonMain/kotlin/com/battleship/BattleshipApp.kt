@@ -13,6 +13,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -39,6 +40,7 @@ import com.battleship.ui.game.LocalSetup
 import com.battleship.ui.online.OnlineScreen
 import com.battleship.ui.tournament.TournamentsScreen
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
 /** La app entera, igual en Android y en la web: lo que cambia entre las dos viene en [host]. */
@@ -84,6 +86,7 @@ private fun Navigation(host: Host, modifier: Modifier) {
     val statsStore = host.stats
     val campaignStore = host.campaign
     val nav = rememberNavController()
+    val scope = rememberCoroutineScope()
     val feedback = LocalFeedback.current
     fun go(route: String) {
         feedback.play(FeedbackEvent.Button)
@@ -130,7 +133,12 @@ private fun Navigation(host: Host, modifier: Modifier) {
                 onContinueOnline = { go(if (linked != null) Route.Tournaments else Route.Online) },
                 onDiscardOnline = {
                     val backend = (host.onlineSetup() as? OnlineSetup.Ready)?.backend
-                    if (!TournamentGames.discardSaved(tournamentMatch, online, backend)) OnlineGames.discardSaved(online, backend)
+                    val discard = {
+                        if (!TournamentGames.discardSaved(tournamentMatch, online, backend)) OnlineGames.discardSaved(online, backend)
+                    }
+                    val open = host.openOnline
+                    // Si la partida está abierta en otra pestaña, el modo en línea lo avisa.
+                    if (open == null) discard() else scope.launch { if (open()) discard() else go(Route.Online) }
                 },
                 onOnline = { go(if (linked != null) Route.Tournaments else Route.Online) },
                 onTournaments = { go(Route.Tournaments) },

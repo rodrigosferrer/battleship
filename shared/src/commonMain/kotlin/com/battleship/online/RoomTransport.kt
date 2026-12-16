@@ -38,7 +38,10 @@ import kotlinx.coroutines.withTimeoutOrNull
  * de vida del otro: que su presencia caiga y vuelva, o que cambie su `hello` (un valor nuevo que
  * cada lado escribe en `players/{uid}` cada vez que empieza a anunciar o a buscar). Al revés, si
  * cambia el `hello` del otro mientras estamos conectados, el otro está saludando de nuevo: se corta
- * y se saluda otra vez, así los dos repiten el saludo y reenvían lo pendiente.
+ * y se saluda otra vez, así los dos repiten el saludo y reenvían lo pendiente. Ese saludo lleva un
+ * `hello` nuevo solo si el otro espera una señal de vida. Si no la espera lo avisa con [NO_REPLY] al
+ * final del suyo, y se saluda con el mismo: si cada uno contestara siempre con uno nuevo, los dos se
+ * cortarían sin parar y el reloj del turno no avanzaría.
  *
  * Los mensajes van a `messages/{uid del emisor}/{push id}`; el receptor los lee en orden de
  * clave (los push id de un mismo cliente crecen) y borra cada uno al entregarlo.
@@ -81,8 +84,11 @@ class RoomTransport(
     /** La sesión cortó por silencio: no se saluda hasta ver una señal de vida del otro. */
     private var stale = false
 
-    /** El `hello` propio, que cambia cada vez que se empieza a anunciar o a buscar. */
+    /** El `hello` propio, que cambia cada vez que se empieza a anunciar o a buscar, salvo con [keepHello]. */
     private var myHello: String = newHello()
+
+    /** El próximo saludo repite [myHello]: contesta a uno que no espera respuesta. */
+    private var keepHello = false
     private var myInfo: EndpointInfo? = resumedInfo
 
     private var advertising = false
@@ -172,7 +178,7 @@ class RoomTransport(
 
     override fun startAdvertising(info: EndpointInfo) = synchronized(lock) {
         if (stopped || room.role != Role.HOST) return
-        myHello = newHello()
+        nextHello()
         writeInfo(info)
         advertising = true
         evaluate()
@@ -182,7 +188,7 @@ class RoomTransport(
 
     override fun startDiscovery() = synchronized(lock) {
         if (stopped || room.role != Role.GUEST) return
-        myHello = newHello()
+        nextHello()
         // Antes de pedir la conexión por primera vez todavía no hay nombre que escribir.
         myInfo?.let(::writeInfo)
         discovering = true
@@ -288,6 +294,7 @@ class RoomTransport(
         when (val p = phase) {
             is Phase.Connected -> if (!up || peerHello != helloAtConnect) {
                 // Sin enlace, o el otro está saludando de nuevo.
+                keepHello = up && peerHello?.endsWith(NO_REPLY) == true
                 stopMessages()
                 phase = Phase.Idle
                 linkDownAt = clock()
@@ -340,7 +347,12 @@ class RoomTransport(
     }
 
     @OptIn(ExperimentalUuidApi::class)
-    private fun newHello(): String = Uuid.random().toString().take(12)
+    private fun newHello(): String = Uuid.random().toString().take(12) + if (stale) "" else NO_REPLY
+
+    private fun nextHello() {
+        if (!keepHello) myHello = newHello()
+        keepHello = false
+    }
 
     private fun announcePresence() {
         if (stopped) return
@@ -406,3 +418,6 @@ class RoomTransport(
 
 /** Cuánto se espera la confirmación del servidor antes de dar por cortado a este dispositivo. */
 const val PROBE_TIMEOUT_MS = 5_000L
+
+/** Al final de un `hello`: el que saluda no espera una señal de vida del otro. */
+private const val NO_REPLY = "~"

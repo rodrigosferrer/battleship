@@ -19,6 +19,9 @@ sealed interface JoinResult {
     /** La sala ya tiene dos jugadores. */
     data object Full : JoinResult
 
+    /** La cuenta ya está en esa sala, desde otro dispositivo. */
+    data object AlreadyIn : JoinResult
+
     /** No hay sala activa con ese código (nunca existió, se borró o tiene más de 24 horas). */
     data object NotFound : JoinResult
 }
@@ -69,8 +72,14 @@ class RoomService(
         throw OnlineException("No se encontró un código libre")
     }
 
-    /** Se une a la sala [input] (lo que escribió la persona). */
-    suspend fun join(input: String): JoinResult {
+    /**
+     * Se une a la sala [input] (lo que escribió la persona); un jugador de la sala vuelve a entrar. Con
+     * [device] solo vuelve si entró desde este dispositivo ([OnlineMatchStore.lastRoom]); si no, la
+     * respuesta es [JoinResult.AlreadyIn]: un segundo dispositivo con la misma cuenta cortaría la partida
+     * del primero. La sala no alcanza para saberlo: con la app del primero en segundo plano se ve igual
+     * que si se hubiera cerrado.
+     */
+    suspend fun join(input: String, device: OnlineMatchStore? = null): JoinResult {
         val uid = uid()
         val code = RoomCode.normalize(input) ?: return JoinResult.NotFound
         val index = read("codes/$code") ?: return JoinResult.NotFound
@@ -79,8 +88,11 @@ class RoomService(
         if (createdAt < serverNow() - MAX_AGE_MS) return JoinResult.NotFound
         if (host == uid || index.child("full").boolean == true) {
             // Puede ser la propia sala (volver a entrar); si no, está llena.
-            return readRoom(code, uid)?.let { JoinResult.Joined(it) } ?: JoinResult.Full
+            val mine = readRoom(code, uid) ?: return JoinResult.Full
+            return if (device != null && device.lastRoom != code) JoinResult.AlreadyIn else JoinResult.Joined(mine)
         }
+        // Antes de escribir: si la respuesta se pierde, este dispositivo igual puede volver a entrar.
+        device?.entering(code)
         val error = update(mapOf("rooms/$code/guest" to uid, "codes/$code/full" to true))
         if (error == null) return readRoom(code, uid)?.let { JoinResult.Joined(it) } ?: JoinResult.NotFound
         if (!error.permissionDenied) throw OnlineException("No se pudo entrar: ${error.message}", error)
