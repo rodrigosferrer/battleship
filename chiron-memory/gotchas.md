@@ -51,3 +51,7 @@ What: In the browser `stringResource` returns "" and `stringArrayResource` an em
 ## Three buttons in a row lose letters at 640 dp landscape
 
 What: The placement buttons set a 4 dp side contentPadding; the Material default (24 dp each side) cuts "Al azar", "Reiniciar" and "Listo" in a 640x360 window · Why: the square board leaves about 79 dp for each button, and maxLines = 1 clips the text with no error · Where: ui/src/commonMain/kotlin/com/battleship/ui/game/PlacementScreen.kt · Learned: check landscape at 640 dp wide, because 740 dp hides this cut
+
+## The Firebase Hosting emulator cannot prove anything about repeat visits or updates
+
+What: Measure the second visit and a new version through a proxy that computes the ETag from the body and answers 304, not directly against `firebase emulators:start --only hosting` · Why: the emulator (firebase-tools 15.40.0, Node 26) answers 200 with the full body even when If-None-Match matches, and keeps each file's first ETag after the file changes; the live Hosting CDN answers 304. Measured directly, every visit looks like a first one, and a proxy that trusts the emulator's ETag serves old files that look like a real cache bug · Where: firebase.json (hosting), README «Límites gratis y consumo» · Learned: 2026-12-16, a false mix of versions came from the stale ETag

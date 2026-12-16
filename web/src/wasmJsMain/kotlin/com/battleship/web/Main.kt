@@ -31,6 +31,7 @@ import com.battleship.res.*
 import com.battleship.theme.ThemeId
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.ExperimentalResourceApi
+import org.jetbrains.compose.resources.configureWebResources
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.preloadImageVector
 
@@ -42,8 +43,10 @@ private val webModes = mapOf(
     GameMode.Tournaments to false,
 )
 
-@OptIn(ExperimentalComposeUiApi::class)
+@OptIn(ExperimentalComposeUiApi::class, ExperimentalResourceApi::class)
 fun main() {
+    // Los recursos se piden desde la raíz: el sitio abre la app en cualquier dirección, también en /a/b/.
+    configureWebResources { resourcePathMapping { path -> "/$path" } }
     val settings = Settings(BrowserStorage("player_settings"))
     val feedback = WebFeedback(settings)
     val tab = TabLifecycle()
