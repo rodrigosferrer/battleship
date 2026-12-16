@@ -2,6 +2,9 @@ package com.battleship.ui.game
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -9,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -21,6 +25,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.battleship.BackHandler
 import com.battleship.HideFromRecents
+import com.battleship.LocalHost
 import com.battleship.LocalTopResumed
 import com.battleship.res.*
 import com.battleship.engine.GameConfig
@@ -36,8 +41,10 @@ import com.battleship.game.LocalMatchStore
 import com.battleship.game.MatchPhase
 import com.battleship.game.playWhenWatched
 import kotlin.random.Random
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
 
 /**
  * Tiempo para leer los resultados antes de la pantalla para pasar el dispositivo o la pantalla
@@ -93,14 +100,42 @@ fun CampaignSetup(
     onBack: () -> Unit,
 ) {
     val start = rememberMatchStarter(store, statsStore, onStarted)
+    val withLocalMatch = rememberWithLocalMatch()
     val person = playerName.trim().ifEmpty { stringResource(Res.string.player_default) }
     val levels = Difficulty.entries.associateWith { stringResource(Res.string.computer_name, stringResource(it.label)) }
     CampaignScreen(
         progress = campaignStore.progress,
         onPlay = { index -> start(Campaign.start(index, person, levels.getValue(Campaign.battles[index].level))) },
-        onReset = { campaignStore.reset() },
+        onReset = { withLocalMatch { campaignStore.reset() } },
         onBack = onBack,
     )
+}
+
+/**
+ * Devuelve la función que hace algo con la partida de este dispositivo, sus estadísticas o la
+ * campaña: si otra pestaña tiene la partida abierta, avisa y no lo hace.
+ */
+@Composable
+internal fun rememberWithLocalMatch(): (action: () -> Unit) -> Unit {
+    val host = LocalHost.current
+    val scope = rememberCoroutineScope()
+    var elsewhere by remember { mutableStateOf(false) }
+    if (elsewhere) {
+        AlertDialog(
+            onDismissRequest = { elsewhere = false },
+            title = { Text(stringResource(Res.string.other_tab_title)) },
+            text = { Text(stringResource(Res.string.other_tab_text)) },
+            confirmButton = {
+                TextButton(onClick = { elsewhere = false }) { Text(stringResource(Res.string.accept)) }
+            },
+        )
+    }
+    return { action ->
+        // Sin despachar: en Android la acción ocurre en el mismo toque.
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            if (host.ownSavedGame("local_match")) action() else elsewhere = true
+        }
+    }
 }
 
 /**
@@ -113,6 +148,7 @@ private fun rememberMatchStarter(
     statsStore: ComputerStatsStore,
     onStarted: () -> Unit,
 ): (LocalMatch) -> Unit {
+    val withLocalMatch = rememberWithLocalMatch()
     var replacing by remember { mutableStateOf<LocalMatch?>(null) }
     val pending = replacing
     val current = store.resumable
@@ -136,10 +172,12 @@ private fun rememberMatchStarter(
         )
     }
     return { next ->
-        if (store.resumable != null) replacing = next
-        else {
-            store.set(next)
-            onStarted()
+        withLocalMatch {
+            if (store.resumable != null) replacing = next
+            else {
+                store.set(next)
+                onStarted()
+            }
         }
     }
 }

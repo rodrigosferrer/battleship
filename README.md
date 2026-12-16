@@ -59,7 +59,9 @@ Queda en `web/build/dist/wasmJs/productionExecutable/`: son archivos estáticos 
 
 Necesita un navegador con WasmGC: Chrome o Edge 119, Firefox 120 o Safari 18.2, o más nuevos; en iPhone, iOS 18.2. En otro navegador la página muestra un aviso con esas versiones.
 
-El menú de la web no muestra los modos de un dispositivo ni de dispositivos cercanos. Los demás tienen cada uno su interruptor en `webModes` (`web/src/wasmJsMain/kotlin/com/battleship/web/Main.kt`). Hoy están todos apagados: el modo se ve en el menú y avisa que todavía no está disponible.
+El menú de la web no muestra los modos de un dispositivo ni de dispositivos cercanos. Los demás tienen cada uno su interruptor en `webModes` (`web/src/wasmJsMain/kotlin/com/battleship/web/Main.kt`). Hoy están encendidas las partidas contra la computadora y la campaña. Los modos en línea y los torneos están apagados: se ven en el menú y avisan que todavía no están disponibles.
+
+Las partidas, las estadísticas y el progreso de la campaña se guardan solo en ese navegador. No pasan a otro navegador ni a otro dispositivo, y borrar los datos del sitio los elimina.
 
 Los tests corren en Chrome sin ventana. Si Chrome no está en la ubicación habitual, indicá el ejecutable con `CHROME_BIN`.
 
@@ -89,12 +91,14 @@ El build deja los datos en `firebaseConfig` (`FirebaseConfig?`, null sin el arch
 
 ### Una partida, una pestaña
 
-Todas las pestañas comparten el almacenamiento del navegador. Para que dos no pisen la misma partida, `SavedGameOwner` deja que una sola sea la dueña de cada partida guardada. La app web tiene que usar una única instancia. Antes de leer o escribir su partida, un modo hace:
+Todas las pestañas comparten el almacenamiento del navegador. Para que dos no pisen la misma partida, `SavedGameOwner` deja que una sola sea la dueña de cada partida guardada. La app web tiene que usar una única instancia. Antes de leer o escribir su partida, un modo la pide con `Host.ownSavedGame`, que en la web usa esa instancia y en Android siempre da `true`:
 
 ```kotlin
-if (owner.own("local_match")) { /* abrir la partida */ } else { /* avisar que está abierta en otra pestaña */ }
+if (host.ownSavedGame("local_match")) { /* abrir la partida */ } else { /* avisar que está abierta en otra pestaña */ }
 ```
 
+- `"local_match"` cubre la partida contra la computadora, sus estadísticas y la campaña. Las pantallas la piden con `rememberWithLocalMatch`, que ya muestra el aviso.
+- Los guardados se leen al abrir la página. La primera vez que una pestaña toma la partida, `Main.kt` los vuelve a leer, porque otra pestaña pudo cambiarlos.
 - El nombre identifica la partida guardada; los modos que comparten guardado usan el mismo nombre.
 - `owner.takenByAnotherTab("local_match")` pregunta si otra pestaña la tiene, sin tomarla.
 - La partida queda libre cuando la pestaña dueña se cierra o se recarga. No hay que liberarla a mano.

@@ -70,7 +70,7 @@ data class CampaignProgress(val won: Int = 0) {
 
 /** Progreso de la campaña guardado en el dispositivo (en Android, preferencias propias «campaign»). */
 class CampaignStore(private val storage: Storage) {
-    var progress by mutableStateOf(CampaignProgress((storage.read(KEY_WON)?.toIntOrNull() ?: 0).coerceIn(0, Campaign.battles.size)))
+    var progress by mutableStateOf(load())
         private set
 
     fun record(match: LocalMatch) {
@@ -84,6 +84,13 @@ class CampaignStore(private val storage: Storage) {
         progress = progress.reset()
         storage.write(mapOf(KEY_WON to null))
     }
+
+    /** Vuelve a leer lo guardado: en la web pudo cambiarlo otra pestaña. */
+    fun reload() {
+        progress = load()
+    }
+
+    private fun load() = CampaignProgress((storage.read(KEY_WON)?.toIntOrNull() ?: 0).coerceIn(0, Campaign.battles.size))
 
     companion object {
         const val KEY_WON = "won"

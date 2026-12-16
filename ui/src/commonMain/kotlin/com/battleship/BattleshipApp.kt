@@ -36,6 +36,7 @@ import com.battleship.ui.game.CampaignSetup
 import com.battleship.ui.game.ComputerSetup
 import com.battleship.ui.game.LocalGame
 import com.battleship.ui.game.LocalSetup
+import com.battleship.ui.game.rememberWithLocalMatch
 import com.battleship.ui.online.OnlineScreen
 import com.battleship.ui.tournament.TournamentsScreen
 import kotlinx.coroutines.delay
@@ -109,16 +110,19 @@ private fun Navigation(host: Host, modifier: Modifier) {
             // La partida en línea guardada puede ser de un torneo: se vuelve a ella desde el torneo.
             val tournamentMatch = host.tournament
             val linked = TournamentGames.active(tournamentMatch, online)
+            val withLocalMatch = rememberWithLocalMatch()
             MainMenu(
                 modes = host.modes,
                 saved = saved?.let { it.names[0] to it.names[1] },
                 savedCountsAsLoss = saved?.countsAsLossOnAbandon == true,
-                onContinue = { go(Route.LocalMatch) },
+                onContinue = { withLocalMatch { go(Route.LocalMatch) } },
                 onDiscard = {
-                    matches.resumable?.let { match ->
+                    withLocalMatch {
+                        // Si otra pestaña cambió la partida, no es la que la persona confirmó descartar.
+                        val match = matches.resumable?.takeIf { it.id == saved?.id } ?: return@withLocalMatch
                         if (match.countsAsLossOnAbandon) statsStore.recordAbandoned(match)
+                        matches.discard()
                     }
-                    matches.discard()
                 },
                 onLocal = { go(Route.LocalGame) },
                 onComputer = { go(Route.ComputerGame) },
@@ -150,9 +154,10 @@ private fun Navigation(host: Host, modifier: Modifier) {
         composable(Route.Gallery) { Gallery(back) }
         composable(Route.Rules) { Rules(back) }
         composable(Route.Stats) {
+            val withLocalMatch = rememberWithLocalMatch()
             StatsScreen(
                 stats = statsStore.stats,
-                onClear = { statsStore.clear() },
+                onClear = { withLocalMatch { statsStore.clear() } },
                 onBack = back,
             )
         }
