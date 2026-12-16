@@ -104,6 +104,16 @@ class RoomService(
     /** La sala [code], si todavía existe y este usuario es uno de sus jugadores (para retomar). */
     suspend fun fetch(code: String): Room? = readRoom(code, uid())
 
+    /**
+     * Si alguno de sus jugadores está conectado a la sala [code]. Da false si la sala no existe o esta
+     * cuenta no es de sus jugadores.
+     */
+    suspend fun occupied(code: String): Boolean = try {
+        read("rooms/$code/presence")?.children.orEmpty().any { it.boolean == true }
+    } catch (e: OnlineException) {
+        if (e.error?.permissionDenied == true) false else throw e
+    }
+
     /** Borra la sala (al salir o terminar). Si ya no existe, no hace nada. */
     suspend fun delete(code: String) {
         val error = update(mapOf("rooms/$code" to null, "codes/$code" to null))
