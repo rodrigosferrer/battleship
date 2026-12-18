@@ -1,7 +1,6 @@
 package com.battleship.ui
 
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -9,12 +8,13 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import com.battleship.engine.Player
 import com.battleship.game.LocalMatch
 import com.battleship.res.*
+import com.battleship.ui.game.FitText
 import com.battleship.ui.game.label
+import com.battleship.ui.game.smallestFit
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -42,7 +42,10 @@ internal fun LocalMatch.shownName(player: Player): String {
     return stringResource(Res.string.computer_name, stringResource(level.label))
 }
 
-/** [text], que lleva [name] adentro: si no entra en [maxLines], se acorta el nombre y no lo demás. */
+/**
+ * [text], que lleva [name] adentro. Primero se achica como [FitText]; si ni en el tamaño mínimo entra
+ * en [maxLines], se acorta el nombre y no lo demás.
+ */
 @Composable
 internal fun NameText(
     text: String,
@@ -51,22 +54,24 @@ internal fun NameText(
     maxLines: Int,
     modifier: Modifier = Modifier,
     color: Color = Color.Unspecified,
+    onLines: (Int) -> Unit = {},
 ) {
     val measurer = rememberTextMeasurer()
     BoxWithConstraints(modifier) {
         val width = Constraints(maxWidth = constraints.maxWidth)
-        fun fits(candidate: String) = !measurer.measure(candidate, style, maxLines = maxLines, constraints = width).hasVisualOverflow
+        val smallest = style.smallestFit()
+        fun fits(candidate: String) = !measurer.measure(candidate, smallest, maxLines = maxLines, constraints = width).hasVisualOverflow
         val shown = if (name.isEmpty() || fits(text)) text
         else (name.length - 1 downTo 1).asSequence()
             .filterNot { name[it - 1].isHighSurrogate() }
             .map { text.replaceFirst(name, name.take(it).trimEnd() + "…") }
             .firstOrNull(::fits) ?: text
-        Text(
+        FitText(
             shown,
             style = style,
             color = color,
             maxLines = maxLines,
-            overflow = TextOverflow.Ellipsis,
+            onLines = onLines,
             // El lector de pantalla dice el nombre entero.
             modifier = if (shown == text) Modifier else Modifier.semantics { contentDescription = text },
         )

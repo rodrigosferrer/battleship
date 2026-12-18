@@ -12,6 +12,7 @@ import com.battleship.game.RulesStore
 import com.battleship.online.OnlineMatchStore
 import com.battleship.online.OnlineSetup
 import com.battleship.online.TournamentMatchStore
+import com.battleship.theme.BattleshipTheme
 
 /** Los modos de juego del menú. */
 enum class GameMode { Local, Computer, Campaign, Nearby, Online, Tournaments }
@@ -52,6 +53,11 @@ class Host(
      * otra pestaña la tiene abierta; en Android no hay otra y siempre da true.
      */
     val ownSavedGame: suspend (game: String) -> Boolean = { true },
+    /**
+     * En la web, baja las letras, las imágenes y los sonidos de un tema antes de usarlo, y falla si alguno
+     * no llega. Null en Android, donde vienen con la app.
+     */
+    val loadTheme: (suspend (BattleshipTheme) -> Unit)? = null,
     /** La pantalla del modo de dos dispositivos cercanos, donde exista. */
     val nearby: @Composable (playerName: String, onExit: () -> Unit) -> Unit = { _, _ -> },
 )

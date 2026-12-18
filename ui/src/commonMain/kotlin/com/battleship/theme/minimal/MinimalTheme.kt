@@ -23,6 +23,7 @@ import com.battleship.theme.BattleOutcome
 import com.battleship.theme.BattleshipTheme
 import com.battleship.theme.BoardCell
 import com.battleship.theme.FeedbackEvent
+import com.battleship.theme.ShipKind
 import com.battleship.theme.ShipOrientation
 import com.battleship.theme.ShotOutcome
 import com.battleship.theme.SpecialKind
@@ -143,6 +144,7 @@ object MinimalTheme : BattleshipTheme {
     override val description: StringResource = Res.string.minimal_description
     override val colors: ColorScheme = minimalColors
     override val typography: Typography @Composable get() = minimalTypography()
+    override val fonts = listOf(Res.font.minimal_inter)
 
     @Composable
     override fun Background(modifier: Modifier) {
@@ -159,9 +161,8 @@ object MinimalTheme : BattleshipTheme {
 
     override fun DrawScope.drawCell(cell: BoardCell) = drawMinimalCell(cell)
 
-    override fun DrawScope.drawShip(length: Int, orientation: ShipOrientation) {
-        require(length in 2..10)
-        drawMinimalShip(length, orientation)
+    override fun DrawScope.drawShip(kind: ShipKind, orientation: ShipOrientation) {
+        drawMinimalShip(kind.length, orientation)
     }
 
     @Composable

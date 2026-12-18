@@ -208,12 +208,16 @@
     <string name="vibration">Vibration</string>
     <string name="language">Language</string>
     <string name="appearance">App theme</string>
+    <string name="theme_loading">Loading the theme…</string>
+    <string name="theme_load_failed">The theme could not be loaded. Check your internet connection and choose it again.</string>
     <string name="theme_naval">Modern naval</string>
     <string name="theme_naval_description">Deep blue, sonar lines and turquoise accents.</string>
     <string name="theme_minimal">Flat minimal</string>
     <string name="theme_minimal_description">Intense blue on light surfaces and clean shapes.</string>
     <string name="theme_paper">Retro paper</string>
     <string name="theme_paper_description">Warm ink, serif lettering and notebook texture.</string>
+    <string name="theme_realistic">Realistic</string>
+    <string name="theme_realistic_description">World War II ships on the open sea, seen from the air.</string>
     <string name="rules_deploy_title">Prepare your fleet</string>
     <string name="rules_deploy">Place your five ships on the 10 × 10 board. They can be horizontal or vertical, without overlapping.</string>
     <string name="rules_fire_title">Choose a coordinate</string>

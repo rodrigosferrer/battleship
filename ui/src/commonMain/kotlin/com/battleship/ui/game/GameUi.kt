@@ -13,7 +13,7 @@ import com.battleship.engine.Coordinate
 import com.battleship.engine.Fleet
 import com.battleship.engine.Orientation
 import com.battleship.engine.SalvoReport
-import com.battleship.engine.ShipSegment
+import com.battleship.engine.ShipPlacement
 import com.battleship.engine.ShipType
 import com.battleship.engine.ShotResult
 import com.battleship.engine.Special
@@ -22,8 +22,8 @@ import com.battleship.theme.BoardPosition
 import com.battleship.theme.CellContent
 import com.battleship.theme.FeedbackEvent
 import com.battleship.theme.Placement
+import com.battleship.theme.ShipKind
 import com.battleship.theme.ShipOrientation
-import com.battleship.theme.ShipPart
 import com.battleship.theme.ShotOutcome
 
 internal val BoardPosition.coordinate: Coordinate get() = Coordinate(row, column)
@@ -33,36 +33,64 @@ internal val Coordinate.position: BoardPosition get() = BoardPosition(row, colum
 internal val Orientation.theme: ShipOrientation
     get() = if (this == Orientation.HORIZONTAL) ShipOrientation.Horizontal else ShipOrientation.Vertical
 
-internal val ShipSegment.theme: ShipPart
+internal val ShipType.theme: ShipKind
     get() = when (this) {
-        ShipSegment.BOW -> ShipPart.Bow
-        ShipSegment.MIDDLE -> ShipPart.Middle
-        ShipSegment.STERN -> ShipPart.Stern
+        ShipType.CARRIER -> ShipKind.Carrier
+        ShipType.BATTLESHIP -> ShipKind.Battleship
+        ShipType.CRUISER -> ShipKind.Cruiser
+        ShipType.SUBMARINE -> ShipKind.Submarine
+        ShipType.DESTROYER -> ShipKind.Destroyer
     }
 
-internal fun CellState.toBoardCell(placement: Placement = Placement.Normal): BoardCell = BoardCell(
-    content = when (this) {
-        CellState.Water -> CellContent.Water
-        is CellState.Ship -> CellContent.Ship(orientation.theme, segment.theme)
-        CellState.Miss -> CellContent.Miss
-        CellState.Hit -> CellContent.Hit()
-        is CellState.Sunk -> CellContent.Sunk
-        is CellState.Scanned -> CellContent.Scanned(ship)
-    },
-    placement = placement,
-)
+/** La casilla [c] de este barco para el tema. */
+internal fun ShipPlacement.cellAt(c: Coordinate) = CellContent.Ship(type.theme, orientation.theme, cells.indexOf(c))
 
 /**
  * La casilla del tablero para el tema. [fleet] es la flota de quien mira su propio tablero: con
- * ella, un impacto lleva la parte de barco que había ahí, porque el motor no la guarda en
+ * ella, un impacto lleva el barco que había ahí, porque el motor no lo guarda en
  * `CellState.Hit` (no cambia el protocolo). En el tablero rival se pasa null: no se conoce la flota.
  */
-internal fun BoardView.cellAt(position: BoardPosition, fleet: Fleet?): BoardCell {
-    val state = this[position.row, position.column]
-    val ship = if (state == CellState.Hit) fleet?.shipAt(position.coordinate) else null
-    val segment = ship?.segmentAt(position.coordinate) ?: return state.toBoardCell()
-    return BoardCell(CellContent.Hit(CellContent.Ship(ship.orientation.theme, segment.theme)))
+internal fun BoardView.cellAt(
+    position: BoardPosition,
+    fleet: Fleet?,
+    placement: Placement = Placement.Normal,
+): BoardCell {
+    val c = position.coordinate
+    val ship = fleet?.shipAt(c)
+    return BoardCell(
+        content = when (val state = this[c]) {
+            CellState.Water -> CellContent.Water
+            is CellState.Ship -> (ship ?: shipAt(c, state.type, state.orientation)).cellAt(c)
+            CellState.Miss -> CellContent.Miss
+            CellState.Hit -> CellContent.Hit(ship?.cellAt(c))
+            is CellState.Sunk -> CellContent.Sunk((ship ?: shipAt(c, state.type, state.orientation)).cellAt(c))
+            is CellState.Scanned -> CellContent.Scanned(state.ship)
+        },
+        placement = placement,
+    )
 }
+
+/**
+ * El barco que ocupa [c] cuando no se conoce la flota, ubicado por las demás casillas del tablero:
+ * el motor no guarda el lugar de cada una. Si la proa y la popa de un barco a flote están tocadas y
+ * otro impacto las continúa, puede haber más de una ubicación posible y se toma la primera.
+ */
+private fun BoardView.shipAt(c: Coordinate, type: ShipType, orientation: Orientation): ShipPlacement =
+    (0 until type.length)
+        .map { i ->
+            val origin = if (orientation == Orientation.HORIZONTAL) Coordinate(c.row, c.column - i) else Coordinate(c.row - i, c.column)
+            ShipPlacement(type, origin, orientation)
+        }
+        .first { ship ->
+            ship.cells.all { cell ->
+                cell.isOn(size) && when (val state = this[cell]) {
+                    is CellState.Ship -> state.type == type && state.segment == ship.segmentAt(cell)
+                    is CellState.Sunk -> state.type == type && state.segment == ship.segmentAt(cell)
+                    CellState.Hit -> true
+                    else -> false
+                }
+            }
+        }
 
 internal val ShipType.label: StringResource
     get() = when (this) {

@@ -141,15 +141,16 @@ class SoundButtonTest {
     fun mutingABattleStopsTheSoundAndKeepsTheTurnAsItWas() = runSkikoComposeUiTest(Size(360f, 640f)) {
         val config = GameConfig(salvo = true, specialShots = true)
         matches.set(LocalMatch.startVsComputer(config, listOf("Ana", "Computadora"), Difficulty.EASY).placed(fleet(config)).getOrNull()!!)
-        setContent { BattleshipApp(host, WebFeedback(settings)) }
+        val feedback = WebFeedback(settings)
+        // Un sonido que todavía no cargó no suena. La web baja los del tema guardado al abrir (`loadTheme`).
+        val theme = settings.current.theme.theme
+        FeedbackEvent.entries.map(theme::sound).distinct().forEach { feedback.load(it) }
+        setContent { BattleshipApp(host, feedback) }
         mainClock.advanceTimeBy(1_000)
         waitFor("Continuar")
         onNodeWithText("Continuar").performScrollTo().performClick()
         waitFor("Abandonar")
         val match = matches.match
-        // Un sonido que todavía no cargó no suena.
-        val sounds = ThemeId.entries.flatMap { id -> FeedbackEvent.entries.map(id.theme::sound) }.distinct().size
-        until { soundsLoaded() == sounds }
 
         cell("A1").performClick()
         cell("B1").performClick()
@@ -495,12 +496,11 @@ private const val PEER = "peer"
 internal fun fakeAudio(): Unit = js(
     """{
         window.realAudioContext = window.AudioContext;
-        window.soundsLoaded = 0;
         window.soundsPlayed = 0;
         window.soundPlaying = null;
         window.AudioContext = function () {
             this.state = "running";
-            this.decodeAudioData = function () { window.soundsLoaded++; return Promise.resolve({}); };
+            this.decodeAudioData = function () { return Promise.resolve({}); };
             this.createBufferSource = function () {
                 return {
                     connect: function () {},
@@ -513,8 +513,6 @@ internal fun fakeAudio(): Unit = js(
 )
 
 internal fun restoreAudio(): Unit = js("{ window.AudioContext = window.realAudioContext; }")
-
-private fun soundsLoaded(): Int = js("window.soundsLoaded")
 
 private fun soundsPlayed(): Int = js("window.soundsPlayed")
 

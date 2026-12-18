@@ -1,6 +1,7 @@
 package com.battleship
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 
 /** Atiende «atrás» (el de Android o el del navegador) mientras está en pantalla y [enabled]. */
 @Composable
@@ -30,6 +31,13 @@ internal expect fun ApplyLanguage(language: Language)
 /** Si hay una red con internet, al día con los cambios de red. */
 @Composable
 internal expect fun rememberInternet(): Boolean
+
+/** Si el dispositivo o el navegador piden menos movimiento. */
+@Composable
+internal expect fun rememberReducedMotion(): Boolean
+
+/** Arrastrar esto desde cerca del borde de la pantalla no dispara el gesto «atrás» de Android. */
+internal expect fun Modifier.noBackGesture(): Modifier
 
 /** Milisegundos de un reloj que no cambia con la hora del dispositivo. */
 internal expect fun elapsedMs(): Long

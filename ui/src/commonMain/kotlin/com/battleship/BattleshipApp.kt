@@ -34,6 +34,7 @@ import com.battleship.res.*
 import com.battleship.theme.FeedbackEvent
 import com.battleship.theme.LocalBattleshipTheme
 import com.battleship.ui.AndroidAppScreen
+import com.battleship.theme.ThemeId
 import com.battleship.ui.Brand
 import com.battleship.ui.Gallery
 import com.battleship.ui.MainMenu
@@ -48,6 +49,8 @@ import com.battleship.ui.game.rememberWithLocalMatch
 import com.battleship.ui.online.OnlineScreen
 import com.battleship.ui.shownName
 import com.battleship.ui.tournament.TournamentsScreen
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
@@ -112,6 +115,36 @@ private fun Navigation(host: Host, modifier: Modifier) {
         feedback.play(FeedbackEvent.Button)
         nav.popBackStack()
     }
+    fun update(next: PlayerSettings) {
+        val renamed = next.playerName != settings.current.playerName
+        settings.update(next)
+        feedback.applySettings()
+        if (!renamed) feedback.play(FeedbackEvent.Button)
+    }
+    // La carga de un tema sigue aunque la persona salga de los ajustes; elegir otro la reemplaza.
+    var themeJob by remember { mutableStateOf<Job?>(null) }
+    var loadingTheme by remember { mutableStateOf<ThemeId?>(null) }
+    var failedTheme by remember { mutableStateOf<ThemeId?>(null) }
+    fun chooseTheme(id: ThemeId) {
+        themeJob?.cancel()
+        loadingTheme = null
+        failedTheme = null
+        val load = host.loadTheme
+        if (load == null || id == settings.current.theme) return update(settings.current.copy(theme = id))
+        loadingTheme = id
+        themeJob = scope.launch {
+            val loaded = try {
+                load(id.theme)
+                true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) { // en la web, una promesa rechazada no llega como Exception
+                false
+            }
+            loadingTheme = null
+            if (loaded) update(settings.current.copy(theme = id)) else failedTheme = id
+        }
+    }
     NavHost(nav, startDestination = Route.Splash, modifier = modifier) {
         composable(Route.Splash) {
             Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
@@ -168,12 +201,16 @@ private fun Navigation(host: Host, modifier: Modifier) {
             )
         }
         composable(Route.Settings) {
-            val current = settings.current
-            SettingsScreen(current, feedback.canVibrate, update = { next ->
-                settings.update(next)
-                feedback.applySettings()
-                if (next.playerName == current.playerName) feedback.play(FeedbackEvent.Button)
-            }, onBack = back, onGallery = { go(Route.Gallery) })
+            SettingsScreen(
+                settings = settings.current,
+                canVibrate = feedback.canVibrate,
+                loadingTheme = loadingTheme,
+                failedTheme = failedTheme,
+                update = ::update,
+                onTheme = ::chooseTheme,
+                onBack = back,
+                onGallery = { go(Route.Gallery) },
+            )
         }
         composable(Route.Gallery) { Gallery(back) }
         composable(Route.Rules) { Rules(back) }
