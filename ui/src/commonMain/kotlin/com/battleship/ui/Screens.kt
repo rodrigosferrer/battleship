@@ -81,13 +81,16 @@ fun Screen(
 }
 
 @Composable
-internal fun Brand() {
-    Image(
-        painter = painterResource(Res.drawable.battleship_mark),
-        contentDescription = null,
-        modifier = Modifier.size(78.dp),
-        colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.primary),
-    )
+internal fun Brand(action: @Composable () -> Unit = {}) {
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Image(
+            painter = painterResource(Res.drawable.battleship_mark),
+            contentDescription = null,
+            modifier = Modifier.size(78.dp),
+            colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.primary),
+        )
+        action()
+    }
     Text(
         stringResource(Res.string.app_name),
         color = MaterialTheme.colorScheme.onBackground,
@@ -183,7 +186,7 @@ internal fun MainMenu(
             horizontalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(12.dp)) { Brand() }
+            Column(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(12.dp)) { Brand { SoundButton() } }
             Column(
                 Modifier.widthIn(max = 420.dp).weight(1f, fill = false)
                     .verticalScroll(rememberScrollState()).padding(vertical = 16.dp),
@@ -196,7 +199,7 @@ internal fun MainMenu(
                 Modifier.widthIn(max = 420.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Brand()
+                Brand { SoundButton() }
                 options()
             }
         }

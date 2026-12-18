@@ -70,6 +70,7 @@ import com.battleship.theme.LocalBattleshipTheme
 import com.battleship.theme.Placement
 import com.battleship.ui.BattleBoard
 import com.battleship.ui.BoardGrid
+import com.battleship.ui.SoundButton
 import com.battleship.ui.isLandscape
 import kotlin.math.roundToInt
 
@@ -184,12 +185,16 @@ fun PlacementScreen(
                 armed != null -> stringResource(Res.string.place_hint_armed, stringResource(armed!!.label))
                 else -> stringResource(Res.string.place_hint)
             }
-            Text(
-                hint,
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (pending != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-            )
+            // El botón va con la ayuda y no con el título, que a 360 dp de ancho se cortaría.
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    hint,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (pending != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+                )
+                SoundButton()
+            }
         }
         val board: @Composable (Modifier) -> Unit = { modifier ->
             BattleBoard(

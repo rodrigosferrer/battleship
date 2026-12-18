@@ -518,6 +518,7 @@ Las partidas no se guardan: son todas las parejas de anotados una vez que el tor
 - Cada tema implementa `BattleshipTheme` desde su paquete en `ui/src/commonMain/kotlin/com/battleship/theme/`. Sus fuentes van en `ui/src/commonMain/composeResources/font/` y sus sonidos en `composeResources/files/`, con prefijo `naval_`, `minimal_`, `paper_` o `realistic_` para evitar colisiones. Cada paquete tiene su propio `CREDITS.md` y las licencias. Qué recibe para dibujar está en «Datos del barco que recibe un tema».
 - `BattleBoard` usa posiciones de base cero (`row`, `column`) y toma las celdas de un proveedor. Las pantallas pueden usar `LocalBattleshipTheme` para renderizar la flota y los efectos, y `LocalFeedback` para reproducir los eventos según los ajustes del jugador. Arriba y a la izquierda están la proa vertical y la horizontal.
 - El build incluye animaciones de Compose y soporte para fuentes descargadas y empaquetadas. Los sonidos cortos usan `SoundPool` en Android y Web Audio en el navegador.
+- El botón del parlante (`SoundButton`), en el menú, al ubicar la flota y en la batalla, apaga y prende los sonidos con un toque, sin salir de la partida. Cambia el mismo «Sonido» de Ajustes, así que la elección queda guardada; la vibración no cambia.
 - Abrí **Ajustes → Galería de temas** para revisar los estados del tablero, los cinco tipos de barco a flote, un barco hundido en cada orientación, la flota en ambas orientaciones y los cinco efectos.
 
 ### Datos del barco que recibe un tema

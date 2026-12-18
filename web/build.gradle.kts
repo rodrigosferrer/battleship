@@ -64,6 +64,7 @@ kotlin {
             implementation(kotlin("test"))
             implementation(libs.coroutines.test)
             implementation(libs.cmp.navigation)
+            implementation(libs.cmp.ui.test)
         }
     }
 }
