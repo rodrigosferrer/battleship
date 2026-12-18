@@ -69,7 +69,6 @@ import com.battleship.online.OnlineMatchStore
 import com.battleship.online.OnlineSetup
 import com.battleship.online.TournamentMatchStore
 import com.battleship.res.*
-import com.battleship.theme.FeedbackEvent
 import com.battleship.theme.LocalBattleshipTheme
 import com.battleship.theme.ThemeId
 import com.battleship.ui.game.BattleScreen
@@ -141,10 +140,8 @@ class SoundButtonTest {
     fun mutingABattleStopsTheSoundAndKeepsTheTurnAsItWas() = runSkikoComposeUiTest(Size(360f, 640f)) {
         val config = GameConfig(salvo = true, specialShots = true)
         matches.set(LocalMatch.startVsComputer(config, listOf("Ana", "Computadora"), Difficulty.EASY).placed(fleet(config)).getOrNull()!!)
-        val feedback = WebFeedback(settings)
-        // Un sonido que todavía no cargó no suena. La web baja los del tema guardado al abrir (`loadTheme`).
-        val theme = settings.current.theme.theme
-        FeedbackEvent.entries.map(theme::sound).distinct().forEach { feedback.load(it) }
+        // Como al abrir la web: los sonidos del tema guardado se bajan antes de jugar.
+        val feedback = WebFeedback(settings).also { loadTheme(settings.current.theme.theme, it) }
         setContent { BattleshipApp(host, feedback) }
         mainClock.advanceTimeBy(1_000)
         waitFor("Continuar")
