@@ -1,6 +1,6 @@
 # Batalla Naval
 
-Base del juego para Android y para el navegador, en español, en vertical u horizontal (gira con el dispositivo). Incluye ajustes, tres temas provisorios y una galería para probarlos. Se juega en un solo dispositivo por turnos, contra la computadora en dos dispositivos cercanos con Nearby Connections o en línea con un amigo, por Firebase.
+Base del juego para Android y para el navegador, en español, en vertical u horizontal (gira con el dispositivo). Incluye ajustes, cuatro temas (Naval moderna, Minimal plano, Retro papel y Realista) y una galería para probarlos. Se juega en un solo dispositivo por turnos, contra la computadora en dos dispositivos cercanos con Nearby Connections o en línea con un amigo, por Firebase.
 
 ## Compilar y correr los tests
 
@@ -37,7 +37,7 @@ Las pantallas, los temas, los textos, las fuentes y los sonidos están en `:ui`,
 
 | Pieza | Qué da | En Android | En la web |
 | --- | --- | --- | --- |
-| `Host` (`LocalHost`) | Guardados, modos del menú, primer y segundo plano, configuración en línea | `MainActivity.kt` | `Main.kt` |
+| `Host` (`LocalHost`) | Guardados, modos del menú, primer y segundo plano, configuración en línea, descarga de un tema | `MainActivity.kt` | `Main.kt` |
 | `Feedback` (`LocalFeedback`) | Sonido y vibración | `AndroidFeedback.kt` | `WebFeedback.kt` |
 | `Platform.kt` (`expect`) | «Atrás», compartir, internet, reloj | `ui/src/androidMain` | `ui/src/wasmJsMain` |
 
@@ -134,11 +134,11 @@ Lo que baja cada visita, medido en diciembre de 2026 en Chromium con el emulador
 
 | Visita | Descarga |
 |---|---|
-| Primera, con la caché vacía | 7,2 MB |
+| Primera, con la caché vacía y el tema Naval | 6,1 MB |
 | Otra, sin versión nueva | menos de 0,01 MB |
 | La primera después de una versión nueva que cambia código y textos | 1,7 MB |
 
-Con 360 MB por día alcanza para unas 50 visitas nuevas diarias. El emulador no responde «sin cambios» (304) como el sitio real, así que las dos últimas filas se midieron con un proxy que agrega esa respuesta.
+La primera visita baja solo los recursos del tema guardado (ver «Recursos de un tema»). Con 360 MB por día alcanza para unas 59 visitas nuevas diarias. El emulador no responde «sin cambios» (304) como el sitio real, así que las dos últimas filas se midieron con un proxy que agrega esa respuesta.
 
 El consumo se ve en la consola, en **Hosting → Uso** (`https://console.firebase.google.com/project/<id-del-proyecto>/hosting/usage`). Cada versión publicada ocupa espacio; cuántas se guardan se elige en el historial de versiones, en la configuración de almacenamiento.
 
@@ -515,7 +515,46 @@ Las partidas no se guardan: son todas las parejas de anotados una vez que el tor
 - `:engine` (las reglas y la computadora) y `:shared` (todo lo demás que no es pantalla) no dependen de Android: su código entra en `src/commonMain/kotlin`. `:ui` tiene las pantallas y los temas; `:app` es la aplicación de Android y `:web`, la del navegador.
 - `BattleshipApp.kt` (`:ui`) registra las rutas `local_game`, `computer_game`, `nearby_game` y `online`; las partidas de un dispositivo y contra la computadora se juegan en `local_match`.
 - `com.battleship.online` tiene, en `:app`, la configuración de Firebase (`OnlineFirebase`), la cuenta de Google (`GoogleAccount`) y la base sobre su SDK (`FirebaseBackend`); en `:web`, lo mismo sobre el SDK de JavaScript (`BrowserFirebase`, `BrowserAccount` y `BrowserDatabase`); y en `:shared`, las salas (`RoomService`) y el transporte (`RoomTransport`, que se conecta a `NearbySession` con `playInRoom`), y la partida abierta (`OnlineGames`). Los torneos están en `TournamentService`; la partida de un torneo es una partida en línea que `TournamentGames` sigue para anotar el resultado (`TournamentTracker`, `TournamentMatchStore`). Las pantallas del modo están en `ui/online/`. Las de ubicar la flota, batalla y fin que comparten los modos dos dispositivos y en línea están en `ui/remote/RemoteGame.kt`.
-- Cada tema implementa `BattleshipTheme` desde su paquete en `ui/src/commonMain/kotlin/com/battleship/theme/`. Sus fuentes van en `ui/src/commonMain/composeResources/font/` y sus sonidos en `composeResources/files/`, con prefijo `naval_`, `minimal_` o `paper_` para evitar colisiones. Cada paquete tiene su propio `CREDITS.md` y las licencias.
+- Cada tema implementa `BattleshipTheme` desde su paquete en `ui/src/commonMain/kotlin/com/battleship/theme/`. Sus fuentes van en `ui/src/commonMain/composeResources/font/` y sus sonidos en `composeResources/files/`, con prefijo `naval_`, `minimal_`, `paper_` o `realistic_` para evitar colisiones. Cada paquete tiene su propio `CREDITS.md` y las licencias. Qué recibe para dibujar está en «Datos del barco que recibe un tema».
 - `BattleBoard` usa posiciones de base cero (`row`, `column`) y toma las celdas de un proveedor. Las pantallas pueden usar `LocalBattleshipTheme` para renderizar la flota y los efectos, y `LocalFeedback` para reproducir los eventos según los ajustes del jugador. Arriba y a la izquierda están la proa vertical y la horizontal.
 - El build incluye animaciones de Compose y soporte para fuentes descargadas y empaquetadas. Los sonidos cortos usan `SoundPool` en Android y Web Audio en el navegador.
-- Abrí **Ajustes → Galería de temas** para revisar los estados del tablero, la flota en ambas orientaciones y los cinco efectos.
+- Abrí **Ajustes → Galería de temas** para revisar los estados del tablero, los cinco tipos de barco a flote, un barco hundido en cada orientación, la flota en ambas orientaciones y los cinco efectos.
+
+### Datos del barco que recibe un tema
+
+Una casilla con barco llega a `drawCell` como `CellContent.Ship`, con tres datos:
+
+- `kind`: el tipo (`ShipKind`). El crucero y el submarino miden 3: solo el tipo los distingue.
+- `orientation`: horizontal o vertical.
+- `index`: el lugar en el barco, desde 0 en la proa (a la izquierda o arriba) hasta `kind.length - 1` en la popa. `part` da proa, medio o popa a partir de ese número.
+
+| Casilla | Qué recibe el tema |
+| --- | --- |
+| Barco a la vista | `Ship` |
+| Impacto en el tablero propio | `Hit(ship)`, con el barco que está debajo |
+| Impacto en un barco rival a flote | `Hit(null)`: ningún dato del barco |
+| Hundido, en el tablero propio o en el rival | `Sunk(ship)` |
+
+`drawShip` dibuja un barco entero (el que se arrastra, los del muelle y los de la galería) y recibe `kind` y `orientation`.
+
+### El tema Realista
+
+Barcos de la Segunda Guerra Mundial vistos desde el aire, sobre un mar que se mueve detrás del tablero. Usa las letras de Naval; los efectos, los sonidos y la vibración son propios.
+
+- Cada tipo de barco tiene cuatro imágenes: a flote y destruido, en horizontal y en vertical. Cada casilla dibuja su parte de la imagen.
+- Las marcas de casilla también son imágenes (`realistic_mark_*`). El impacto, el agua fallada y el daño salen de fotos de la Segunda Guerra Mundial y de una fogata; el sonar y las marcas de lápiz graso están dibujados.
+- Los efectos (`RealisticEffects.kt`) mueven cuatro fotos: una explosión, una columna de agua, fuego y humo. El agua es una columna de agua; el impacto, una explosión con fuego y humo; el hundido, una explosión mayor, humo y el mar que se cierra sobre el casco. El hundido termina transparente sobre el casco destruido de la casilla. El sonar es la pantalla verde de un ASDIC y la bomba, la sombra de un bombardero que suelta la bomba sobre la cruz.
+- El mar queda quieto si Android tiene las animaciones desactivadas o si el navegador pide menos movimiento (`rememberReducedMotion`). Con menos movimiento, cada efecto es un cuadro quieto que se apaga en 900 ms.
+- Los sonidos son grabaciones reales (`realistic_*.mp3`), con el volumen igualado. Son MP3 mono de 44,1 kHz:
+  - Safari lee Ogg recién desde la versión 18.4, así que Ogg queda descartado. MP3 se reproduce en Android 8.0, Chrome, Firefox y Safari.
+  - En Android 8.0, `SoundPool` corta sin aviso un sonido que decodificado pasa de 1 MB, unos 11 segundos en mono. El más largo dura 4,8 segundos.
+  - A 96 kbps pesan unas 7 veces menos que en WAV mono de 16 bits.
+- El origen y la licencia de cada imagen y cada grabación, cómo regenerarlas y las capturas están en `ui/src/commonMain/kotlin/com/battleship/theme/realistic/` (`CREDITS.md` y `capturas/`).
+
+### Recursos de un tema
+
+Cada tema declara sus letras en `fonts` y, si usa, sus imágenes en `images` (archivos de `composeResources/drawable/`, con el prefijo del tema). Los sonidos salen de `sound`. Lo que un tema no declara no se baja al elegirlo y puede aparecer tarde.
+
+- **En Android** los recursos vienen dentro de la app y el cambio de tema es inmediato (`Host.loadTheme` es null).
+- **En la web**, al abrir se bajan solo los del tema guardado. La app los espera hasta 15 segundos y, si no llegan, abre igual.
+- **Al elegir otro tema en la web**, se bajan los suyos (`ThemeLoader.kt`). Mientras tanto la app sigue con el tema anterior y Ajustes avisa que está cargando. Si algo falla, queda el tema anterior y Ajustes pide volver a elegirlo.

@@ -29,7 +29,7 @@ import com.battleship.online.OnlineMatchStore
 import com.battleship.online.OnlineSetup
 import com.battleship.online.TournamentMatchStore
 import com.battleship.res.*
-import com.battleship.theme.ThemeId
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.ExperimentalResourceApi
 import org.jetbrains.compose.resources.configureWebResources
@@ -93,9 +93,10 @@ fun main() {
             }
             mine
         },
+        loadTheme = { theme -> loadTheme(theme, feedback) },
     )
     ComposeViewport("app") {
-        if (resourcesLoaded()) {
+        if (resourcesLoaded(host)) {
             BrowserBack()
             BattleshipApp(host, feedback)
             LaunchedEffect(Unit) { removeLoading() }
@@ -104,12 +105,16 @@ fun main() {
 }
 
 /**
- * Los textos y las letras llegan por la red, y hasta que llegan Compose dibuja textos vacíos y otra
- * letra. La app espera a tenerlos detrás del indicador de carga. Si algo no llega, abre igual.
+ * Los textos y los recursos del tema guardado llegan por la red, y hasta que llegan Compose dibuja
+ * textos vacíos y otra letra. La app espera a tenerlos detrás del indicador de carga. Si algo no
+ * llega, abre igual. Los demás temas se bajan al elegirlos.
  */
 @OptIn(ExperimentalResourceApi::class)
 @Composable
-private fun resourcesLoaded(): Boolean {
+private fun resourcesLoaded(host: Host): Boolean {
+    // El tema con el que abre la app: cambiarlo después no vuelve a esperar.
+    val theme = remember { host.settings.current.theme.theme }
+    var themeReady by remember { mutableStateOf(false) }
     var texts by remember { mutableStateOf(false) }
     var waited by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
@@ -120,12 +125,22 @@ private fun resourcesLoaded(): Boolean {
         texts = true
     }
     LaunchedEffect(Unit) {
+        try {
+            host.loadTheme?.invoke(theme)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            // Sin un sonido se juega igual; si faltan las letras, abajo se espera hasta el máximo.
+        }
+        themeReady = true
+    }
+    LaunchedEffect(Unit) {
         delay(MAX_WAIT_MS)
         waited = true
     }
     val mark by preloadImageVector(Res.drawable.battleship_mark)
-    val fonts = ThemeId.entries.map { id -> id.theme.typography.run { displayLarge.loaded() && bodyLarge.loaded() } }
-    return waited || texts && mark != null && fonts.all { it }
+    val fonts = theme.typography.run { displayLarge.loaded() && bodyLarge.loaded() }
+    return waited || texts && mark != null && themeReady && fonts
 }
 
 private const val MAX_WAIT_MS = 15_000L

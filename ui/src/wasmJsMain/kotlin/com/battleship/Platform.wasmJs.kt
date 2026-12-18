@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
@@ -61,6 +62,29 @@ private fun onConnectionChange(listener: () -> Unit): () -> Unit = js(
         };
     }"""
 )
+
+@Composable
+internal actual fun rememberReducedMotion(): Boolean {
+    var reduced by remember { mutableStateOf(reducedMotion()) }
+    DisposableEffect(Unit) {
+        val stop = onReducedMotionChange { reduced = reducedMotion() }
+        onDispose { stop() }
+    }
+    return reduced
+}
+
+private fun reducedMotion(): Boolean = js("matchMedia('(prefers-reduced-motion: reduce)').matches")
+
+private fun onReducedMotionChange(listener: () -> Unit): () -> Unit = js(
+    """{
+        var query = matchMedia("(prefers-reduced-motion: reduce)");
+        query.addEventListener("change", listener);
+        return function () { query.removeEventListener("change", listener); };
+    }"""
+)
+
+/** Una página no puede apagar los gestos del navegador. */
+internal actual fun Modifier.noBackGesture(): Modifier = this
 
 internal actual fun elapsedMs(): Long = now().toLong()
 

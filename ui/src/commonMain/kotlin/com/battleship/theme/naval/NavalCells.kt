@@ -40,7 +40,7 @@ internal fun DrawScope.drawNavalCell(cell: BoardCell) {
                 hullHit(u)
             }
         }
-        CellContent.Sunk -> sunk(u)
+        is CellContent.Sunk -> sunk(u)
         is CellContent.Scanned -> {
             water(u, P.Water)
             scanned(u, content.ship)

@@ -6,10 +6,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.FontResource
 import org.jetbrains.compose.resources.StringResource
 
 enum class ShipOrientation { Horizontal, Vertical }
 enum class ShipPart { Bow, Middle, Stern }
+
+/** El tipo de barco. El crucero y el submarino miden lo mismo: [length] no alcanza para distinguirlos. */
+enum class ShipKind(val length: Int) { Carrier(5), Battleship(4), Cruiser(3), Submarine(3), Destroyer(2) }
+
 /**
  * Estado de colocación o selección de una celda, dibujado sobre su contenido.
  * - [Selected]: celda elegida (objetivo de un tiro o barco que se está colocando).
@@ -25,14 +31,23 @@ enum class Placement { Normal, Selected, Invalid, Forbidden, Queued }
 
 sealed interface CellContent {
     data object Water : CellContent
-    data class Ship(val orientation: ShipOrientation, val part: ShipPart) : CellContent
+    /** Casilla de un barco. [index] es su lugar en el barco: 0 en la proa y `kind.length - 1` en la popa. */
+    data class Ship(val kind: ShipKind, val orientation: ShipOrientation, val index: Int) : CellContent {
+        val part: ShipPart
+            get() = when (index) {
+                0 -> ShipPart.Bow
+                kind.length - 1 -> ShipPart.Stern
+                else -> ShipPart.Middle
+            }
+    }
     data object Miss : CellContent
     /**
-     * Impacto. [ship] es la parte de barco que había en la casilla: solo la llena el tablero propio,
+     * Impacto. [ship] es el barco que había en la casilla: solo la llena el tablero propio,
      * que conoce su flota. En el tablero rival es null y el impacto se dibuja sin casco.
      */
     data class Hit(val ship: Ship? = null) : CellContent
-    data object Sunk : CellContent
+    /** Casilla de un barco hundido, en el tablero propio y en el rival. */
+    data class Sunk(val ship: Ship) : CellContent
     /**
      * Celda sin disparar que barrió el sonar: [ship] dice si hay parte de un barco. Debe verse
      * distinta de todo lo demás (un barco detectado no es un impacto, el agua barrida no es un
@@ -59,14 +74,20 @@ interface BattleshipTheme {
     val colors: ColorScheme
     val typography: Typography @Composable get
 
+    /** Las letras de [typography]. La web las baja, con [images] y los sonidos, cuando la persona elige el tema. */
+    val fonts: List<FontResource>
+
+    /** Las imágenes que dibuja el tema, si usa alguna. */
+    val images: List<DrawableResource> get() = emptyList()
+
     @Composable
     fun Background(modifier: Modifier)
 
     fun DrawScope.drawCell(cell: BoardCell)
 
-    // The frame has an aspect ratio of length:1 or 1:length, respectively.
+    // The frame has an aspect ratio of kind.length:1 or 1:kind.length, respectively.
     // The bow is at the left or top, respectively.
-    fun DrawScope.drawShip(length: Int, orientation: ShipOrientation)
+    fun DrawScope.drawShip(kind: ShipKind, orientation: ShipOrientation)
 
     /**
      * Efecto de un tiro. [modifier] da un área cuadrada de 3×3 celdas cuyo centro es el centro

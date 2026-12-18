@@ -27,6 +27,7 @@ import com.battleship.theme.BattleOutcome
 import com.battleship.theme.BattleshipTheme
 import com.battleship.theme.BoardCell
 import com.battleship.theme.FeedbackEvent
+import com.battleship.theme.ShipKind
 import com.battleship.theme.ShipOrientation
 import com.battleship.theme.ShotOutcome
 import com.battleship.theme.SpecialKind
@@ -111,6 +112,7 @@ object PaperTheme : BattleshipTheme {
     )
 
     override val typography: Typography @Composable get() = paperTypography()
+    override val fonts = listOf(Res.font.paper_kalam_bold, Res.font.paper_patrick_hand)
 
     /** Squared notebook sheet: printed blue grid, red margin, paper fibres and specks. */
     @Composable
@@ -153,9 +155,8 @@ object PaperTheme : BattleshipTheme {
 
     override fun DrawScope.drawCell(cell: BoardCell) = drawPaperCell(cell)
 
-    override fun DrawScope.drawShip(length: Int, orientation: ShipOrientation) {
-        require(length in 2..10)
-        drawWholeShip(length, orientation)
+    override fun DrawScope.drawShip(kind: ShipKind, orientation: ShipOrientation) {
+        drawWholeShip(kind.length, orientation)
     }
 
     @Composable

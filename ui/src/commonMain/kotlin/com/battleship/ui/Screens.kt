@@ -35,11 +35,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.battleship.GameMode
@@ -249,7 +252,11 @@ internal fun MainMenu(
 internal fun SettingsScreen(
     settings: PlayerSettings,
     canVibrate: Boolean,
+    /** El tema que se está bajando y el que no se pudo bajar. Mientras tanto sigue el de [settings]. */
+    loadingTheme: ThemeId?,
+    failedTheme: ThemeId?,
     update: (PlayerSettings) -> Unit,
+    onTheme: (ThemeId) -> Unit,
     onBack: () -> Unit,
     onGallery: () -> Unit,
 ) {
@@ -270,7 +277,7 @@ internal fun SettingsScreen(
                 Card {
                     Row(
                         Modifier.fillMaxWidth().selectable(selected, role = Role.RadioButton) {
-                            update(settings.copy(theme = id))
+                            onTheme(id)
                         }.padding(12.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -279,6 +286,8 @@ internal fun SettingsScreen(
                         Column {
                             Text(stringResource(id.theme.name), style = MaterialTheme.typography.titleLarge)
                             Text(stringResource(id.theme.description))
+                            if (id == loadingTheme) ThemeNotice(Res.string.theme_loading, MaterialTheme.colorScheme.primary)
+                            if (id == failedTheme) ThemeNotice(Res.string.theme_load_failed, MaterialTheme.colorScheme.error)
                         }
                     }
                 }
@@ -289,6 +298,14 @@ internal fun SettingsScreen(
         }
     }
 }
+
+@Composable
+private fun ThemeNotice(text: StringResource, color: Color) = Text(
+    stringResource(text),
+    color = color,
+    style = MaterialTheme.typography.labelLarge,
+    modifier = Modifier.padding(top = 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
+)
 
 @Composable
 private fun Toggle(label: StringResource, checked: Boolean, onChecked: (Boolean) -> Unit) {

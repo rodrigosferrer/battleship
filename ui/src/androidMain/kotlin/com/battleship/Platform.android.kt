@@ -1,5 +1,6 @@
 package com.battleship
 
+import android.animation.ValueAnimator
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -10,12 +11,14 @@ import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import android.view.WindowManager
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 
 @Composable
@@ -79,6 +82,12 @@ private fun hasInternet(context: Context): Boolean {
     val capabilities = manager.getNetworkCapabilities(manager.activeNetwork) ?: return false
     return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
 }
+
+/** «Quitar animaciones» pone en 0 la escala de las animaciones. */
+@Composable
+internal actual fun rememberReducedMotion(): Boolean = !ValueAnimator.areAnimatorsEnabled()
+
+internal actual fun Modifier.noBackGesture(): Modifier = systemGestureExclusion()
 
 internal actual fun elapsedMs(): Long = SystemClock.elapsedRealtime()
 

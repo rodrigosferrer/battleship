@@ -196,12 +196,16 @@
     <string name="sound">Sonido</string>
     <string name="vibration">Vibración</string>
     <string name="appearance">Tema de la app</string>
+    <string name="theme_loading">Cargando el tema…</string>
+    <string name="theme_load_failed">No se pudo cargar el tema. Revisá la conexión a internet y volvé a elegirlo.</string>
     <string name="theme_naval">Naval moderna</string>
     <string name="theme_naval_description">Azul profundo, trazos de sonar y acentos turquesa.</string>
     <string name="theme_minimal">Minimal plano</string>
     <string name="theme_minimal_description">Azul intenso sobre superficies claras y formas limpias.</string>
     <string name="theme_paper">Retro papel</string>
     <string name="theme_paper_description">Tinta cálida, letra con serifa y textura de cuaderno.</string>
+    <string name="theme_realistic">Realista</string>
+    <string name="theme_realistic_description">Barcos de la Segunda Guerra Mundial sobre mar abierto, vistos desde el aire.</string>
     <string name="rules_deploy_title">Prepará tu flota</string>
     <string name="rules_deploy">Ubicá tus cinco barcos en el tablero de 10 × 10. Podés ponerlos en horizontal o en vertical, sin superponerlos.</string>
     <string name="rules_fire_title">Elegí una coordenada</string>
