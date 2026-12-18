@@ -11,6 +11,14 @@ internal object RealisticPalette {
     val Foam = Color(0xFFF2F8FA)
     val Brass = Color(0xFFE6BE6A)
 
+    // Efectos: fuego, petróleo y la pantalla de fósforo del sonar.
+    val Flash = Color(0xFFFFF4D6)
+    val Flame = Color(0xFFFF8A2B)
+    val Ember = Color(0xFFB0300C)
+    val Oil = Color(0xFF14110C)
+    val Phosphor = Color(0xFF7DFFA0)
+    val ScopeDark = Color(0xFF02180B)
+
     val colors: ColorScheme = darkColorScheme(
         primary = Brass,
         onPrimary = Color(0xFF3A2800),

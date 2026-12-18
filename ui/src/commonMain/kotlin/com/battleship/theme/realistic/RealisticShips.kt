@@ -57,8 +57,8 @@ internal val shipImages: Map<ShipImage, DrawableResource> = mapOf(
  */
 private val loaded = mutableStateMapOf<Any, List<ImageBitmap>>()
 
-/** Las imágenes del tema: barcos y marcas de casilla. */
-internal val allImages: Map<Any, DrawableResource> = shipImages + markImages
+/** Las imágenes del tema: barcos, marcas de casilla y efectos. */
+internal val allImages: Map<Any, DrawableResource> = shipImages + markImages + effectImages
 
 @Composable
 internal fun LoadImages() = allImages.forEach { (key, resource) ->
@@ -95,7 +95,10 @@ internal fun DrawScope.drawWholeShip(kind: ShipKind, orientation: ShipOrientatio
     drawImage(image, dstSize = wholeSize(), filterQuality = FilterQuality.Low)
 }
 
-internal fun DrawScope.image(key: Any): ImageBitmap? =
-    loaded[key]?.let { sizes -> sizes.lastOrNull { minOf(it.width, it.height) >= size.minDimension } ?: sizes.first() }
+internal fun DrawScope.image(key: Any): ImageBitmap? = image(key, size.minDimension)
+
+/** El tamaño más chico que todavía cubre [side] píxeles. */
+internal fun image(key: Any, side: Float): ImageBitmap? =
+    loaded[key]?.let { sizes -> sizes.lastOrNull { minOf(it.width, it.height) >= side } ?: sizes.first() }
 
 internal fun DrawScope.wholeSize() = IntSize(ceil(size.width).toInt(), ceil(size.height).toInt())

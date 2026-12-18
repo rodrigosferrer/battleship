@@ -539,12 +539,17 @@ Una casilla con barco llega a `drawCell` como `CellContent.Ship`, con tres datos
 
 ### El tema Realista
 
-Barcos de la Segunda Guerra Mundial vistos desde el aire, sobre un mar que se mueve detrás del tablero. Usa las letras, los efectos, los sonidos y la vibración de Naval.
+Barcos de la Segunda Guerra Mundial vistos desde el aire, sobre un mar que se mueve detrás del tablero. Usa las letras de Naval; los efectos, los sonidos y la vibración son propios.
 
 - Cada tipo de barco tiene cuatro imágenes: a flote y destruido, en horizontal y en vertical. Cada casilla dibuja su parte de la imagen.
 - Las marcas de casilla también son imágenes (`realistic_mark_*`). El impacto, el agua fallada y el daño salen de fotos de la Segunda Guerra Mundial y de una fogata; el sonar y las marcas de lápiz graso están dibujados.
-- El mar queda quieto si Android tiene las animaciones desactivadas o si el navegador pide menos movimiento (`rememberReducedMotion`).
-- El origen y la licencia de cada imagen, cómo regenerarlas y las capturas están en `ui/src/commonMain/kotlin/com/battleship/theme/realistic/` (`CREDITS.md` y `capturas/`).
+- Los efectos (`RealisticEffects.kt`) mueven cuatro fotos: una explosión, una columna de agua, fuego y humo. El agua es una columna de agua; el impacto, una explosión con fuego y humo; el hundido, una explosión mayor, humo y el mar que se cierra sobre el casco. El hundido termina transparente sobre el casco destruido de la casilla. El sonar es la pantalla verde de un ASDIC y la bomba, la sombra de un bombardero que suelta la bomba sobre la cruz.
+- El mar queda quieto si Android tiene las animaciones desactivadas o si el navegador pide menos movimiento (`rememberReducedMotion`). Con menos movimiento, cada efecto es un cuadro quieto que se apaga en 900 ms.
+- Los sonidos son grabaciones reales (`realistic_*.mp3`), con el volumen igualado. Son MP3 mono de 44,1 kHz:
+  - Safari lee Ogg recién desde la versión 18.4, así que Ogg queda descartado. MP3 se reproduce en Android 8.0, Chrome, Firefox y Safari.
+  - En Android 8.0, `SoundPool` corta sin aviso un sonido que decodificado pasa de 1 MB, unos 11 segundos en mono. El más largo dura 4,8 segundos.
+  - A 96 kbps pesan unas 7 veces menos que en WAV mono de 16 bits.
+- El origen y la licencia de cada imagen y cada grabación, cómo regenerarlas y las capturas están en `ui/src/commonMain/kotlin/com/battleship/theme/realistic/` (`CREDITS.md` y `capturas/`).
 
 ### Recursos de un tema
 
