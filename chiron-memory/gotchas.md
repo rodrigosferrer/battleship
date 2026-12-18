@@ -86,3 +86,7 @@ What: To run the `:engine` and `:shared` Wasm tests again without code changes, 
 ## The gallery leaves ship cells out of the forbidden zone on purpose
 
 What: `Gallery.kt` skips B2–D2 when it marks the forbidden zone, so the hatching stops at the ship · Why: in play, `placementCells` writes ship cells after the zone, so a ship cell never gets `Placement.Forbidden`. People can read the gap as a drawing bug · Where: ui/src/commonMain/kotlin/com/battleship/ui/Gallery.kt, ui/src/commonMain/kotlin/com/battleship/ui/game/PlacementCells.kt · Learned: 2026-12-18. Realista draws the forbidden mark the same over water and over a ship, but the gallery never shows the second case. Changing the gallery data changes all four themes
+
+## The winning shot's effect and sound must end within 2.3 s
+
+What: A shot's effect and sound start `RESULT_DELAY_MS` (280 ms) after the shot. The final screen arrives at `FINISH_DELAY_MS` (2600 ms). Its Victory or Defeat sound replaces the sunk sound. So a sunk effect or sound longer than about 2.3 s is cut on the winning shot. · Why: the work order asks to see the winning sunk effect complete before the final screen. · Where: theme/realistic/RealisticEffects.kt (`SUNK_MS`), tools/render_sounds.py (sunk recipe), RealisticThemeTest · Learned: 2026-12-18. The first sunk sound lasted 2.38 s and had to be shortened to 2.09 s.
