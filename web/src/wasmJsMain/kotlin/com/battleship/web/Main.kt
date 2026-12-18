@@ -16,9 +16,11 @@ import androidx.compose.ui.text.platform.SystemFont
 import androidx.compose.ui.window.ComposeViewport
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import com.battleship.AndroidApp
 import com.battleship.BattleshipApp
 import com.battleship.GameMode
 import com.battleship.Host
+import com.battleship.Language
 import com.battleship.Settings
 import com.battleship.game.CampaignStore
 import com.battleship.game.ComputerStatsStore
@@ -29,6 +31,7 @@ import com.battleship.online.OnlineMatchStore
 import com.battleship.online.OnlineSetup
 import com.battleship.online.TournamentMatchStore
 import com.battleship.res.*
+import com.battleship.setPageLanguage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.ExperimentalResourceApi
@@ -71,6 +74,7 @@ fun main() {
         tournament = tournament,
         rules = RulesStore(BrowserStorage("remembered_rules")),
         modes = webModes,
+        androidApp = androidAppFor(userAgent(), touchPoints()),
         onlineSetup = { firebase?.setup ?: OnlineSetup.NotConfigured },
         openOnline = {
             firebase?.account?.restored()
@@ -96,7 +100,9 @@ fun main() {
         loadTheme = { theme -> loadTheme(theme, feedback) },
     )
     ComposeViewport("app") {
-        if (resourcesLoaded(host)) {
+        val language = settings.current.language
+        if (resourcesLoaded(host, language)) {
+            LaunchedEffect(language) { setTitle(getString(Res.string.app_name)) }
             BrowserBack()
             BattleshipApp(host, feedback)
             LaunchedEffect(Unit) { removeLoading() }
@@ -111,17 +117,22 @@ fun main() {
  */
 @OptIn(ExperimentalResourceApi::class)
 @Composable
-private fun resourcesLoaded(host: Host): Boolean {
+private fun resourcesLoaded(host: Host, chosen: Language): Boolean {
     // El tema con el que abre la app: cambiarlo después no vuelve a esperar.
     val theme = remember { host.settings.current.theme.theme }
     var themeReady by remember { mutableStateOf(false) }
     var texts by remember { mutableStateOf(false) }
     var waited by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
-        // Uno por archivo de textos: el archivo se lee entero.
-        getString(Res.string.app_name)
-        getString(Res.string.theme_minimal)
-        getString(Res.string.theme_paper)
+        // Uno por archivo de textos: el archivo se lee entero. Los dos idiomas, para que cambiar no espere a la red.
+        // Termina en el elegido. Si la app ya se abrió por la espera máxima, no se le cambia el idioma.
+        for (language in Language.entries.sortedBy { it == chosen }) {
+            if (waited) break
+            setPageLanguage(language.tag)
+            getString(Res.string.app_name)
+            getString(Res.string.minimal_description)
+            getString(Res.string.paper_description)
+        }
         texts = true
     }
     LaunchedEffect(Unit) {
@@ -142,6 +153,17 @@ private fun resourcesLoaded(host: Host): Boolean {
     val fonts = theme.typography.run { displayLarge.loaded() && bodyLarge.loaded() }
     return waited || texts && mark != null && themeReady && fonts
 }
+
+/** Un iPad se presenta como una Mac; se lo distingue porque tiene pantalla táctil. */
+internal fun androidAppFor(userAgent: String, touchPoints: Int): AndroidApp =
+    if (Regex("iPhone|iPad|iPod").containsMatchIn(userAgent) || "Macintosh" in userAgent && touchPoints > 1) AndroidApp.UseBrowser
+    else AndroidApp.Download
+
+private fun userAgent(): String = js("navigator.userAgent")
+
+private fun touchPoints(): Int = js("navigator.maxTouchPoints")
+
+private fun setTitle(text: String): Unit = js("{ document.title = text; }")
 
 private const val MAX_WAIT_MS = 15_000L
 

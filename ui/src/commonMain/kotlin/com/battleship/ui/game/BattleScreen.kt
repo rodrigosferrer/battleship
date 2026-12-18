@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -74,8 +75,10 @@ import com.battleship.theme.Placement
 import com.battleship.theme.SpecialKind
 import com.battleship.ui.BattleBoard
 import com.battleship.ui.BoardOverlayScope
+import com.battleship.ui.NameText
 import com.battleship.ui.SoundButton
 import com.battleship.ui.isLandscape
+import com.battleship.ui.usableInPause
 import kotlinx.coroutines.delay
 
 private const val RESULT_DELAY_MS = 280L
@@ -184,17 +187,18 @@ fun BattleScreen(
     val header: @Composable (titleLines: Int) -> Unit = { titleLines ->
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                FitText(
+                NameText(
                     title ?: stringResource(Res.string.turn_of, playerName),
+                    if (title == null) playerName else opponentName,
                     style = MaterialTheme.typography.headlineSmall,
                     color = MaterialTheme.colorScheme.primary,
                     maxLines = titleLines,
                     modifier = Modifier.semantics { heading() },
                 )
-                FitText(
+                NameText(
                     stringResource(Res.string.rival_afloat, opponentName, rivalAfloat),
+                    opponentName,
                     style = MaterialTheme.typography.bodyMedium,
-                    // Dos renglones también en vertical: el número va al final y no se puede cortar.
                     maxLines = 2,
                 )
             }
@@ -202,11 +206,12 @@ fun BattleScreen(
         }
     }
     val abandon: @Composable () -> Unit = {
-        TextButton(onClick = onAbandon) { Text(stringResource(Res.string.abandon)) }
+        TextButton(onClick = onAbandon, modifier = Modifier.usableInPause()) { Text(stringResource(Res.string.abandon)) }
     }
     val rivalTitle: @Composable (maxLines: Int, onLines: (Int) -> Unit) -> Unit = { maxLines, onLines ->
-        FitText(
+        NameText(
             stringResource(Res.string.rival_waters, opponentName),
+            opponentName,
             style = MaterialTheme.typography.labelLarge,
             maxLines = maxLines,
             onLines = onLines,
@@ -319,7 +324,7 @@ fun BattleScreen(
             canFire -> {
                 val ready = selection.size in 1..shotsAllowed
                 val label = when {
-                    salvo && selection.isEmpty() -> stringResource(Res.string.pick_targets, shotsAllowed)
+                    salvo && selection.isEmpty() -> pluralStringResource(Res.plurals.pick_targets, shotsAllowed, shotsAllowed)
                     salvo -> stringResource(Res.string.fire_salvo, selection.size, shotsAllowed)
                     selection.isEmpty() -> stringResource(Res.string.pick_target)
                     else -> stringResource(Res.string.fire_at, selection.first().label)
@@ -461,6 +466,10 @@ private data class FitSize(val full: TextUnit) : TextAutoSize {
         } ?: full
 }
 
+/** [this] en el tamaño más chico al que [FitText] lo achica. */
+internal fun TextStyle.smallestFit(): TextStyle =
+    copy(fontSize = minOf(fontSize.value, MIN_FIT_SP).sp, lineHeight = (lineHeight.value / fontSize.value).em)
+
 private const val MIN_FIT_SP = 11f
 
 /** Segundos que quedan del turno; en los últimos 10, en el color de alerta del tema y en negrita. */
@@ -489,7 +498,7 @@ private const val URGENT_SECONDS = 10
 private fun queuedText(salvo: Boolean, marks: List<Coordinate>, cap: Int): String = when {
     !salvo && marks.isEmpty() -> stringResource(Res.string.queue_pick_one)
     !salvo -> stringResource(Res.string.queue_one, marks.first().label)
-    marks.isEmpty() -> stringResource(Res.string.queue_pick_many, cap)
+    marks.isEmpty() -> pluralStringResource(Res.plurals.queue_pick_many, cap, cap)
     else -> stringResource(Res.string.queue_many, marks.size, cap)
 }
 

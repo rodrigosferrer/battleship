@@ -2,6 +2,7 @@ package com.battleship.ui
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -37,18 +39,24 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.platform.LocalUriHandler
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.battleship.GameMode
+import com.battleship.Language
+import com.battleship.LocalFeedback
+import com.battleship.LocalHost
 import com.battleship.PlayerSettings
 import com.battleship.res.*
 import org.jetbrains.compose.resources.StringResource
+import com.battleship.theme.FeedbackEvent
 import com.battleship.theme.ThemeId
 
 internal val LocalScreenScroll = staticCompositionLocalOf<ScrollState> {
@@ -98,6 +106,44 @@ internal fun Brand(action: @Composable () -> Unit = {}) {
     )
 }
 
+/** Lo que se cambia sin entrar a Ajustes. */
+@Composable
+private fun MenuControls() {
+    Row {
+        SoundButton()
+        LanguageButtons()
+    }
+}
+
+/** El «Idioma» de Ajustes, con el idioma elegido resaltado. */
+@Composable
+private fun LanguageButtons() {
+    val settings = LocalHost.current.settings
+    val feedback = LocalFeedback.current
+    Row(Modifier.selectableGroup()) {
+        Language.entries.forEach { language ->
+            val selected = language == settings.current.language
+            Box(
+                Modifier.size(48.dp).selectable(selected, role = Role.RadioButton) {
+                    settings.update(settings.current.copy(language = language))
+                    feedback.play(FeedbackEvent.Button)
+                }.padding(4.dp).background(
+                    if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                    MaterialTheme.shapes.small,
+                ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    language.tag.uppercase(),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.clearAndSetSemantics { contentDescription = language.label },
+                )
+            }
+        }
+    }
+}
+
 @Composable
 internal fun MainMenu(
     modes: Map<GameMode, Boolean>,
@@ -119,6 +165,8 @@ internal fun MainMenu(
     onSettings: () -> Unit,
     onStats: () -> Unit,
     onRules: () -> Unit,
+    /** Null: el menú no ofrece la app de Android. */
+    onAndroidApp: (() -> Unit)?,
 ) {
     var discarding by remember { mutableStateOf(false) }
     var discardingOnline by remember { mutableStateOf(false) }
@@ -178,6 +226,9 @@ internal fun MainMenu(
         TextButton(onClick = onRules, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(Res.string.how_to_play))
         }
+        if (onAndroidApp != null) TextButton(onClick = onAndroidApp, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(Res.string.android_app))
+        }
     }
     if (isLandscape()) {
         // Horizontal: la marca a la izquierda y las opciones a la derecha, con desplazamiento si no entran.
@@ -186,7 +237,7 @@ internal fun MainMenu(
             horizontalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(12.dp)) { Brand { SoundButton() } }
+            Column(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(12.dp)) { Brand { MenuControls() } }
             Column(
                 Modifier.widthIn(max = 420.dp).weight(1f, fill = false)
                     .verticalScroll(rememberScrollState()).padding(vertical = 16.dp),
@@ -199,7 +250,7 @@ internal fun MainMenu(
                 Modifier.widthIn(max = 420.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Brand { SoundButton() }
+                Brand { MenuControls() }
                 options()
             }
         }
@@ -273,6 +324,22 @@ internal fun SettingsScreen(
         )
         Toggle(Res.string.sound, settings.sound) { update(settings.copy(sound = it)) }
         if (canVibrate) Toggle(Res.string.vibration, settings.vibration) { update(settings.copy(vibration = it)) }
+        Text(stringResource(Res.string.language), style = MaterialTheme.typography.titleLarge)
+        Column(Modifier.selectableGroup()) {
+            Language.entries.forEach { language ->
+                val selected = language == settings.language
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(selected, role = Role.RadioButton) {
+                        update(settings.copy(language = language))
+                    },
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RadioButton(selected = selected, onClick = null)
+                    Text(language.label)
+                }
+            }
+        }
         Text(stringResource(Res.string.appearance), style = MaterialTheme.typography.titleLarge)
         Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             ThemeId.entries.forEach { id ->
@@ -334,5 +401,31 @@ internal fun Rules(onBack: () -> Unit) {
             Text(stringResource(title), style = MaterialTheme.typography.titleLarge)
             Text(stringResource(detail))
         }
+    }
+}
+
+/**
+ * El APK de la última Release de GitHub: la dirección no cambia al publicar otro. El repositorio y el
+ * nombre del archivo son los de scripts/publish-apk.sh.
+ */
+private const val APK_URL = "https://github.com/rodrigosferrer/battleship/releases/latest/download/naval-battle.apk"
+
+@Composable
+internal fun AndroidAppScreen(canInstall: Boolean, onBack: () -> Unit) {
+    Screen(Res.string.android_app, onBack) {
+        if (!canInstall) {
+            Text(stringResource(Res.string.android_app_use_browser))
+            return@Screen
+        }
+        val uriHandler = LocalUriHandler.current
+        Text(stringResource(Res.string.android_app_requires))
+        // Abre otra pestaña: la app y la partida siguen en esta.
+        Button(onClick = { uriHandler.openUri(APK_URL) }, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(Res.string.android_app_download))
+        }
+        Text(stringResource(Res.string.android_app_steps_title), style = MaterialTheme.typography.titleLarge)
+        Text(stringResource(Res.string.android_app_steps))
+        Text(stringResource(Res.string.android_app_replace_title), style = MaterialTheme.typography.titleLarge)
+        Text(stringResource(Res.string.android_app_replace))
     }
 }

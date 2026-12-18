@@ -97,6 +97,7 @@ import com.battleship.ui.remote.RemoteGame
 import com.battleship.ui.remote.RemoteMode
 import com.battleship.ui.remote.RulesCard
 import com.battleship.ui.remote.Waiting
+import com.battleship.ui.shownName
 import kotlinx.coroutines.delay
 
 /**
@@ -183,7 +184,7 @@ private fun NearbyContent(session: NearbySession, state: NearbyState, onRestart:
             } else if (stage is Stage.Browsing) {
                 Browsing(stage, state.lobbyHint, session::join, onRestart)
             } else Hosting(state, onRestart)
-            is Stage.Requesting -> Waiting(Res.string.play_nearby, stringResource(Res.string.nearby_requesting, stage.hostName), onRestart)
+            is Stage.Requesting -> Waiting(Res.string.play_nearby, stringResource(Res.string.nearby_requesting, shownName(stage.hostName)), onRestart)
             is Stage.Verifying -> Verifying(stage, session, onRestart)
             else -> Unit
         }
@@ -361,7 +362,7 @@ private fun Hosting(state: NearbyState, onCancel: () -> Unit) {
     Screen(Res.string.nearby_hosting, onCancel) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             CircularProgressIndicator()
-            Text(stringResource(Res.string.nearby_hosting_text, state.myName), style = MaterialTheme.typography.bodyLarge)
+            Text(stringResource(Res.string.nearby_hosting_text, shownName(state.myName)), style = MaterialTheme.typography.bodyLarge)
         }
         if (state.lobbyHint) LobbyHint(Res.string.nearby_hosting_hint)
         RulesCard(state.config ?: GameConfig.CLASSIC)
@@ -392,7 +393,7 @@ private fun Browsing(stage: Stage.Browsing, hint: Boolean, onJoin: (FoundGame) -
         }
         stage.games.forEach { game ->
             Button(onClick = { onJoin(game) }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
-                Text(stringResource(Res.string.nearby_game_of, game.hostName))
+                Text(stringResource(Res.string.nearby_game_of, shownName(game.hostName)))
             }
         }
     }
@@ -401,7 +402,7 @@ private fun Browsing(stage: Stage.Browsing, hint: Boolean, onJoin: (FoundGame) -
 @Composable
 private fun Verifying(stage: Stage.Verifying, session: NearbySession, onCancel: () -> Unit) {
     Screen(Res.string.nearby_verify_title, onCancel) {
-        Text(stringResource(Res.string.nearby_verify_text, stage.rivalName), style = MaterialTheme.typography.bodyLarge)
+        Text(stringResource(Res.string.nearby_verify_text, shownName(stage.rivalName)), style = MaterialTheme.typography.bodyLarge)
         Text(
             stage.code,
             style = MaterialTheme.typography.displayLarge,
@@ -412,7 +413,7 @@ private fun Verifying(stage: Stage.Verifying, session: NearbySession, onCancel: 
         if (stage.accepted) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator()
-                Text(stringResource(Res.string.nearby_verify_waiting, stage.rivalName), style = MaterialTheme.typography.bodyLarge)
+                Text(stringResource(Res.string.nearby_verify_waiting, shownName(stage.rivalName)), style = MaterialTheme.typography.bodyLarge)
             }
         } else {
             Button(onClick = session::acceptConnection, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {

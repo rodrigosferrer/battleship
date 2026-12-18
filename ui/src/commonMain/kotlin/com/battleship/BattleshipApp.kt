@@ -18,6 +18,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -25,12 +26,14 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.battleship.engine.Player
 import com.battleship.online.OnlineGames
 import com.battleship.online.OnlineSetup
 import com.battleship.online.TournamentGames
 import com.battleship.res.*
 import com.battleship.theme.FeedbackEvent
 import com.battleship.theme.LocalBattleshipTheme
+import com.battleship.ui.AndroidAppScreen
 import com.battleship.theme.ThemeId
 import com.battleship.ui.Brand
 import com.battleship.ui.Gallery
@@ -44,6 +47,7 @@ import com.battleship.ui.game.LocalGame
 import com.battleship.ui.game.LocalSetup
 import com.battleship.ui.game.rememberWithLocalMatch
 import com.battleship.ui.online.OnlineScreen
+import com.battleship.ui.shownName
 import com.battleship.ui.tournament.TournamentsScreen
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -55,9 +59,12 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 fun BattleshipApp(host: Host, feedback: Feedback) {
     val theme = host.settings.current.theme.theme
+    val language = host.settings.current.language
+    ApplyLanguage(language)
     MaterialTheme(colorScheme = theme.colors, typography = theme.typography) {
         CompositionLocalProvider(
             LocalHost provides host,
+            LocalLanguage provides language,
             LocalLifecycleOwner provides host.lifecycle,
             LocalBattleshipTheme provides theme,
             LocalFeedback provides feedback,
@@ -70,6 +77,9 @@ fun BattleshipApp(host: Host, feedback: Feedback) {
         }
     }
 }
+
+/** Estático: al cambiar de idioma se recompone todo lo de adentro, que si no seguiría con los textos de antes. */
+private val LocalLanguage = staticCompositionLocalOf { Language.EN }
 
 private object Route {
     const val Splash = "splash"
@@ -85,6 +95,7 @@ private object Route {
     const val NearbyGame = "nearby_game"
     const val Online = "online"
     const val Tournaments = "tournaments"
+    const val AndroidApp = "android_app"
 }
 
 @Composable
@@ -153,7 +164,7 @@ private fun Navigation(host: Host, modifier: Modifier) {
             val withLocalMatch = rememberWithLocalMatch()
             MainMenu(
                 modes = host.modes,
-                saved = saved?.let { it.names[0] to it.names[1] },
+                saved = saved?.let { it.shownName(Player.ONE) to it.shownName(Player.TWO) },
                 savedCountsAsLoss = saved?.countsAsLossOnAbandon == true,
                 onContinue = { withLocalMatch { go(Route.LocalMatch) } },
                 onDiscard = {
@@ -168,9 +179,9 @@ private fun Navigation(host: Host, modifier: Modifier) {
                 onComputer = { go(Route.ComputerGame) },
                 onCampaign = { go(Route.Campaign) },
                 onNearby = { go(Route.NearbyGame) },
-                savedOnline = online.saved?.rivalName,
+                savedOnline = online.saved?.rivalName?.let { shownName(it) },
                 discardOnlineText = linked?.takeIf { it.battle && !it.reported }
-                    ?.let { stringResource(Res.string.discard_tournament_game_text, it.rivalName) },
+                    ?.let { stringResource(Res.string.discard_tournament_game_text, shownName(it.rivalName)) },
                 onContinueOnline = { go(if (linked != null) Route.Tournaments else Route.Online) },
                 onDiscardOnline = {
                     val backend = (host.onlineSetup() as? OnlineSetup.Ready)?.backend
@@ -186,6 +197,7 @@ private fun Navigation(host: Host, modifier: Modifier) {
                 onSettings = { go(Route.Settings) },
                 onStats = { go(Route.Stats) },
                 onRules = { go(Route.Rules) },
+                onAndroidApp = host.androidApp?.let { { go(Route.AndroidApp) } },
             )
         }
         composable(Route.Settings) {
@@ -202,6 +214,7 @@ private fun Navigation(host: Host, modifier: Modifier) {
         }
         composable(Route.Gallery) { Gallery(back) }
         composable(Route.Rules) { Rules(back) }
+        composable(Route.AndroidApp) { AndroidAppScreen(canInstall = host.androidApp == AndroidApp.Download, back) }
         composable(Route.Stats) {
             val withLocalMatch = rememberWithLocalMatch()
             StatsScreen(

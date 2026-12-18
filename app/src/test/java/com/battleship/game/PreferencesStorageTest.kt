@@ -1,6 +1,7 @@
 package com.battleship.game
 
 import android.content.SharedPreferences
+import com.battleship.Language
 import com.battleship.PlayerSettings
 import com.battleship.Settings
 import com.battleship.theme.ThemeId
@@ -55,7 +56,17 @@ class PreferencesStorageTest {
         val settings = Settings(PreferencesStorage(prefs, booleans = setOf(Settings.KEY_SOUND, Settings.KEY_VIBRATION)))
         assertEquals(PlayerSettings(ThemeId.Paper, sound = false, vibration = true, playerName = ""), settings.current)
         settings.update(settings.current.copy(sound = true, playerName = "Ana"))
-        assertEquals(mapOf<String, Any?>("theme" to "paper", "sound" to true, "vibration" to true, "player_name" to "Ana"), saved)
+        assertEquals(mapOf<String, Any?>("theme" to "paper", "sound" to true, "vibration" to true, "player_name" to "Ana", "language" to "en"), saved)
+    }
+
+    @Test
+    fun theLanguageStartsInEnglishAndIsKept() {
+        fun open() = Settings(PreferencesStorage(prefs, booleans = setOf(Settings.KEY_SOUND, Settings.KEY_VIBRATION)))
+        val settings = open()
+        assertEquals(Language.EN, settings.current.language)
+        settings.update(settings.current.copy(language = Language.ES))
+        assertEquals("es", saved["language"])
+        assertEquals(Language.ES, open().current.language)
     }
 
     @Test

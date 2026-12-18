@@ -40,6 +40,7 @@ import com.battleship.game.LocalMatch
 import com.battleship.game.LocalMatchStore
 import com.battleship.game.MatchPhase
 import com.battleship.game.playWhenWatched
+import com.battleship.ui.shownName
 import kotlin.random.Random
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay
@@ -158,8 +159,8 @@ private fun rememberMatchStarter(
             text = stringResource(
                 if (current.countsAsLossOnAbandon) Res.string.replace_game_text_computer_loss
                 else Res.string.replace_game_text,
-                current.names[0],
-                current.names[1],
+                current.shownName(Player.ONE),
+                current.shownName(Player.TWO),
             ),
             confirm = stringResource(Res.string.replace_game_confirm),
             onConfirm = {
@@ -218,13 +219,13 @@ fun LocalGame(
         val phase = match.phase
         when {
             match.curtain -> HandoffScreen(
-                playerName = match.name(match.viewer ?: Player.ONE),
+                playerName = match.shownName(match.viewer ?: Player.ONE),
                 placing = phase is MatchPhase.Placing,
                 onReveal = { store.update { it.reveal() } },
             )
             phase is MatchPhase.Placing -> key(phase.player) {
                 PlacementScreen(
-                    playerName = match.name(phase.player),
+                    playerName = match.shownName(phase.player),
                     layout = phase.layout,
                     onLayoutChange = { layout ->
                         store.update { m ->
@@ -266,10 +267,10 @@ fun LocalGame(
                 }
                 val nextComputer = next?.let { stringResource(Res.string.computer_name, stringResource(Campaign.battles[it].level.label)) }
                 GameOverScreen(
-                    winnerName = match.name(state.winner ?: Player.ONE),
+                    winnerName = match.shownName(state.winner ?: Player.ONE),
                     players = Player.entries.map { p ->
                         val shown = FinalBoards.local(state, p, vsComputer = computer != null)
-                        PlayerSummary(match.name(p), stats.of(p), shown.board, shown.fleet)
+                        PlayerSummary(match.shownName(p), stats.of(p), shown.board, shown.fleet)
                     },
                     onRematch = {
                         if (next == null) store.set(match.rematch())
@@ -336,8 +337,8 @@ private fun LocalBattle(store: LocalMatchStore, match: LocalMatch, phase: MatchP
     }
 
     BattleScreen(
-        playerName = match.name(viewer),
-        opponentName = match.name(viewer.opponent),
+        playerName = match.shownName(viewer),
+        opponentName = match.shownName(viewer.opponent),
         target = state.targetBoard(viewer),
         own = state.ownBoard(viewer).getOrNull()!!,
         ownFleet = state.fleet(viewer)!!,
@@ -415,8 +416,8 @@ private fun ComputerBattle(
     val latest = state.history.lastOrNull()
     val mine = latest?.shooter == Player.ONE
     BattleScreen(
-        playerName = match.name(Player.ONE),
-        opponentName = match.name(Player.TWO),
+        playerName = match.shownName(Player.ONE),
+        opponentName = match.shownName(Player.TWO),
         target = state.targetBoard(Player.ONE),
         own = state.ownBoard(Player.ONE).getOrNull()!!,
         ownFleet = state.fleet(Player.ONE)!!,

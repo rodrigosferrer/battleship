@@ -41,6 +41,21 @@ private fun share(title: String, text: String, onCopied: (Boolean) -> Unit): Uni
 )
 
 @Composable
+internal actual fun ApplyLanguage(language: Language) = setPageLanguage(language.tag)
+
+/** Compose toma el idioma de `navigator` y lo vuelve a leer con el evento `languagechange`. */
+fun setPageLanguage(tag: String): Unit = js(
+    """{
+        if (window.appLanguage === tag) return;
+        window.appLanguage = tag;
+        Object.defineProperty(navigator, "language", { configurable: true, get: function () { return window.appLanguage; } });
+        Object.defineProperty(navigator, "languages", { configurable: true, get: function () { return [window.appLanguage]; } });
+        document.documentElement.lang = tag;
+        window.dispatchEvent(new Event("languagechange"));
+    }"""
+)
+
+@Composable
 internal actual fun rememberInternet(): Boolean {
     var internet by remember { mutableStateOf(onLine()) }
     DisposableEffect(Unit) {

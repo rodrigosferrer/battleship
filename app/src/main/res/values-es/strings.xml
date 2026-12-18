@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- El nombre de la app en el sistema. Los demás textos están en el módulo ui, compartido con la web. -->
+    <string name="app_name">Batalla Naval</string>
+</resources>

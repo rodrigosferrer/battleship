@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="en">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Batalla Naval</title>
+    <title>Naval Battle</title>
     <style>
         html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: #0b1d2a; color: #e8f1f5; }
         /* 100dvh: la altura que deja libre la barra del navegador del teléfono. */
@@ -25,12 +25,30 @@
 <div id="app"></div>
 <div id="loading" role="status">
     <div id="spinner"></div>
-    <p id="message">Cargando Batalla Naval…</p>
+    <p id="message">Loading Naval Battle…</p>
 </div>
-<noscript><style>#loading { display: none; }</style><p>Batalla Naval necesita JavaScript.</p></noscript>
+<noscript><style>#loading { display: none; }</style><p>Naval Battle needs JavaScript.</p></noscript>
 <!-- En JavaScript antiguo, para que el aviso se vea también en un navegador que no puede abrir la app. -->
 <script>
     (function () {
+        var texts = {
+            unsupported: "This browser can’t open Naval Battle. Use Chrome or Edge 119, Firefox 120 or Safari 18.2, " +
+                "or a newer version. On iPhone you need iOS 18.2 or newer.",
+            failed: "Naval Battle couldn’t load. Check your connection and reload the page."
+        };
+        // El idioma que guardó la app (Settings.kt). Sin guardado, o si el navegador no deja leerlo, inglés.
+        var language = null;
+        try { language = localStorage.getItem("battleship.player_settings.language"); } catch (e) {}
+        if (language === "es") {
+            document.documentElement.lang = "es";
+            document.title = "Batalla Naval";
+            document.getElementById("message").innerHTML = "Cargando Batalla Naval…";
+            texts = {
+                unsupported: "Este navegador no puede abrir Batalla Naval. Usá Chrome o Edge 119, Firefox 120 o Safari 18.2, " +
+                    "o una versión más nueva. En iPhone hace falta iOS 18.2 o más nuevo.",
+                failed: "No se pudo cargar Batalla Naval. Revisá la conexión y recargá la página."
+            };
+        }
         function fail(text) {
             var spinner = document.getElementById("spinner");
             if (!spinner) return;
@@ -42,11 +60,10 @@
         var supported = typeof WebAssembly === "object" && typeof Uint8Array === "function" &&
             WebAssembly.validate(new Uint8Array(gc));
         if (!supported) {
-            fail("Este navegador no puede abrir Batalla Naval. Usá Chrome o Edge 119, Firefox 120 o Safari 18.2, " +
-                "o una versión más nueva. En iPhone hace falta iOS 18.2 o más nuevo.");
+            fail(texts.unsupported);
             return;
         }
-        function failToLoad() { fail("No se pudo cargar Batalla Naval. Revisá la conexión y recargá la página."); }
+        function failToLoad() { fail(texts.failed); }
         window.addEventListener("unhandledrejection", failToLoad);
         // El teclado del teléfono achica esta altura, no la de la página: sin esto taparía el campo de texto.
         var view = window.visualViewport;

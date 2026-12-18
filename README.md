@@ -1,6 +1,6 @@
 # Batalla Naval
 
-Base del juego para Android y para el navegador, en español, en vertical u horizontal (gira con el dispositivo). Incluye ajustes, cuatro temas (Naval moderna, Minimal plano, Retro papel y Realista) y una galería para probarlos. Se juega en un solo dispositivo por turnos, contra la computadora en dos dispositivos cercanos con Nearby Connections o en línea con un amigo, por Firebase.
+Base del juego para Android y para el navegador, en inglés («Naval Battle») y en español («Batalla Naval»), en vertical u horizontal (gira con el dispositivo). Incluye ajustes, cuatro temas (Naval moderna, Minimal plano, Retro papel y Realista) y una galería para probarlos. Se juega en un solo dispositivo por turnos, contra la computadora en dos dispositivos cercanos con Nearby Connections o en línea con un amigo, por Firebase.
 
 ## Compilar y correr los tests
 
@@ -39,7 +39,20 @@ Las pantallas, los temas, los textos, las fuentes y los sonidos están en `:ui`,
 | --- | --- | --- | --- |
 | `Host` (`LocalHost`) | Guardados, modos del menú, primer y segundo plano, configuración en línea, descarga de un tema | `MainActivity.kt` | `Main.kt` |
 | `Feedback` (`LocalFeedback`) | Sonido y vibración | `AndroidFeedback.kt` | `WebFeedback.kt` |
-| `Platform.kt` (`expect`) | «Atrás», compartir, internet, reloj | `ui/src/androidMain` | `ui/src/wasmJsMain` |
+| `Platform.kt` (`expect`) | «Atrás», compartir, internet, reloj, aplicar el idioma | `ui/src/androidMain` | `ui/src/wasmJsMain` |
+
+### Textos en inglés y en español
+
+El juego empieza en inglés, sea cual sea el idioma del teléfono o del navegador. Se cambia con «EN / ES» en el menú o en Ajustes, y la elección queda guardada. Las capturas y los nombres de botones de este documento son los del español.
+
+Cada texto está dos veces, con la misma clave: en inglés en `ui/src/commonMain/composeResources/values/` y en español en `ui/src/commonMain/composeResources/values-es/`. Para agregar uno:
+
+1. Escribilo en `strings.xml` de las dos carpetas. Los textos propios de un tema van en `minimal_strings.xml` o `paper_strings.xml`.
+2. Usá los mismos datos (`%1$s`, `%2$d`) en los dos idiomas. Si cambia con la cantidad, usá `<plurals>` con `one` y `other`.
+3. Leelo en la pantalla con `stringResource` o `pluralStringResource`. No lo guardes ya traducido en un estado ni en una partida: quedaría en el idioma anterior.
+4. Corré `./gradlew :web:wasmJsBrowserTest`. `LanguageTest` falla si falta una traducción o si los datos no coinciden.
+
+Tres textos están fuera de esas carpetas: el nombre de la app en la pantalla de inicio de Android (`app/src/main/res/values/` y `values-es/`, que sigue el idioma del teléfono) y los de la página de carga y el aviso de navegador sin soporte (`web/src/wasmJsMain/resources/index.html`).
 
 ## App web
 
@@ -60,6 +73,8 @@ Queda en `web/build/dist/wasmJs/productionExecutable/`: son archivos estáticos 
 Necesita un navegador con WasmGC: Chrome o Edge 119, Firefox 120 o Safari 18.2, o más nuevos; en iPhone, iOS 18.2. En otro navegador la página muestra un aviso con esas versiones.
 
 El menú de la web no muestra los modos de un dispositivo ni de dispositivos cercanos. Los demás tienen cada uno su interruptor en `webModes` (`web/src/wasmJsMain/kotlin/com/battleship/web/Main.kt`). Hoy están prendidos los cuatro: las partidas contra la computadora, la campaña, «Jugar en línea» y «Torneos». Un modo apagado se ve en el menú y avisa que todavía no está disponible.
+
+El menú de la web tiene también «App para Android», con el botón que descarga el APK y los pasos para instalarlo. El botón usa la dirección fija de la última Release de GitHub (`APK_URL` en `Screens.kt`), así que un APK nuevo no pide cambiar el sitio. En un iPhone o iPad, la pantalla avisa que se juega en el navegador y no muestra el botón. La app de Android no tiene esta opción (`Host.androidApp`).
 
 Las partidas contra la computadora, las estadísticas y el progreso de la campaña se guardan solo en ese navegador. No pasan a otro navegador ni a otro dispositivo, y borrar los datos del sitio los elimina.
 
@@ -88,6 +103,8 @@ La web lee los datos de Firebase de un solo archivo local y opcional, `web/fireb
 El build deja los datos en `firebaseConfig` (`FirebaseConfig?`, null sin el archivo) y la página los usa para conectarse (`BrowserFirebase`). Usá el mismo proyecto de Firebase que la app de Android: si no, el navegador y el teléfono no se encuentran en la misma sala. Los pasos en la consola están en «Configurar el proyecto real».
 
 ### Publicar la web
+
+Si también cambia la app de Android, publicá primero el APK (ver «Publicar una versión»).
 
 La web se publica en Firebase Hosting, en el mismo proyecto que el juego en línea (ver «Configurar el proyecto real»). Necesitás firebase-tools y tu cuenta de Google.
 
@@ -194,6 +211,38 @@ También podés definir `BATTLESHIP_STORE_FILE`, `BATTLESHIP_STORE_PASSWORD`, `B
 ```
 
 El resultado queda en `app/build/outputs/apk/release/app-release.apk`. Si falta la configuración de firma, el empaquetado de release falla con un diagnóstico y debug sigue disponible.
+
+## Publicar una versión
+
+Publicá primero el APK y después el sitio, los dos desde el mismo commit. Si salen de versiones distintas del código, el protocolo puede no coincidir, y entonces el teléfono no puede jugar contra la web. El botón de descarga de la web no funciona hasta que publiques el primer APK.
+
+Necesitás [GitHub CLI](https://cli.github.com/) (`gh`) con una cuenta que pueda escribir en el repositorio.
+
+1. **Prepará la clave.** Creá la clave de distribución y `signing.properties` (ver «Generar el APK firmado»). Usá siempre la misma clave: Android no instala un APK sobre una app firmada con otra.
+2. **Registrá el SHA de la clave en Firebase.** Cargá el SHA‑1 y el SHA‑256 de la clave de distribución y descargá de nuevo `app/google-services.json` (pasos 4 y 5 de «Configurar el proyecto real»). Sin el SHA, el ingreso con Google falla en ese APK.
+3. **Subí la versión.** En `app/build.gradle.kts`, aumentá `versionCode` en cada publicación. Cambiá también `versionName`, que es la que ve la persona. La primera publicación puede usar el `versionCode` 1.
+4. **Hacé el commit y subilo a GitHub.**
+5. **Probá sin publicar.** El comando arma el APK, hace todas las revisiones y muestra el SHA de la firma. Comparalo con el de Firebase.
+
+   ```sh
+   gh auth login
+   scripts/publish-apk.sh --dry-run
+   ```
+
+6. **Publicá el APK.**
+
+   ```sh
+   scripts/publish-apk.sh
+   ```
+
+   Crea la Release `android-<versionCode>` con el archivo `naval-battle.apk`. No publica nada, y dice qué falta, en cada uno de estos casos:
+
+   - Faltan los datos de firma o `app/google-services.json`.
+   - Hay cambios sin commitear, o el commit no está en GitHub.
+   - El `versionCode` no es mayor que el último publicado.
+7. **Publicá el sitio desde el mismo commit**, con `scripts/publish-web.sh <id-del-proyecto>` (ver «Publicar la web»).
+
+Un teléfono que tiene el APK de debug, o uno firmado con otra clave, tiene que desinstalarlo una vez y pierde sus datos locales. Las actualizaciones siguientes con la misma clave los conservan.
 
 ## Instalar en el dispositivo
 

@@ -21,6 +21,13 @@ internal expect fun HideFromRecents()
 @Composable
 internal expect fun rememberShare(onCopied: (Boolean) -> Unit): (title: String, text: String) -> Unit
 
+/**
+ * Hace que los recursos se lean en [language] y no en el idioma del dispositivo. Compose no tiene una
+ * forma pública de elegirlo: cada plataforma cambia lo que la app ve como idioma del sistema.
+ */
+@Composable
+internal expect fun ApplyLanguage(language: Language)
+
 /** Si hay una red con internet, al día con los cambios de red. */
 @Composable
 internal expect fun rememberInternet(): Boolean

@@ -1,5 +1,5 @@
 <resources>
-    <string name="paper_description">Hoja cuadriculada, barcos a lápiz y marcas hechas a mano.</string>
-    <string name="paper_stamp_victory">¡Ganaste!</string>
-    <string name="paper_stamp_defeat">Perdiste</string>
+    <string name="paper_description">Squared paper, pencil ships and marks made by hand.</string>
+    <string name="paper_stamp_victory">You won!</string>
+    <string name="paper_stamp_defeat">You lost</string>
 </resources>

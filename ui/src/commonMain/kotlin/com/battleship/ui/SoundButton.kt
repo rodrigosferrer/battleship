@@ -28,7 +28,7 @@ internal fun SoundButton() {
     val settings = LocalHost.current.settings
     val feedback = LocalFeedback.current
     val on = settings.current.sound
-    IconButton(onClick = { toggleSound(settings, feedback) }, modifier = Modifier.size(48.dp)) {
+    IconButton(onClick = { toggleSound(settings, feedback) }, modifier = Modifier.size(48.dp).usableInPause()) {
         Icon(
             if (on) SoundOn else SoundOff,
             contentDescription = stringResource(if (on) Res.string.sound_mute else Res.string.sound_unmute),
