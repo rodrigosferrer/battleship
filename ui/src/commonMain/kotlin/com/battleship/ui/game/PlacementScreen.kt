@@ -23,6 +23,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -40,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
@@ -49,10 +51,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.battleship.LocalFeedback
+import com.battleship.noBackGesture
 import com.battleship.res.*
 import com.battleship.engine.Coordinate
 import com.battleship.game.PlacementDraft
@@ -170,11 +172,10 @@ fun PlacementScreen(
     Box(Modifier.fillMaxSize().onGloballyPositioned { geometry.container = it }, contentAlignment = Alignment.TopCenter) {
         val header: @Composable () -> Unit = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
+                FitText(
                     stringResource(Res.string.place_title, playerName),
                     style = MaterialTheme.typography.titleLarge,
                     maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
                 TextButton(onClick = onAbandon) { Text(stringResource(Res.string.abandon)) }
@@ -289,7 +290,7 @@ fun PlacementScreen(
                     },
                     modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                     contentPadding = padding,
-                ) { Text(stringResource(Res.string.place_random), maxLines = 1) }
+                ) { FitText(stringResource(Res.string.place_random), LocalTextStyle.current, maxLines = 1) }
                 TextButton(
                     onClick = {
                         armed = null
@@ -298,7 +299,7 @@ fun PlacementScreen(
                     },
                     modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                     contentPadding = padding,
-                ) { Text(stringResource(Res.string.place_reset), maxLines = 1) }
+                ) { FitText(stringResource(Res.string.place_reset), LocalTextStyle.current, maxLines = 1) }
                 Button(
                     onClick = {
                         draft.layout.toFleet().getOrNull()?.let {
@@ -309,7 +310,7 @@ fun PlacementScreen(
                     enabled = draft.canConfirm,
                     modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                     contentPadding = padding,
-                ) { Text(stringResource(Res.string.place_ready), maxLines = 1) }
+                ) { FitText(stringResource(Res.string.place_ready), LocalTextStyle.current, maxLines = 1) }
             }
         }
 
@@ -320,14 +321,10 @@ fun PlacementScreen(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 board(Modifier.fillMaxHeight().aspectRatio(1f, matchHeightConstraintsFirst = true))
-                Column(
+                SidePanel(
+                    header, dock, actions,
                     Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    header()
-                    dock()
-                    actions()
-                }
+                )
             }
         } else {
             Column(
@@ -359,8 +356,44 @@ fun PlacementScreen(
                         .align(Alignment.TopStart)
                         .alpha(.85f)
                 ) {
-                    with(theme) { drawShip(length, floating.orientation.theme) }
+                    with(theme) { drawShip(floating.type.theme, floating.orientation.theme) }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Cabecera, muelle y botones, uno debajo del otro. Si no entran en el alto de la pantalla, el muelle
+ * ocupa parte del margen derecho: con 640 dp de ancho eso le ahorra una fila y los botones quedan enteros.
+ */
+@Composable
+private fun SidePanel(
+    header: @Composable () -> Unit,
+    dock: @Composable () -> Unit,
+    actions: @Composable () -> Unit,
+    modifier: Modifier,
+) {
+    val gap = 6.dp
+    Layout(
+        contents = listOf({ Column(verticalArrangement = Arrangement.spacedBy(gap)) { header() } }, dock, actions),
+        modifier = modifier,
+    ) { (headers, docks, buttons), constraints ->
+        // Con `verticalScroll` el alto máximo es infinito; el mínimo es el de la pantalla.
+        val screen = constraints.minHeight
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val top = headers.single().measure(loose)
+        val bottom = buttons.single().measure(loose)
+        val room = screen - top.height - bottom.height - gap.roundToPx() * 2
+        val width = constraints.maxWidth
+        val tight = docks.single().maxIntrinsicHeight(width) > room
+        val middle = docks.single().measure(loose.copy(maxWidth = if (tight) width + 8.dp.roundToPx() else width))
+        val all = listOf(top, middle, bottom)
+        layout(width, maxOf(screen, all.sumOf { it.height } + gap.roundToPx() * 2)) {
+            var y = 0
+            all.forEach {
+                it.place(0, y)
+                y += it.height + gap.roundToPx()
             }
         }
     }
@@ -431,6 +464,7 @@ private fun DockShip(
         Modifier
             .border(2.dp, if (armed) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outline.copy(alpha = .35f), shape)
             .onGloballyPositioned { coordinates[0] = it }
+            .noBackGesture()
             .semantics { contentDescription = description }
             .clickable(role = Role.Button, onClick = onArm)
             .pointerInput(Unit) {
@@ -454,7 +488,7 @@ private fun DockShip(
     ) {
         with(LocalDensity.current) {
             Canvas(Modifier.size((segmentPx * type.length).toDp(), segmentPx.toDp())) {
-                with(theme) { drawShip(type.length, Orientation.HORIZONTAL.theme) }
+                with(theme) { drawShip(type.theme, Orientation.HORIZONTAL.theme) }
             }
         }
     }

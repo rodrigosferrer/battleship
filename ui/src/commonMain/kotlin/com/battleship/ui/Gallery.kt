@@ -33,8 +33,8 @@ import com.battleship.theme.CellContent
 import com.battleship.theme.FeedbackEvent
 import com.battleship.theme.LocalBattleshipTheme
 import com.battleship.theme.Placement
+import com.battleship.theme.ShipKind
 import com.battleship.theme.ShipOrientation
-import com.battleship.theme.ShipPart
 import com.battleship.theme.ShotOutcome
 import kotlinx.coroutines.launch
 
@@ -54,19 +54,21 @@ private val salvoDemo = listOf(
     BoardPosition(9, 9) to ShotOutcome.Miss,
 )
 
-private val fleet = listOf(5, 4, 3, 3, 2)
-
 private val sampleCells = buildMap {
-    ShipPart.entries.forEachIndexed { index, part ->
-        put(BoardPosition(1, index + 1), BoardCell(CellContent.Ship(ShipOrientation.Horizontal, part)))
-        put(BoardPosition(index + 2, 7), BoardCell(CellContent.Ship(ShipOrientation.Vertical, part)))
-    }
+    putShip(ShipKind.Carrier, ShipOrientation.Horizontal, BoardPosition(9, 0))
+    putShip(ShipKind.Battleship, ShipOrientation.Vertical, BoardPosition(1, 9))
+    putShip(ShipKind.Cruiser, ShipOrientation.Horizontal, BoardPosition(1, 1))
+    putShip(ShipKind.Submarine, ShipOrientation.Vertical, BoardPosition(2, 7))
+    putShip(ShipKind.Destroyer, ShipOrientation.Horizontal, BoardPosition(9, 7))
     // Impacto sobre un barco propio (el medio de cada barco) y, aparte, un impacto suelto como en el tablero rival.
-    put(BoardPosition(1, 2), BoardCell(CellContent.Hit(CellContent.Ship(ShipOrientation.Horizontal, ShipPart.Middle))))
-    put(BoardPosition(3, 7), BoardCell(CellContent.Hit(CellContent.Ship(ShipOrientation.Vertical, ShipPart.Middle))))
+    put(BoardPosition(1, 2), BoardCell(CellContent.Hit(CellContent.Ship(ShipKind.Cruiser, ShipOrientation.Horizontal, 1))))
+    put(BoardPosition(3, 7), BoardCell(CellContent.Hit(CellContent.Ship(ShipKind.Submarine, ShipOrientation.Vertical, 1))))
     put(BoardPosition(4, 2), BoardCell(CellContent.Hit()))
     put(BoardPosition(5, 4), BoardCell(CellContent.Miss))
-    put(BoardPosition(6, 7), BoardCell(CellContent.Sunk))
+    put(BoardPosition(3, 4), BoardCell(CellContent.Scanned(ship = false)))
+    put(BoardPosition(3, 5), BoardCell(CellContent.Scanned(ship = true)))
+    putShip(ShipKind.Destroyer, ShipOrientation.Horizontal, BoardPosition(6, 7), CellContent::Sunk)
+    putShip(ShipKind.Cruiser, ShipOrientation.Vertical, BoardPosition(4, 0), CellContent::Sunk)
     put(BoardPosition(7, 3), BoardCell(placement = Placement.Selected))
     put(BoardPosition(7, 5), BoardCell(placement = Placement.Invalid))
     // Marcas «en espera» (turno del rival en la partida remota), junto a la selección de 7,3.
@@ -77,6 +79,16 @@ private val sampleCells = buildMap {
         if (row == 1 && column in 1..3) continue
         put(BoardPosition(row, column), BoardCell(placement = Placement.Forbidden))
     }
+}
+
+private fun MutableMap<BoardPosition, BoardCell>.putShip(
+    kind: ShipKind,
+    orientation: ShipOrientation,
+    bow: BoardPosition,
+    content: (CellContent.Ship) -> CellContent = { it },
+) = repeat(kind.length) { index ->
+    val position = if (orientation == ShipOrientation.Horizontal) bow.copy(column = bow.column + index) else bow.copy(row = bow.row + index)
+    put(position, BoardCell(content(CellContent.Ship(kind, orientation, index))))
 }
 
 @Composable
@@ -157,23 +169,23 @@ fun Gallery(onBack: () -> Unit) {
         }
         Text(stringResource(Res.string.fleet), style = MaterialTheme.typography.titleLarge)
         Text(stringResource(Res.string.horizontal), style = MaterialTheme.typography.labelLarge)
-        fleet.forEach { length ->
-            ShipPreview(length, ShipOrientation.Horizontal, Modifier.size((length * 22).dp, 22.dp))
+        ShipKind.entries.forEach { kind ->
+            ShipPreview(kind, ShipOrientation.Horizontal, Modifier.size((kind.length * 22).dp, 22.dp))
         }
         Text(stringResource(Res.string.vertical), style = MaterialTheme.typography.labelLarge)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            fleet.forEach { length ->
-                ShipPreview(length, ShipOrientation.Vertical, Modifier.size(22.dp, (length * 22).dp))
+            ShipKind.entries.forEach { kind ->
+                ShipPreview(kind, ShipOrientation.Vertical, Modifier.size(22.dp, (kind.length * 22).dp))
             }
         }
     }
 }
 
 @Composable
-private fun ShipPreview(length: Int, orientation: ShipOrientation, modifier: Modifier) {
+private fun ShipPreview(kind: ShipKind, orientation: ShipOrientation, modifier: Modifier) {
     val theme = LocalBattleshipTheme.current
-    val label = stringResource(Res.string.ship_length, length)
+    val label = stringResource(Res.string.ship_length, kind.length)
     Canvas(modifier.semantics { contentDescription = label }) {
-        with(theme) { drawShip(length, orientation) }
+        with(theme) { drawShip(kind, orientation) }
     }
 }

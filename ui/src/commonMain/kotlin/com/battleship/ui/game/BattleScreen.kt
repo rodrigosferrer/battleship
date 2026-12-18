@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.text.modifiers.TextAutoSizeLayoutScope
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
@@ -41,14 +43,22 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import org.jetbrains.compose.resources.stringResource
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import com.battleship.LocalFeedback
 import com.battleship.res.*
 import com.battleship.engine.BoardView
@@ -174,20 +184,18 @@ fun BattleScreen(
     val header: @Composable (titleLines: Int) -> Unit = { titleLines ->
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(
+                FitText(
                     title ?: stringResource(Res.string.turn_of, playerName),
                     style = MaterialTheme.typography.headlineSmall,
                     color = MaterialTheme.colorScheme.primary,
                     maxLines = titleLines,
-                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.semantics { heading() },
                 )
-                Text(
+                FitText(
                     stringResource(Res.string.rival_afloat, opponentName, rivalAfloat),
                     style = MaterialTheme.typography.bodyMedium,
                     // Dos renglones también en vertical: el número va al final y no se puede cortar.
                     maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
                 )
             }
             if (secondsLeft != null) TurnClockText(secondsLeft, ownClock)
@@ -196,12 +204,12 @@ fun BattleScreen(
     val abandon: @Composable () -> Unit = {
         TextButton(onClick = onAbandon) { Text(stringResource(Res.string.abandon)) }
     }
-    val rivalTitle: @Composable () -> Unit = {
-        Text(
+    val rivalTitle: @Composable (maxLines: Int, onLines: (Int) -> Unit) -> Unit = { maxLines, onLines ->
+        FitText(
             stringResource(Res.string.rival_waters, opponentName),
             style = MaterialTheme.typography.labelLarge,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            maxLines = maxLines,
+            onLines = onLines,
         )
     }
     val rivalBoard: @Composable (Modifier) -> Unit = { modifier ->
@@ -215,7 +223,7 @@ fun BattleScreen(
                     queued -> Placement.Queued
                     else -> Placement.Selected
                 }
-                target[c].toBoardCell(placement)
+                target.cellAt(position, null, placement)
             },
             modifier = modifier,
             onCellClick = { position ->
@@ -374,7 +382,7 @@ fun BattleScreen(
         Row(verticalAlignment = Alignment.Bottom) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 header(1)
-                rivalTitle()
+                rivalTitle(1) {}
             }
             Column(horizontalAlignment = Alignment.End) {
                 abandon()
@@ -410,6 +418,50 @@ fun BattleScreen(
         }
     }
 }
+
+/**
+ * Un texto que, si no entra en [maxLines], se achica en lugar de cortarse. Ocupa el alto que tendría
+ * sin achicarse, así el tablero no cambia de tamaño de un turno a otro. Si no entra ni en el tamaño
+ * mínimo (un nombre muy largo), no se achica y termina en puntos suspensivos.
+ */
+@Composable
+internal fun FitText(
+    text: String,
+    style: TextStyle,
+    maxLines: Int,
+    modifier: Modifier = Modifier,
+    color: Color = Color.Unspecified,
+    onLines: (Int) -> Unit = {},
+) {
+    var lines by remember { mutableStateOf(1) }
+    val fullHeight = rememberTextMeasurer().measure(List(lines) { "A" }.joinToString("\n"), style).size.height
+    Text(
+        text,
+        // En proporción a la letra: con la fuente agrandada, Android 14 agranda más las letras chicas
+        // y un interlineado en sp haría más alto el renglón achicado.
+        style = style.copy(lineHeight = (style.lineHeight.value / style.fontSize.value).em),
+        color = color,
+        maxLines = maxLines,
+        overflow = TextOverflow.Ellipsis,
+        autoSize = FitSize(style.fontSize),
+        onTextLayout = {
+            lines = it.lineCount
+            onLines(lines)
+        },
+        modifier = modifier.heightIn(min = with(LocalDensity.current) { fullHeight.toDp() }),
+    )
+}
+
+/** El tamaño más grande, desde [full] hasta [MIN_FIT_SP], con el que el texto entra. */
+private data class FitSize(val full: TextUnit) : TextAutoSize {
+    override fun TextAutoSizeLayoutScope.getFontSize(constraints: Constraints, text: AnnotatedString): TextUnit =
+        generateSequence(full) { (it.value - .5f).sp }.takeWhile { it.value >= MIN_FIT_SP }.firstOrNull { size ->
+            val layout = performLayout(constraints, text, size)
+            !layout.hasVisualOverflow && !layout.isLineEllipsized(layout.lineCount - 1)
+        } ?: full
+}
+
+private const val MIN_FIT_SP = 11f
 
 /** Segundos que quedan del turno; en los últimos 10, en el color de alerta del tema y en negrita. */
 @Composable
@@ -473,7 +525,7 @@ private val BOARD_TITLE = 24.dp
 private fun LandscapeBattle(
     header: @Composable (Int) -> Unit,
     abandon: @Composable () -> Unit,
-    rivalTitle: @Composable () -> Unit,
+    rivalTitle: @Composable (maxLines: Int, onLines: (Int) -> Unit) -> Unit,
     rivalBoard: @Composable (Modifier) -> Unit,
     ownBoard: @Composable (Modifier) -> Unit,
     messages: @Composable (Modifier) -> Unit,
@@ -482,19 +534,22 @@ private fun LandscapeBattle(
     BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 4.dp)) {
         val byWidth = (maxWidth - SIDE_PANEL_MIN - LANDSCAPE_GAP * 2) / 2
         val side = minOf(byWidth, maxHeight - BOARD_TITLE).coerceAtLeast(0.dp)
+        var titleLines by remember { mutableStateOf(1) }
         Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(LANDSCAPE_GAP)) {
-            // Los dos títulos tienen el mismo estilo y una sola línea: los tableros quedan iguales.
+            // Los dos títulos tienen el mismo estilo y la misma cantidad de renglones (dos si el del
+            // rival no entra en uno): los tableros quedan iguales.
             val boardColumn = Modifier.width(side).fillMaxHeight()
             val titleAndBoard = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)
             Column(boardColumn, verticalArrangement = titleAndBoard) {
-                rivalTitle()
+                rivalTitle(2) { titleLines = it }
                 rivalBoard(Modifier.weight(1f, fill = false).fillMaxWidth().aspectRatio(1f))
             }
             Column(boardColumn, verticalArrangement = titleAndBoard) {
                 Text(
                     stringResource(Res.string.your_fleet),
                     style = MaterialTheme.typography.labelLarge,
-                    maxLines = 1,
+                    minLines = titleLines,
+                    maxLines = titleLines,
                     overflow = TextOverflow.Ellipsis,
                 )
                 ownBoard(Modifier.weight(1f, fill = false).fillMaxWidth().aspectRatio(1f))

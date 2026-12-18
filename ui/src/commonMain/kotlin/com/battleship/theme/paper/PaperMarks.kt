@@ -114,7 +114,7 @@ internal fun DrawScope.drawPaperCell(cell: BoardCell) {
             content.ship?.let { drawShipPart(it.orientation, it.part) }
             hitCross(center, unit).forEach { pencil(it, PaperInk.ink, w * 1.7f) }
         }
-        CellContent.Sunk -> {
+        is CellContent.Sunk -> {
             val block = Rect(Offset(unit * .08f, unit * .08f), Offset(size.width - unit * .08f, size.height - unit * .08f))
             val clip = Path().apply { addRect(block) }
             hatch(clip, PaperInk.graphite.copy(alpha = .6f), unit / 7f, w * .55f, crossed = true)

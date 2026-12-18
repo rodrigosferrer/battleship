@@ -5,7 +5,6 @@ import com.battleship.engine.ShipPlacement
 import com.battleship.engine.ShipType
 import com.battleship.game.PlacementDraft
 import com.battleship.theme.BoardCell
-import com.battleship.theme.CellContent
 import com.battleship.theme.Placement
 
 /**
@@ -30,7 +29,7 @@ internal fun placementCells(
         if (ship.type == dragging) continue
         val placement = if (ship.type == draft.selected) Placement.Selected else Placement.Normal
         for (c in ship.cells) {
-            cells[c] = BoardCell(CellContent.Ship(ship.orientation.theme, ship.segmentAt(c)!!.theme), placement)
+            cells[c] = BoardCell(ship.cellAt(c), placement)
         }
     }
     val floating = listOfNotNull(draft.pending?.takeIf { it.type != dragging }, candidate)
@@ -39,7 +38,7 @@ internal fun placementCells(
         for (c in ship.cells) {
             if (!c.isOn(draft.layout.config.boardSize)) continue
             val placement = if (c in check.invalidCells) Placement.Invalid else Placement.Selected
-            cells[c] = BoardCell(CellContent.Ship(ship.orientation.theme, ship.segmentAt(c)!!.theme), placement)
+            cells[c] = BoardCell(ship.cellAt(c), placement)
         }
     }
     return cells

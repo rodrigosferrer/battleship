@@ -6,17 +6,16 @@ import com.battleship.Feedback
 import com.battleship.Settings
 import com.battleship.res.Res
 import com.battleship.theme.FeedbackEvent
-import com.battleship.theme.ThemeId
+import kotlin.js.Promise
+import kotlinx.coroutines.await
 
 /** Los sonidos con Web Audio, de a uno como en Android, y la vibración donde el navegador la tiene. */
 class WebFeedback(private val settings: Settings) : Feedback {
     private val player: SoundPlayer? = soundPlayer()
 
-    init {
-        ThemeId.entries
-            .flatMap { id -> FeedbackEvent.entries.map(id.theme::sound) }
-            .distinct()
-            .forEach { player?.load(it, Res.getUri(it)) }
+    /** Baja un sonido si falta. Falla si no llega. */
+    suspend fun load(sound: String) {
+        player?.load(sound, Res.getUri(sound))?.await<JsAny?>()
     }
 
     override val canVibrate = hasVibration()
@@ -43,7 +42,7 @@ class WebFeedback(private val settings: Settings) : Feedback {
 }
 
 private external interface SoundPlayer : JsAny {
-    fun load(name: String, url: String)
+    fun load(name: String, url: String): Promise<JsAny?>
     fun play(name: String)
     fun stop()
 }
@@ -71,11 +70,18 @@ private fun soundPlayer(): SoundPlayer? = js(
         }
         return {
             load: function (name, url) {
-                fetch(url)
-                    .then(function (response) { return response.arrayBuffer(); })
+                if (sounds[name]) return Promise.resolve();
+                return fetch(url)
+                    .then(function (response) {
+                        if (!response.ok) throw new Error(response.status);
+                        return response.arrayBuffer();
+                    })
                     .then(function (bytes) { return context.decodeAudioData(bytes); })
                     .then(function (sound) { sounds[name] = sound; })
-                    .catch(function (error) { console.warn("No se pudo cargar " + name + ": " + error); });
+                    .catch(function (error) {
+                        console.warn("No se pudo cargar " + name + ": " + error);
+                        throw error;
+                    });
             },
             play: function (name) {
                 if (!sounds[name]) return;

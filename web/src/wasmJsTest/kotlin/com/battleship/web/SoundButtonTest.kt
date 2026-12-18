@@ -126,7 +126,9 @@ class SoundButtonTest {
     fun mutingABattleStopsTheSoundAndKeepsTheTurnAsItWas() = runSkikoComposeUiTest(Size(360f, 640f)) {
         val config = GameConfig(salvo = true, specialShots = true)
         matches.set(LocalMatch.startVsComputer(config, listOf("Ana", "Computadora"), Difficulty.EASY).placed(fleet(config)).getOrNull()!!)
-        setContent { BattleshipApp(host, WebFeedback(settings)) }
+        // Como al abrir la web: los sonidos del tema guardado se bajan antes de jugar.
+        val feedback = WebFeedback(settings).also { loadTheme(settings.current.theme.theme, it) }
+        setContent { BattleshipApp(host, feedback) }
         mainClock.advanceTimeBy(1_000)
         waitFor("Continuar")
         onNodeWithText("Continuar").performScrollTo().performClick()
