@@ -204,6 +204,8 @@
     <string name="theme_minimal_description">Azul intenso sobre superficies claras y formas limpias.</string>
     <string name="theme_paper">Retro papel</string>
     <string name="theme_paper_description">Tinta cálida, letra con serifa y textura de cuaderno.</string>
+    <string name="theme_realistic">Realista</string>
+    <string name="theme_realistic_description">Barcos de la Segunda Guerra Mundial sobre mar abierto, vistos desde el aire.</string>
     <string name="rules_deploy_title">Prepará tu flota</string>
     <string name="rules_deploy">Ubicá tus cinco barcos en el tablero de 10 × 10. Podés ponerlos en horizontal o en vertical, sin superponerlos.</string>
     <string name="rules_fire_title">Elegí una coordenada</string>

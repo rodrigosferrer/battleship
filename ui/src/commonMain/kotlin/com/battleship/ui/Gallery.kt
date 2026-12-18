@@ -65,6 +65,8 @@ private val sampleCells = buildMap {
     put(BoardPosition(3, 7), BoardCell(CellContent.Hit(CellContent.Ship(ShipKind.Submarine, ShipOrientation.Vertical, 1))))
     put(BoardPosition(4, 2), BoardCell(CellContent.Hit()))
     put(BoardPosition(5, 4), BoardCell(CellContent.Miss))
+    put(BoardPosition(3, 4), BoardCell(CellContent.Scanned(ship = false)))
+    put(BoardPosition(3, 5), BoardCell(CellContent.Scanned(ship = true)))
     putShip(ShipKind.Destroyer, ShipOrientation.Horizontal, BoardPosition(6, 7), CellContent::Sunk)
     putShip(ShipKind.Cruiser, ShipOrientation.Vertical, BoardPosition(4, 0), CellContent::Sunk)
     put(BoardPosition(7, 3), BoardCell(placement = Placement.Selected))

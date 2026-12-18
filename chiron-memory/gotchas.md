@@ -50,7 +50,7 @@ What: In the browser `stringResource` returns "" and `stringArrayResource` an em
 
 ## Three buttons in a row lose letters at 640 dp landscape
 
-What: The placement buttons set a 4 dp side contentPadding; the Material default (24 dp each side) cuts "Al azar", "Reiniciar" and "Listo" in a 640x360 window · Why: the square board leaves about 79 dp for each button, and maxLines = 1 clips the text with no error · Where: ui/src/commonMain/kotlin/com/battleship/ui/game/PlacementScreen.kt · Learned: check landscape at 640 dp wide, because 740 dp hides this cut
+What: The placement buttons set a 4 dp side contentPadding; the Material default (24 dp each side) cuts "Al azar", "Reiniciar" and "Listo" in a 640x360 window · Why: the square board leaves about 79 dp for each button, and maxLines = 1 clips the text with no error. With font scale 1.3 that padding is not enough, so the title and the buttons use `FitText` · Where: ui/src/commonMain/kotlin/com/battleship/ui/game/PlacementScreen.kt · Learned: check landscape at 640 dp wide with font scales 1.0 and 1.3, because 740 dp hides this cut. At 640x360 and 1.3, check the panel height with five ships in the dock. `SidePanel` gives the dock 8 dp of the right margin there, because a third row of ships pushes the buttons off the screen. Those ships are inside the Android back-gesture zone, so `DockShip` uses `noBackGesture()`; without it, dragging a ship from its right end opens the abandon dialog
 
 ## The Firebase Hosting emulator cannot prove anything about repeat visits or updates
 
@@ -66,3 +66,23 @@ What: `BrowserDatabase` delivers every listener event through `queueMicrotask` a
 ## Answering every new `hello` with a new `hello` makes both players reconnect forever
 
 What: `RoomTransport` ends its `hello` with `~` (`NO_REPLY`) when it does not wait for a sign of life from the rival. The rival answers that greeting with its current `hello`, not with a new one · Why: after two overlapping cuts, each new `hello` made the other side drop the link and write another new one. The link returned in under a second each time, so the screen clock reached 0 while the session clock stood still and no automatic shot was fired · Where: shared/src/commonMain/kotlin/com/battleship/online/RoomTransport.kt (`nextHello`, `evaluate`); test `afterBothDropTheLinkSettlesAndTheTurnClockGoesOn` in shared/src/commonTest/kotlin/com/battleship/online/OnlineServicesTest.kt · Learned: 2026-12-16. `FakeOnlineServer` reproduces the loop only with `latencyMs` above 0 and notices delivered one by one. An app version without the mark treats it as part of the text, so a game against that version may still loop.
+
+## A free licence label on a 3D model does not prove that its author could grant it
+
+What: Before you use a Sketchfab model, check its description and comments for its origin, not only the licence field. Reject models that look extracted from a commercial game or derived from a model with a Standard licence · Why: several warship models published as CC Attribution looked like World of Warships extractions, and the uploader cannot license those · Where: ui/src/commonMain/kotlin/com/battleship/theme/realistic/CREDITS.md · Learned: `https://api.sketchfab.com/v3/models/<uid>` returns the licence, author and tags without an account
+
+## Battle header texts shrink to fit; they never take an extra line in portrait
+
+What: Show a battle text that contains a player name with `FitText` in `BattleScreen.kt`. `FitText` reduces the font down to 11 sp and keeps the original height. Set the line height in `em`, not in `sp`, for any text that shrinks · Why: at 360×640 with font scale 1.3, the height limits the 12×12 board, so an extra line makes the board smaller. Android 14 scales small sp values more than large ones, so an `sp` line height makes the reduced line taller and moves the board · Where: ui/src/commonMain/kotlin/com/battleship/ui/game/BattleScreen.kt (`FitText`, `FitSize`) · Learned: 2026-12-16. With «Computadora (Extremo)», a 12 sp minimum still cut the rival title. Test on Android 14 or later, because the web scales all sizes equally
+
+## A frame measurement of a battle is invalid if the battle ends during it
+
+What: Before you compare themes with `dumpsys gfxinfo` or `requestAnimationFrame`, use a saved game with few shots. After the measurement, check that the board still accepts shots. Alternate the themes and repeat each one · Why: a nearly finished game reaches the final screen after a few shots, and the rest of the sample measures that screen. Runs of the same theme in the emulator varied from 1 % to 17 % janky frames with the load of the computer · Where: any performance check of a theme · Learned: 2026-12-16. Karma's Chrome draws with SwiftShader (`web/karma.config.d/`), so it cannot compare themes. A temporary launcher with base `Chrome` and flags `--headless=new --use-angle=metal` uses the GPU on a Mac
+
+## `wasmJsTest --rerun` does not run the Wasm tests again
+
+What: To run the `:engine` and `:shared` Wasm tests again without code changes, use `./gradlew :engine:wasmJsNodeTest --rerun :shared:wasmJsNodeTest --rerun` · Why: `wasmJsTest` only groups other tasks, and `--rerun` applies to the named task alone, so Gradle reports success and keeps the old results · Where: README «Tests», engine/build/test-results/wasmJsNodeTest · Learned: check the date of the XML files before you report a new run
+
+## The gallery leaves ship cells out of the forbidden zone on purpose
+
+What: `Gallery.kt` skips B2–D2 when it marks the forbidden zone, so the hatching stops at the ship · Why: in play, `placementCells` writes ship cells after the zone, so a ship cell never gets `Placement.Forbidden`. People can read the gap as a drawing bug · Where: ui/src/commonMain/kotlin/com/battleship/ui/Gallery.kt, ui/src/commonMain/kotlin/com/battleship/ui/game/PlacementCells.kt · Learned: 2026-12-18. Realista draws the forbidden mark the same over water and over a ship, but the gallery never shows the second case. Changing the gallery data changes all four themes

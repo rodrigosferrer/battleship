@@ -1,6 +1,6 @@
 # Batalla Naval
 
-Base del juego para Android y para el navegador, en español, en vertical u horizontal (gira con el dispositivo). Incluye ajustes, tres temas provisorios y una galería para probarlos. Se juega en un solo dispositivo por turnos, contra la computadora en dos dispositivos cercanos con Nearby Connections o en línea con un amigo, por Firebase.
+Base del juego para Android y para el navegador, en español, en vertical u horizontal (gira con el dispositivo). Incluye ajustes, cuatro temas (Naval moderna, Minimal plano, Retro papel y Realista) y una galería para probarlos. Se juega en un solo dispositivo por turnos, contra la computadora en dos dispositivos cercanos con Nearby Connections o en línea con un amigo, por Firebase.
 
 ## Compilar y correr los tests
 
@@ -515,7 +515,7 @@ Las partidas no se guardan: son todas las parejas de anotados una vez que el tor
 - `:engine` (las reglas y la computadora) y `:shared` (todo lo demás que no es pantalla) no dependen de Android: su código entra en `src/commonMain/kotlin`. `:ui` tiene las pantallas y los temas; `:app` es la aplicación de Android y `:web`, la del navegador.
 - `BattleshipApp.kt` (`:ui`) registra las rutas `local_game`, `computer_game`, `nearby_game` y `online`; las partidas de un dispositivo y contra la computadora se juegan en `local_match`.
 - `com.battleship.online` tiene, en `:app`, la configuración de Firebase (`OnlineFirebase`), la cuenta de Google (`GoogleAccount`) y la base sobre su SDK (`FirebaseBackend`); en `:web`, lo mismo sobre el SDK de JavaScript (`BrowserFirebase`, `BrowserAccount` y `BrowserDatabase`); y en `:shared`, las salas (`RoomService`) y el transporte (`RoomTransport`, que se conecta a `NearbySession` con `playInRoom`), y la partida abierta (`OnlineGames`). Los torneos están en `TournamentService`; la partida de un torneo es una partida en línea que `TournamentGames` sigue para anotar el resultado (`TournamentTracker`, `TournamentMatchStore`). Las pantallas del modo están en `ui/online/`. Las de ubicar la flota, batalla y fin que comparten los modos dos dispositivos y en línea están en `ui/remote/RemoteGame.kt`.
-- Cada tema implementa `BattleshipTheme` desde su paquete en `ui/src/commonMain/kotlin/com/battleship/theme/`. Sus fuentes van en `ui/src/commonMain/composeResources/font/` y sus sonidos en `composeResources/files/`, con prefijo `naval_`, `minimal_` o `paper_` para evitar colisiones. Cada paquete tiene su propio `CREDITS.md` y las licencias. Qué recibe para dibujar está en «Datos del barco que recibe un tema».
+- Cada tema implementa `BattleshipTheme` desde su paquete en `ui/src/commonMain/kotlin/com/battleship/theme/`. Sus fuentes van en `ui/src/commonMain/composeResources/font/` y sus sonidos en `composeResources/files/`, con prefijo `naval_`, `minimal_`, `paper_` o `realistic_` para evitar colisiones. Cada paquete tiene su propio `CREDITS.md` y las licencias. Qué recibe para dibujar está en «Datos del barco que recibe un tema».
 - `BattleBoard` usa posiciones de base cero (`row`, `column`) y toma las celdas de un proveedor. Las pantallas pueden usar `LocalBattleshipTheme` para renderizar la flota y los efectos, y `LocalFeedback` para reproducir los eventos según los ajustes del jugador. Arriba y a la izquierda están la proa vertical y la horizontal.
 - El build incluye animaciones de Compose y soporte para fuentes descargadas y empaquetadas. Los sonidos cortos usan `SoundPool` en Android y Web Audio en el navegador.
 - Abrí **Ajustes → Galería de temas** para revisar los estados del tablero, los cinco tipos de barco a flote, un barco hundido en cada orientación, la flota en ambas orientaciones y los cinco efectos.
@@ -536,6 +536,15 @@ Una casilla con barco llega a `drawCell` como `CellContent.Ship`, con tres datos
 | Hundido, en el tablero propio o en el rival | `Sunk(ship)` |
 
 `drawShip` dibuja un barco entero (el que se arrastra, los del muelle y los de la galería) y recibe `kind` y `orientation`.
+
+### El tema Realista
+
+Barcos de la Segunda Guerra Mundial vistos desde el aire, sobre un mar que se mueve detrás del tablero. Usa las letras, los efectos, los sonidos y la vibración de Naval.
+
+- Cada tipo de barco tiene cuatro imágenes: a flote y destruido, en horizontal y en vertical. Cada casilla dibuja su parte de la imagen.
+- Las marcas de casilla también son imágenes (`realistic_mark_*`). El impacto, el agua fallada y el daño salen de fotos de la Segunda Guerra Mundial y de una fogata; el sonar y las marcas de lápiz graso están dibujados.
+- El mar queda quieto si Android tiene las animaciones desactivadas o si el navegador pide menos movimiento (`rememberReducedMotion`).
+- El origen y la licencia de cada imagen, cómo regenerarlas y las capturas están en `ui/src/commonMain/kotlin/com/battleship/theme/realistic/` (`CREDITS.md` y `capturas/`).
 
 ### Recursos de un tema
 
